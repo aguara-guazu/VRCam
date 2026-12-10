@@ -19,6 +19,7 @@
 #define VRCAM_CODE_ACCUM   0.014
 #define VRCAM_CODE_RAW     0.015
 #define VRCAM_CODE_OUTPUT  0.016
+#define VRCAM_CODE_TILE    0.021
 
 // ---- Camera constants ---------------------------------------------------
 #define VRCAM_SENSOR_WIDTH_MM 36.0
@@ -26,14 +27,25 @@
 #define VRCAM_DEPTH_NEAR 0.25     // distance that is worth 0 in the depth map
 #define VRCAM_AF_TIME 0.22        // seconds the focus motor takes (AF-S)
 #define VRCAM_MAX_COC 40.0        // maximum defocus blur radius, in sensor pixels
+// The defocus blur gathers along a spiral that opens out to VRCAM_MAX_COC,
+// and stops before as soon as nothing around is blurred enough to reach the
+// pixel (see the passes BLUR_TILE and DOF of VRCamPipeline.shader). For
+// that the image is cut into blocks and each one keeps the largest blur
+// inside it; a blur of VRCAM_MAX_COC reaches VRCAM_BLUR_REACH blocks away,
+// so the two of them multiplied must not be less than it. The first one
+// must match VRCamSpec.cs.
+#define VRCAM_BLUR_TILE 20        // sensor pixels to each side of a block
+#define VRCAM_BLUR_REACH 2        // blocks, to each side
+#define VRCAM_DOF_TAPS 84.0       // samples of the whole spiral
 #define VRCAM_REVIEW_TIME 1.5     // seconds the screen shows the photo just taken
 
 // ---- Textures -----------------------------------------------------------
 sampler2D _VRCamScene;            // scene in linear HDR, with mipmaps
 sampler2D_float _VRCamDepth;      // depth of the scene
 sampler2D _VRCamDof;              // defocus blur at half resolution; a = blend
+sampler2D_float _VRCamBlurTile;   // per block of the image: the largest defocus blur inside it, in sensor pixels
 sampler2D_float _VRCamAccum;      // sum of the exposure's frames; a = depth
-Texture2D<float4> _VRCamRaw;      // held capture; a = encoded depth
+Texture2D<float4> _VRCamRaw;      // held capture, 16 bits per channel; a = encoded depth, its last value the sky
 SamplerState sampler_VRCamRaw;
 sampler2D_float _VRCamStateA;     // current state
 sampler2D_float _VRCamStateB;     // state of the previous frame

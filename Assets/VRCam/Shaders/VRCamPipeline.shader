@@ -6,6 +6,7 @@
 //
 //   State         resolves focus, exposure and shutter; feeds back into itself
 //   Copy          stores the state for the next frame
+//   Blur blocks   the largest defocus blur in each block of the image
 //   Defocus blur  depth of field at half resolution
 //   Motion        where everything came from since the previous frame (see VRCamMotion.cginc)
 //   Exposure      sums frames while the shutter is open
@@ -20,6 +21,7 @@ Shader "VRCam/Pipeline"
         _VRCamScene ("Scene", 2D) = "black" {}
         _VRCamDepth ("Depth", 2D) = "black" {}
         _VRCamDof ("Defocus blur", 2D) = "black" {}
+        _VRCamBlurTile ("Largest blur in each block", 2D) = "black" {}
         _VRCamAccum ("Accumulated", 2D) = "black" {}
         _VRCamRaw ("Capture", 2D) = "black" {}
         _VRCamStateA ("State A", 2D) = "black" {}
@@ -595,6 +597,52 @@ Shader "VRCam/Pipeline"
             ENDCG
         }
 
+        // ---- Blocks of the defocus blur ---------------------------------
+        // The largest blur inside each block of the image, in a small
+        // texture. The defocus blur reads the blocks a blur can reach it
+        // from to know how far it has to look, and most of the image needs
+        // no look at all.
+        Pass
+        {
+            Name "BLUR_TILE"
+            Blend Off
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+
+            VRCamV2F vert(VRCamAppData v)
+            {
+                return VRCamFullscreen(v, VRCamIsPass(VRCAM_CODE_TILE));
+            }
+
+            float4 frag(VRCamV2F i) : SV_Target
+            {
+                // The blur grows with the distance to the plane in focus, to
+                // each side of it: the largest of a block is the one of its
+                // nearest texel or the one of its farthest.
+                float2 first = (floor(i.uv * _VRCamSensor.xy / VRCAM_BLUR_TILE) * VRCAM_BLUR_TILE + 0.5) * _VRCamSensor.zw;
+                float nearest = 1.0e9;
+                float farthest = 0.0;
+                [loop]
+                for (int ty = 0; ty < VRCAM_BLUR_TILE; ty++)
+                {
+                    [loop]
+                    for (int tx = 0; tx < VRCAM_BLUR_TILE; tx++)
+                    {
+                        float z = VRCamSceneDepth(first + float2(tx, ty) * _VRCamSensor.zw);
+                        nearest = min(nearest, z);
+                        farthest = max(farthest, z);
+                    }
+                }
+                float focus = VRCamState(_VRCamStateA, ST_FOCUS).r;
+                float focal = VRCamState(_VRCamStateA, ST_IN2).g;
+                float fNumber = VRCamFNumber(VRCamState(_VRCamStateA, ST_LIVE).g);
+                float largest = max(VRCamCoC(nearest, focus, focal, fNumber), VRCamCoC(farthest, focus, focal, fNumber));
+                return float4(largest, 0.0, 0.0, 1.0);
+            }
+            ENDCG
+        }
+
         // ---- Defocus blur -----------------------------------------------
         Pass
         {
@@ -622,12 +670,26 @@ Shader "VRCam/Pipeline"
 
                 float centerDepth = VRCamSceneDepth(i.uv);
                 float centerSize = VRCamCoC(centerDepth, focus, focal, fNumber);
+                // A sample weighs only if its own blur comes as far as this
+                // pixel, and nothing around is blurred more than the blocks
+                // a blur can reach it from say: from there on the spiral
+                // would add nothing.
+                float reach = 0.0;
+                float2 block = VRCAM_BLUR_TILE * _VRCamSensor.zw;
+                for (int by = -VRCAM_BLUR_REACH; by <= VRCAM_BLUR_REACH; by++)
+                {
+                    for (int bx = -VRCAM_BLUR_REACH; bx <= VRCAM_BLUR_REACH; bx++)
+                    {
+                        reach = max(reach, tex2Dlod(_VRCamBlurTile, float4(i.uv + float2(bx, by) * block, 0, 0)).r);
+                    }
+                }
+                reach = min(reach + 0.51, VRCAM_MAX_COC);
                 float3 color = tex2Dlod(_VRCamScene, float4(i.uv, 0, LOD)).rgb;
                 float total = 1.0;
                 float spread = 0.0;
                 float radius = STEP;
                 float angle = VRCamHash(float3(i.uv * _VRCamSensor.xy, 1.0)) * 6.2831853;
-                for (int n = 0; n < 96 && radius < VRCAM_MAX_COC; n++)
+                for (int n = 0; n < 96 && radius < reach; n++)
                 {
                     float2 uv = i.uv + float2(cos(angle), sin(angle)) * _VRCamSensor.zw * radius;
                     float3 sampleColor = tex2Dlod(_VRCamScene, float4(uv, 0, LOD)).rgb;
@@ -645,8 +707,10 @@ Shader "VRCam/Pipeline"
                     angle += GOLDEN;
                 }
                 // Blend: how much the defocus blur weighs against the sharp image.
+                // What bleeds in counts against the samples of the whole
+                // spiral, wherever it stopped.
                 float own = smoothstep(0.75, 3.0, centerSize);
-                float bleed = saturate(4.0 * spread / total);
+                float bleed = saturate(4.0 * spread / (VRCAM_DOF_TAPS + 1.0));
                 return float4(color / total, max(own, bleed));
             }
             ENDCG
@@ -765,9 +829,19 @@ Shader "VRCam/Pipeline"
                 float4 acc = tex2Dlod(_VRCamAccum, float4(i.uv, 0, 0));
                 float3 x = saturate(acc.rgb / max(expo.b, 1.0) * shot.a);
                 x = VRCamSensorNoise(x, floor(i.uv * _VRCamSensor.xy), expo.a * 7.13, shot.b);
-                // Inverse depth: 0 at VRCAM_DEPTH_NEAR, 1 at infinity; 2 marks the sky.
-                float depth = acc.a < 0.0 ? 2.0 : saturate(1.0 - VRCAM_DEPTH_NEAR / max(acc.a, VRCAM_DEPTH_NEAR));
-                return float4(x, depth);
+                // Inverse depth: 0 at VRCAM_DEPTH_NEAR, 1 at infinity.
+                float depth = saturate(1.0 - VRCAM_DEPTH_NEAR / max(acc.a, VRCAM_DEPTH_NEAR));
+                // The capture is held in the 16 bits per channel that go out
+                // (see VRCamPageBytes), rounded here so that it does not
+                // depend on how each graphics card rounds what it stores. The
+                // sky takes the last value of the depth, which nothing else
+                // reaches: the far plane is well short of it.
+                float4 held = round(saturate(float4(x, depth)) * 65535.0);
+                if (acc.a < 0.0)
+                {
+                    held.a = 65535.0;
+                }
+                return held / 65535.0;
             }
             ENDCG
         }

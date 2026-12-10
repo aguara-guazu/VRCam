@@ -288,12 +288,12 @@ Medido con la calculadora del SDK 3.10.6 sobre un avatar de prueba; son los valo
 | Categoría | Suma | Límite «Excellent» en PC |
 | --- | --- | --- |
 | Polígonos | 1171 | 32 000 |
-| Mallas | 7 | 4 |
-| Ranuras de material | 7 | 4 |
+| Mallas | 5 | 4 |
+| Ranuras de material | 5 | 4 |
 | Fuentes de audio | 3 | 1 |
 | Restricciones (*constraints*) | 4 | 100 |
 | Contactos | 0: los 34 de la pantalla táctil, del agarre y del nivel son solo locales y la calculadora no los cuenta ([contactos](https://creators.vrchat.com/avatars/avatar-dynamics/contacts/), en inglés) | 8 |
-| Memoria de texturas | 4,3 MB (las texturas de proceso no se cuentan) | 40 MB |
+| Memoria de texturas | 4,8 MB (las texturas de proceso no se cuentan) | 40 MB |
 
 Las mallas, las ranuras de material y las fuentes de audio dejan al avatar, como mucho, en «Good» (límites 8, 8 y 4). Los límites de cada rango están en la [tabla oficial](https://creators.vrchat.com/avatars/avatar-performance-ranking-system/). El conteo de texturas es el de la calculadora del editor; el juego podría contarlas distinto.
 
@@ -301,11 +301,11 @@ El costo real para quien la usa es de GPU: con la cámara encendida se dibuja la
 
 | Sensor | Memoria de video estimada |
 | --- | --- |
-| 1620 × 1080 | unos 128 MB |
-| 2160 × 1440 | unos 227 MB |
-| 2700 × 1800 | unos 355 MB |
-| 3240 × 2160 | unos 511 MB |
-| 3840 × 2560 | unos 717 MB |
+| 1620 × 1080 | unos 114 MB |
+| 2160 × 1440 | unos 202 MB |
+| 2700 × 1800 | unos 316 MB |
+| 3240 × 2160 | unos 455 MB |
+| 3840 × 2560 | unos 638 MB |
 
 La memoria es una estimación propia a partir de los formatos de las texturas de proceso; no se midió en el juego. Quien tenga una tarjeta gráfica con poca memoria puede fijar un tamaño menor en el menú.
 

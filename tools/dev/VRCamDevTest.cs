@@ -119,7 +119,8 @@ namespace VRCam.EditorTools.Dev
             return new[]
             {
                 Cam(root, "CAM-StateA"), Cam(root, "CAM-StateB"),
-                own("CAM-Depth"), own("CAM-Scene"), Cam(root, "CAM-Prev"), Cam(root, "CAM-Now"), own("CAM-Dof"),
+                own("CAM-Depth"), own("CAM-Scene"), Cam(root, "CAM-Prev"), Cam(root, "CAM-Now"),
+                own("CAM-Tile"), own("CAM-Dof"),
                 Cam(root, "CAM-Flow"), Cam(root, "CAM-Path"), own("CAM-Accum"), own("CAM-Raw"),
             };
         }
@@ -127,6 +128,18 @@ namespace VRCam.EditorTools.Dev
         static Material SensorMaterial(string kind, int number)
         {
             string path = Spec.Generated + "/Materials/MAT-VRCam-" + kind + "-S" + number + ".mat";
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (material == null)
+            {
+                throw new Exception("Missing: " + path);
+            }
+            return material;
+        }
+
+        // The screen as the others see it: the material of the prefab.
+        static Material StandbyMaterial()
+        {
+            string path = Spec.Generated + "/Materials/MAT-VRCam-LCD-Standby.mat";
             var material = AssetDatabase.LoadAssetAtPath<Material>(path);
             if (material == null)
             {
@@ -163,6 +176,129 @@ namespace VRCam.EditorTools.Dev
             {
                 camera.Render();
             }
+        }
+
+        // Samples the spiral of the defocus blur takes when it stops at `limit`
+        // (see the DOF pass of VRCamPipeline.shader).
+        static int BlurTaps(float limit)
+        {
+            float radius = 9f;
+            int taps = 0;
+            while (taps < 96 && radius < limit)
+            {
+                radius += 9f / radius;
+                taps++;
+            }
+            return taps;
+        }
+
+        // How far the defocus blur looked in the last frame, by the texture
+        // that tells it (see BLUR_TILE and DOF in the same shader): the
+        // largest blur among the blocks one can reach each block from.
+        static void LogBlurReach(Material pipeline, string label)
+        {
+            var tiles = (RenderTexture)pipeline.GetTexture("_VRCamBlurTile");
+            var previous = RenderTexture.active;
+            RenderTexture.active = tiles;
+            var texture = new Texture2D(tiles.width, tiles.height, TextureFormat.RGBAFloat, false, true);
+            texture.ReadPixels(new Rect(0, 0, tiles.width, tiles.height), 0, 0);
+            texture.Apply();
+            RenderTexture.active = previous;
+            var blocks = texture.GetPixels();
+            UnityEngine.Object.DestroyImmediate(texture);
+            int around = Mathf.CeilToInt(40f / Spec.BlurTile);
+            double taps = 0.0;
+            float largest = 0f;
+            int none = 0;
+            for (int y = 0; y < tiles.height; y++)
+            {
+                for (int x = 0; x < tiles.width; x++)
+                {
+                    float reach = 0f;
+                    for (int dy = -around; dy <= around; dy++)
+                    {
+                        for (int dx = -around; dx <= around; dx++)
+                        {
+                            int bx = Mathf.Clamp(x + dx, 0, tiles.width - 1);
+                            int by = Mathf.Clamp(y + dy, 0, tiles.height - 1);
+                            reach = Mathf.Max(reach, blocks[by * tiles.width + bx].r);
+                        }
+                    }
+                    int own = BlurTaps(Mathf.Min(reach + 0.51f, 40f));
+                    taps += own;
+                    none += own == 0 ? 1 : 0;
+                    largest = Mathf.Max(largest, reach);
+                }
+            }
+            Log("defocus blur, " + label + ": " + F((float)(taps / blocks.Length)) + " samples per pixel on average, of " + BlurTaps(40f)
+                + "; " + F(100f * none / blocks.Length) + " % of the image takes none; largest blur " + F(largest) + " pixels");
+        }
+
+        // How long the graphics card takes over `draw`, in milliseconds. It is
+        // drawn `times` times and then a pixel of `last` is read back, which
+        // waits for all of it to be done. The time of handing the work over
+        // is in the figure too.
+        static float GpuMs(Action draw, RenderTexture last, int times)
+        {
+            var pixel = new Texture2D(1, 1, TextureFormat.RGBAFloat, false, true);
+            Action wait = () =>
+            {
+                var previous = RenderTexture.active;
+                RenderTexture.active = last;
+                pixel.ReadPixels(new Rect(0, 0, 1, 1), 0, 0);
+                RenderTexture.active = previous;
+            };
+            draw();
+            wait();
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            for (int i = 0; i < times; i++)
+            {
+                draw();
+            }
+            wait();
+            watch.Stop();
+            UnityEngine.Object.DestroyImmediate(pixel);
+            return (float)(watch.Elapsed.TotalMilliseconds / times);
+        }
+
+        // What the defocus blur costs on this graphics card: looking as far as
+        // the largest blur everywhere, which is what it did before, and only
+        // as far as each zone of the image needs, with the step that works
+        // that out. The last figure is a processing camera with nothing to
+        // draw (the exposure, with the shutter closed): what handing a camera
+        // over costs here, which is in the other figures too.
+        static void LogBlurCost(GameObject root, Material pipeline, int sensor, string label)
+        {
+            var cameras = SensorCameras(root, sensor);
+            var tile = cameras.First(c => c.name == "CAM-Tile");
+            var dof = cameras.First(c => c.name == "CAM-Dof");
+            var idle = cameras.First(c => c.name == "CAM-Accum");
+            var tiles = pipeline.GetTexture("_VRCamBlurTile");
+            var everywhere = new Texture2D(1, 1, TextureFormat.RFloat, false, true);
+            everywhere.SetPixel(0, 0, new Color(40f, 0f, 0f, 0f));
+            everywhere.Apply();
+            pipeline.SetTexture("_VRCamBlurTile", everywhere);
+            float before = GpuMs(() => dof.Render(), dof.targetTexture, 30);
+            pipeline.SetTexture("_VRCamBlurTile", tiles);
+            float step = GpuMs(() => tile.Render(), tile.targetTexture, 30);
+            float after = GpuMs(() => dof.Render(), dof.targetTexture, 30);
+            float nothing = GpuMs(() => idle.Render(), idle.targetTexture, 30);
+            UnityEngine.Object.DestroyImmediate(everywhere);
+            Log("cost of the defocus blur on " + SystemInfo.graphicsDeviceName + ", " + label + ", sensor " + dof.targetTexture.width * 2 + " x " + dof.targetTexture.height * 2
+                + ": " + F(before) + " ms looking everywhere; " + F(after) + " ms looking where it has to, plus " + F(step) + " ms of the step that says where; a camera with nothing to draw, " + F(nothing) + " ms");
+        }
+
+        // What the screen costs on this graphics card, drawn at ten pixels per
+        // millimeter.
+        static void LogLcdCost(Material lcd, string label)
+        {
+            int width = Mathf.RoundToInt(Spec.ScreenW * 10f);
+            int height = Mathf.RoundToInt(Spec.ScreenH * 10f);
+            var target = new RenderTexture(width, height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            float ms = GpuMs(() => Graphics.Blit(null, target, lcd), target, 30);
+            target.Release();
+            float millions = width * height / 1.0e6f;
+            Log("cost of the screen, " + label + ": " + F(ms) + " ms for " + F(millions) + " million pixels, " + F(ms / millions) + " ms per million");
         }
 
         static Color[] ReadState(RenderTexture state)
@@ -354,8 +490,24 @@ namespace VRCam.EditorTools.Dev
             Find(root, Spec.Local).gameObject.SetActive(true);
 
             var pipeline = Find(root, Spec.Pipeline).GetComponent<MeshRenderer>().sharedMaterial;
-            var lcd = Find(root, Spec.Lcd).GetComponent<MeshRenderer>().sharedMaterial;
-            SaveLcd(Find(root, Spec.LcdStandby).GetComponent<MeshRenderer>().sharedMaterial, "lcd_0_standby.png");
+            // One screen. In the prefab it is on standby, which is how the
+            // others see it; the animator gives whoever carries the prop the
+            // material of the sensor, and so does this test from here on.
+            var screenRenderer = Find(root, Spec.Lcd).GetComponent<MeshRenderer>();
+            var standbyScreen = screenRenderer.sharedMaterial;
+            var lcd = SensorMaterial("LCD", Spec.DefaultSensor);
+            {
+                var shader = standbyScreen.shader;
+                bool bare = Enumerable.Range(0, shader.GetPropertyCount())
+                    .Where(i => shader.GetPropertyType(i) == UnityEngine.Rendering.ShaderPropertyType.Texture)
+                    .All(i => !(standbyScreen.GetTexture(shader.GetPropertyNameId(i)) is RenderTexture));
+                int screens = root.GetComponentsInChildren<MeshRenderer>(true).Count(r => r.sharedMaterial != null && r.sharedMaterial.shader == shader);
+                Log((bare && screens == 1 && standbyScreen == StandbyMaterial() ? "ok    " : "WRONG ")
+                    + "one screen (" + screens + "), on standby in the prefab (" + standbyScreen.name + ") and without processing textures: the others reserve no memory for them");
+            }
+            SaveLcd(standbyScreen, "lcd_0_standby.png");
+            LogLcdCost(standbyScreen, "on standby, as the others see it");
+            screenRenderer.sharedMaterial = lcd;
             var stateA = (RenderTexture)pipeline.GetTexture("_VRCamStateA");
             var stateB = (RenderTexture)pipeline.GetTexture("_VRCamStateB");
             // Clean state: the test does not depend on earlier runs.
@@ -370,7 +522,7 @@ namespace VRCam.EditorTools.Dev
             var groups = Enumerable.Range(1, Spec.Sensors.Length).Where(n => Find(root, Spec.SensorGroup(n)).gameObject.activeSelf).ToArray();
             var sensorNow = pipeline.GetVector("_VRCamSensor");
             Log("sensor of the prefab: active groups [" + string.Join(", ", groups) + "], material " + pipeline.name + " of " + F(sensorNow.x) + " x " + F(sensorNow.y));
-            if (groups.Length != 1 || groups[0] != Spec.DefaultSensor || pipeline != SensorMaterial("Pipeline", Spec.DefaultSensor) || lcd != SensorMaterial("LCD", Spec.DefaultSensor))
+            if (groups.Length != 1 || groups[0] != Spec.DefaultSensor || pipeline != SensorMaterial("Pipeline", Spec.DefaultSensor) || standbyScreen != StandbyMaterial())
             {
                 throw new Exception("The prefab does not come out with the default sensor.");
             }
@@ -405,7 +557,10 @@ namespace VRCam.EditorTools.Dev
                 Frame(cameras, dt);
             }
             LogState("idle", stateA);
+            LogBlurReach(pipeline, "idle at f/2");
+            LogBlurCost(root, pipeline, Spec.DefaultSensor, "idle at f/2");
             SaveLcd(lcd, "lcd_1_idle.png");
+            LogLcdCost(lcd, "live image with its data");
 
             pipeline.SetFloat("_Half", 1f);
             for (int i = 0; i < 25; i++)
@@ -574,6 +729,7 @@ namespace VRCam.EditorTools.Dev
             lcd.SetFloat("_UiTarget", 1f);
             lcd.SetFloat("_UiPress", Spec.PressTile(Spec.TilePeaking));
             SaveLcd(lcd, "lcd_9_menu.png");
+            LogLcdCost(lcd, "quick menu open");
             // The second page, with the orientation locked and the slider on the light of the scene.
             lcd.SetFloat("_UiMenu", 2f);
             lcd.SetFloat("_TurnLock", 1f);
@@ -590,7 +746,7 @@ namespace VRCam.EditorTools.Dev
             // the screen has it, and the two languages do not draw the same.
             {
                 var screens = Enumerable.Range(1, Spec.Sensors.Length).Select(n => SensorMaterial("LCD", n))
-                    .Concat(new[] { Find(root, Spec.LcdStandby).GetComponent<MeshRenderer>().sharedMaterial }).ToArray();
+                    .Concat(new[] { StandbyMaterial() }).ToArray();
                 bool bound = screens.All(m => m.GetTexture("_VRCamLabels") != null);
                 Log((bound ? "ok    " : "WRONG ") + "the " + screens.Length + " materials of the screen have the texture of the texts");
                 if (!bound)
@@ -719,6 +875,7 @@ namespace VRCam.EditorTools.Dev
             lcd.SetFloat("_UiPress", 0f);
             lcd.SetFloat("_UiDisp", 1f);
             SaveLcd(lcd, "lcd_11_detail.png");
+            LogLcdCost(lcd, "detailed view");
             lcd.SetFloat("_UiDisp", 2f);
             SaveLcd(lcd, "lcd_12_clean.png");
             lcd.SetFloat("_UiDisp", 3f);
@@ -1019,7 +1176,7 @@ namespace VRCam.EditorTools.Dev
                 UnityEngine.Object.DestroyImmediate(GameObject.Find("Behind"));
             }
 
-            var standby = Find(root, Spec.LcdStandby).GetComponent<MeshRenderer>().sharedMaterial;
+            var standby = StandbyMaterial();
             standby.SetFloat("_Left", 1f);
             SaveLcd(standby, "lcd_17_standby_left.png", true);
             standby.SetFloat("_Left", 0f);
@@ -1035,8 +1192,14 @@ namespace VRCam.EditorTools.Dev
             }
             var pen = Find(root, Spec.PenL);
             pen.gameObject.SetActive(true);
-            // The lamp of the self-timer, lit.
-            Find(root, Spec.Lamp).gameObject.SetActive(true);
+            // The lamp of the self-timer, lit as the animator lights it: with
+            // a value of the material of the screen, which draws it.
+            {
+                var lit = new MaterialPropertyBlock();
+                screenRenderer.GetPropertyBlock(lit);
+                lit.SetFloat("_Lamp", 1f);
+                screenRenderer.SetPropertyBlock(lit);
+            }
             var stylus = Find(root, Spec.StylusL);
             stylus.rotation = root.transform.rotation * Quaternion.Euler(-20f, 25f, 0f);
             var touched = Find(root, Spec.Rig).TransformPoint(Spec.ScreenPoint(Spec.ButtonCentre(0), -Spec.StylusTip));
@@ -1269,7 +1432,14 @@ namespace VRCam.EditorTools.Dev
             var drivers = new DriverEmulator(animator, controller);
             // What the self-timer shows and sounds, and the shutter, counted at
             // every step: each time one of them comes on.
-            var lampObject = Locate(root, Spec.Lamp).gameObject;
+            // The lamp is part of the screen, lit by a value of its material.
+            var lampRenderer = Locate(root, Spec.Lcd).GetComponent<MeshRenderer>();
+            var lampBlock = new MaterialPropertyBlock();
+            Func<bool> lampOn = () =>
+            {
+                lampRenderer.GetPropertyBlock(lampBlock);
+                return lampBlock.HasFloat("_Lamp") && lampBlock.GetFloat("_Lamp") > 0.5f;
+            };
             var tickObject = Locate(root, Spec.SndTimer).gameObject;
             var shutterObject = Locate(root, Spec.SndShutter).gameObject;
             int flashes = 0, ticks = 0, shutters = 0;
@@ -1278,10 +1448,11 @@ namespace VRCam.EditorTools.Dev
             {
                 animator.Update(1f / 60f);
                 drivers.Step();
-                if (lampObject.activeSelf && !lampWas) flashes++;
+                bool lampNow = lampOn();
+                if (lampNow && !lampWas) flashes++;
                 if (tickObject.activeSelf && !tickWas) ticks++;
                 if (shutterObject.activeSelf && !shutterWas) shutters++;
-                lampWas = lampObject.activeSelf;
+                lampWas = lampNow;
                 tickWas = tickObject.activeSelf;
                 shutterWas = shutterObject.activeSelf;
             };
@@ -1334,16 +1505,29 @@ namespace VRCam.EditorTools.Dev
                 near(mat("_Shutter"), 0.6667f) && near(mat("_Aperture"), 0.375f) && near(mat("_Mode"), 1f) && near(mat("_AutoISO"), 1f) && near(mat("_Zoom"), Spec.DefaultZoom));
             check("off at the start", !active(Spec.Rig) && !active(Spec.Local));
 
+            // One screen: with the material of the sensor for whoever carries
+            // the prop, and on standby, as it is in the prefab, for the others.
+            var lcdRenderer = Locate(root, Spec.Lcd).GetComponent<MeshRenderer>();
+            check("the screen starts on standby: " + lcdRenderer.sharedMaterial.name + ", " + state("VRCam Sensor"),
+                lcdRenderer.sharedMaterial.name == "MAT-VRCam-LCD-Standby" && state("VRCam Sensor").StartsWith("Standby"));
             SetParam(animator, Spec.P("On"), 1f);
             SetParam(animator, "IsLocal", 1f);
             run(0.1f);
-            check("on, local: " + state("VRCam Power"), active(Spec.Rig) && active(Spec.Local));
+            check("on, local: " + state("VRCam Power") + "; screen " + lcdRenderer.sharedMaterial.name + ", " + state("VRCam Sensor"),
+                active(Spec.Rig) && active(Spec.Local) && lcdRenderer.sharedMaterial.name == "MAT-VRCam-LCD-S" + Spec.DefaultSensor);
             SetParam(animator, Spec.P("On"), 0f);
             run(0.1f);
             SetParam(animator, "IsLocal", 0f);
             SetParam(animator, Spec.P("On"), 1f);
             run(0.1f);
-            check("on, remote: " + state("VRCam Power"), active(Spec.Rig) && !active(Spec.Local));
+            check("on, remote: " + state("VRCam Power") + "; screen " + lcdRenderer.sharedMaterial.name + ", " + state("VRCam Sensor"),
+                active(Spec.Rig) && !active(Spec.Local) && lcdRenderer.sharedMaterial.name == "MAT-VRCam-LCD-Standby" && state("VRCam Sensor").StartsWith("Standby"));
+            // The others are not told the size of the sensor; even if they were, their screen stays as it is.
+            SetParam(animator, Spec.P("Sensor"), 4f);
+            run(0.1f);
+            check("remote, with a sensor chosen: screen " + lcdRenderer.sharedMaterial.name + ", " + state("VRCam Sensor"),
+                lcdRenderer.sharedMaterial.name == "MAT-VRCam-LCD-Standby" && state("VRCam Sensor").StartsWith("Standby"));
+            SetParam(animator, Spec.P("Sensor"), 0f);
             SetParam(animator, Spec.P("On"), 0f);
             run(0.1f);
             SetParam(animator, "IsLocal", 1f);
@@ -1370,7 +1554,6 @@ namespace VRCam.EditorTools.Dev
             check("zoom on the " + Spec.Sensors.Length + " sensors: field " + F(fields.Min()) + " to " + F(fields.Max()), near(fields.Min(), scene.fieldOfView) && near(fields.Max(), scene.fieldOfView));
 
             // Sensor size: the menu rules; in automatic, the app.
-            var lcdRenderer = Locate(root, Spec.Lcd).GetComponent<MeshRenderer>();
             Func<string> sensorNow = () =>
             {
                 var on = Enumerable.Range(1, Spec.Sensors.Length).Where(n => active(Spec.SensorGroup(n))).ToArray();
@@ -2058,13 +2241,10 @@ namespace VRCam.EditorTools.Dev
 
             // Left-handed: the phone is held turned half a turn, so each control
             // is read from the contact at the opposite place of the body.
-            var standbyRenderer = Locate(root, Spec.LcdStandby).GetComponent<MeshRenderer>();
             SetParam(animator, Spec.P("Left"), 1f);
             run(0.15f);
-            standbyRenderer.GetPropertyBlock(lcdBlock);
-            float standbyLeft = lcdBlock.HasFloat("_Left") ? lcdBlock.GetFloat("_Left") : float.NaN;
-            check("left-handed: pen on the right index, cameras turned " + F(roll()) + "°, screens turned " + F(lcd("_Left")) + " and " + F(standbyLeft),
-                !active(Spec.PenL) && active(Spec.PenR) && active(Spec.Touch) && Mathf.Abs(roll() - 180f) < 0.5f && near(lcd("_Left"), 1f) && near(standbyLeft, 1f));
+            check("left-handed: pen on the right index, cameras turned " + F(roll()) + "°, screen turned " + F(lcd("_Left")),
+                !active(Spec.PenL) && active(Spec.PenR) && active(Spec.Touch) && Mathf.Abs(roll() - 180f) < 0.5f && near(lcd("_Left"), 1f));
             tap("B4");
             check("left-handed: the contact at the other end is the display button: UiDisp " + F(par("UiDisp")), near(par("UiDisp"), 1f) && state("VRCam Trigger") == "Idle");
             tap("B4");
@@ -2367,7 +2547,7 @@ namespace VRCam.EditorTools.Dev
 
             // ---- Self-timer ----
             Func<string> counting = () => state("VRCam Trigger") + ", Count " + F(par("Count")) + ", left " + F(par("TimerLeft")) + " (screen " + F(lcd("_TimerLeft")) + ")";
-            Func<bool> atRest = () => state("VRCam Trigger") == "Idle" && near(par("Count"), 0f) && near(par("TimerLeft"), 0f) && near(par("Shoot"), 0f) && !lampObject.activeSelf;
+            Func<bool> atRest = () => state("VRCam Trigger") == "Idle" && near(par("Count"), 0f) && near(par("TimerLeft"), 0f) && near(par("Shoot"), 0f) && !lampOn();
             SetParam(animator, Spec.P("Timer"), 1f);
             run(0.1f);
             check("self-timer at " + Spec.TimerSeconds[0] + " s: TimerOn " + F(par("TimerOn")) + ", on the screen " + F(lcd("_Timer")), near(par("TimerOn"), 1f) && near(lcd("_Timer"), 1f));
@@ -2469,7 +2649,7 @@ namespace VRCam.EditorTools.Dev
             SetParam(animator, Spec.P("Count"), 0f);
             shutters = 0;
             run(0.8f);
-            check("others: a count that is stopped ends without a shot: " + state("VRCam Trigger"), state("VRCam Trigger") == "Idle" && shutters == 0 && !lampObject.activeSelf);
+            check("others: a count that is stopped ends without a shot: " + state("VRCam Trigger"), state("VRCam Trigger") == "Idle" && shutters == 0 && !lampOn());
             SetParam(animator, Spec.P("Loose"), 1f);
             run(0.1f);
             bool frozenForOthers = hold.FreezeToWorld;
@@ -3139,6 +3319,16 @@ namespace VRCam.EditorTools.Dev
                 defined("VRCAM_CODE_PREV", Spec.CodePrev) && defined("VRCAM_CODE_FLOW", Spec.CodeFlow) && defined("VRCAM_CODE_PATH", Spec.CodePath) && defined("VRCAM_CODE_NOW", Spec.CodeNow)
                 && defined("VRCAM_PREV_W", Spec.PrevWidth) && defined("VRCAM_FLOW_W", Spec.FlowWidth) && defined("VRCAM_FLOW_H", Spec.FlowHeight)
                 && Spec.PrevWidth == 4 * Spec.FlowWidth);
+            string common = File.ReadAllText(Spec.Shaders + "/VRCamCommon.cginc");
+            Func<string, string, bool> inCommon = (name, value) =>
+                System.Text.RegularExpressions.Regex.IsMatch(common, "#define " + name + @"\s+" + System.Text.RegularExpressions.Regex.Escape(value) + @"\s");
+            check("the shader has the camera and the blocks of the defocus blur of the generator, every sensor is made of whole blocks, the largest blur stays within the blocks that are read, and the spiral takes " + BlurTaps(40f) + " samples",
+                inCommon("VRCAM_CODE_TILE", Spec.CodeTile.ToString("0.0##", CultureInfo.InvariantCulture))
+                && inCommon("VRCAM_BLUR_TILE", Spec.BlurTile.ToString(CultureInfo.InvariantCulture))
+                && inCommon("VRCAM_BLUR_REACH", Mathf.CeilToInt(40f / Spec.BlurTile).ToString(CultureInfo.InvariantCulture))
+                && inCommon("VRCAM_MAX_COC", "40.0")
+                && inCommon("VRCAM_DOF_TAPS", BlurTaps(40f).ToString("0.0", CultureInfo.InvariantCulture))
+                && Spec.Sensors.All(s => s.x % Spec.BlurTile == 0 && s.y % Spec.BlurTile == 0));
 
             GameObject root;
             NewSceneWithProp(out root);
@@ -3512,16 +3702,32 @@ namespace VRCam.EditorTools.Dev
             }
             check("taking the phone: one receiver on the phone and one sender on the mount, local, with their own tag; held, the hand is inside its sphere", taking);
 
-            // The lamp of the self-timer: on the flat of the back, off the camera island.
-            var lamp = Find(prefab, Spec.Lamp);
-            var lampBounds = lamp.GetComponent<MeshFilter>().sharedMesh.bounds;
+            // The lamp of the self-timer: part of the mesh of the screen, on
+            // the flat of the back, off the camera island. Its vertices are
+            // the ones with a texture coordinate outside the screen.
+            var lampHost = Find(prefab, Spec.Lcd);
+            var lampMesh = lampHost.GetComponent<MeshFilter>().sharedMesh;
+            var lampUvs = lampMesh.uv;
+            var lampPoints = lampMesh.vertices.Where((v, n) => lampUvs[n].x > 1.5f).Select(v => v + lampHost.localPosition).ToArray();
             var bodyMesh = Find(prefab, Spec.Rig + "/Body").GetComponent<MeshFilter>().sharedMesh;
             float backZ = Spec.BodySize.z * 0.5f;
             float islandEdge = bodyMesh.vertices.Where(v => v.z > backZ + 0.0005f).Max(v => v.x);
-            check(
-                "the lamp of the self-timer is off until it counts, on the back at " + F(lamp.localPosition.x * 1000f) + ", " + F(lamp.localPosition.y * 1000f) + " mm, " + F((lamp.localPosition.x - Spec.LampRadius - islandEdge) * 1000f) + " mm from the island, and stands " + F(lampBounds.max.z * 1000f) + " mm out",
-                !lamp.gameObject.activeSelf && Mathf.Abs(lamp.localPosition.z - backZ) < 1.0e-6f && lampBounds.min.z > -1.0e-6f && lampBounds.max.z > 0.0003f && lampBounds.max.z < 0.002f &&
-                lamp.localPosition.x - Spec.LampRadius > islandEdge + 0.002f && Mathf.Abs(lamp.localPosition.x) + Spec.LampRadius < Spec.BodySize.x * 0.5f - 0.01f && Mathf.Abs(lamp.localPosition.y) + Spec.LampRadius < Spec.BodySize.y * 0.5f - 0.01f);
+            {
+                bool some = lampPoints.Length > 0;
+                var lampAt = some
+                    ? new Vector3((lampPoints.Min(v => v.x) + lampPoints.Max(v => v.x)) * 0.5f, (lampPoints.Min(v => v.y) + lampPoints.Max(v => v.y)) * 0.5f, lampPoints.Min(v => v.z))
+                    : Vector3.zero;
+                float lampOut = some ? lampPoints.Max(v => v.z) - backZ : 0f;
+                float lampWide = some ? (lampPoints.Max(v => v.x) - lampPoints.Min(v => v.x)) * 0.5f : 0f;
+                var screens = Enumerable.Range(1, Spec.Sensors.Length).Select(n => SensorMaterial("LCD", n)).Concat(new[] { StandbyMaterial() }).ToArray();
+                bool lampOff = screens.All(m => m.HasProperty("_Lamp") && m.GetFloat("_Lamp") < 0.5f);
+                bool alone = prefab.GetComponentsInChildren<Transform>(true).All(t => t.name != "Lamp");
+                check(
+                    "the lamp of the self-timer is part of the screen (" + lampPoints.Length + " vertices, no object of its own), off until it counts, on the back at " + F(lampAt.x * 1000f) + ", " + F(lampAt.y * 1000f) + " mm, " + F((lampAt.x - Spec.LampRadius - islandEdge) * 1000f) + " mm from the island, " + F(lampWide * 2000f) + " mm wide, and stands " + F(lampOut * 1000f) + " mm out",
+                    some && lampOff && alone && Mathf.Abs(lampAt.z - backZ) < 1.0e-6f && lampOut > 0.0003f && lampOut < 0.002f &&
+                    Mathf.Abs(lampAt.x - Spec.LampCentre.x) < 1.0e-5f && Mathf.Abs(lampAt.y - Spec.LampCentre.y) < 1.0e-5f && Mathf.Abs(lampWide - Spec.LampRadius) < Spec.LampRadius * 0.05f &&
+                    lampAt.x - Spec.LampRadius > islandEdge + 0.002f && Mathf.Abs(lampAt.x) + Spec.LampRadius < Spec.BodySize.x * 0.5f - 0.01f && Mathf.Abs(lampAt.y) + Spec.LampRadius < Spec.BodySize.y * 0.5f - 0.01f);
+            }
             string timerTable = "TIMER_SECONDS[" + (Spec.TimerSeconds.Length + 1) + "] = { 0.0, " + string.Join(", ", Spec.TimerSeconds.Select(s => s + ".0")) + " }";
             check("the screen has the times of the self-timer: " + timerTable, File.ReadAllText(Spec.Shaders + "/VRCamLCD.shader").Contains(timerTable));
             string sliderPress = "#define PRESS_SLIDER " + Spec.PressSlider;

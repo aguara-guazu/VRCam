@@ -85,6 +85,7 @@ Shader "VRCam/LCD"
         _EVComp ("Exposure compensation", Range(0, 1)) = 0.5
         _Focus ("Manual focus", Range(0, 1)) = 0.5
         _Selfie ("The camera looks out of the screen", Float) = 0
+        _Lamp ("Lamp of the self-timer, lit", Float) = 0
     }
 
     SubShader
@@ -112,6 +113,7 @@ Shader "VRCam/LCD"
             float _Timer, _TimerLeft, _Tripod, _GripFree, _GripOn, _TrigPull;
             float _TurnLock, _GripHold, _Monitor, _VRCOut, _SensorPick, _SceneEV;
             float _Zoom, _Shutter, _Aperture, _ISO, _EVComp, _Focus, _Selfie;
+            float _Lamp;
 
             #define TEXT_MAX 8
             static const uint P10[6] = { 1u, 10u, 100u, 1000u, 10000u, 100000u };
@@ -140,6 +142,9 @@ Shader "VRCam/LCD"
             static const float3 ON_ACCENT = float3(0.03, 0.02, 0.0);    // what is written on it
             static const float3 GREEN = float3(0.1, 0.85, 0.16);        // confirmed by the camera
             static const float3 RED = float3(0.85, 0.1, 0.06);          // the shutter is open
+            // The lamp of the self-timer: the orange of the band of the pen
+            // (VRCamMeshes.Palette), 255, 140, 13, as a linear color.
+            static const float3 LAMP = float3(1.0, 0.2622507, 0.0040247);
 
             // The language in use; `frag` sets it before any text is drawn.
             static int Language = 0;
@@ -164,6 +169,13 @@ Shader "VRCam/LCD"
                 o.pos = UnityObjectToClipPos(v.vertex);
                 o.uv = v.texcoord.xy;
                 o.world = mul(unity_ObjectToWorld, v.vertex).xyz;
+                // The lamp of the self-timer is part of this mesh, on the
+                // back of the phone: its vertices carry a texture coordinate
+                // outside the screen. While it is off, nothing of it is drawn.
+                if (v.texcoord.x > 1.5 && _Lamp < 0.5)
+                {
+                    o.pos = float4(-2.0, -2.0, 0.5, 1.0);
+                }
                 return o;
             }
 
@@ -500,6 +512,13 @@ Shader "VRCam/LCD"
                 int count = 0;
                 int unit = -1;
                 Clear(g, count);
+
+                // The vertices that are the lamp of the self-timer, on the
+                // back of the phone: its light and nothing of the screen.
+                if (i.uv.x > 1.5)
+                {
+                    return float4(LAMP, 1.0);
+                }
 
                 // Without state there is no camera running (for example, on the avatar
                 // seen by another person): screen on standby.

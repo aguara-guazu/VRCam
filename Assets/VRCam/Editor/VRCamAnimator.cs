@@ -119,6 +119,12 @@ namespace VRCam.EditorTools
         // object is turned on.
         static void Pulse(AnimationClip clip, string path, float total, float length, IEnumerable<float> starts)
         {
+            Pulse(clip, EditorCurveBinding.FloatCurve(path, typeof(GameObject), "m_IsActive"), total, length, starts);
+        }
+
+        // The same with any value: 1 at each of `starts`, 0 the rest of the time.
+        static void Pulse(AnimationClip clip, EditorCurveBinding binding, float total, float length, IEnumerable<float> starts)
+        {
             var keys = new List<Keyframe>();
             foreach (float start in starts)
             {
@@ -136,7 +142,7 @@ namespace VRCam.EditorTools
                 AnimationUtility.SetKeyLeftTangentMode(curve, i, AnimationUtility.TangentMode.Constant);
                 AnimationUtility.SetKeyRightTangentMode(curve, i, AnimationUtility.TangentMode.Constant);
             }
-            AnimationUtility.SetEditorCurve(clip, EditorCurveBinding.FloatCurve(path, typeof(GameObject), "m_IsActive"), curve);
+            AnimationUtility.SetEditorCurve(clip, binding, curve);
         }
 
         // Keeps `material` in the object's first slot for as long as the animation lasts.
@@ -172,12 +178,11 @@ namespace VRCam.EditorTools
             return new KeyValuePair<float, Motion>(threshold, motion);
         }
 
-        // Renderers that receive a value: the processing, the live screen and
-        // the screen the others see.
+        // Renderers that receive a value: the processing and the screen, which
+        // is also the one the others see.
         static readonly string[] ToPipeline = { Spec.Pipeline };
         static readonly string[] ToLcd = { Spec.Lcd };
         static readonly string[] ToBoth = { Spec.Pipeline, Spec.Lcd };
-        static readonly string[] ToAll = { Spec.Pipeline, Spec.Lcd, Spec.LcdStandby };
 
         // Tree that copies a parameter (0 to `max`) to a material value.
         static BlendTree Copy(string parameter, string property, float max, float scale, string[] paths = null)
@@ -456,7 +461,7 @@ namespace VRCam.EditorTools
                 Copy("Peaking", "_Peaking", 1f, 1f),
                 Copy("AutoISO", "_AutoISO", 1f, 1f),
                 // The screen is drawn turned for the left hand, also the one the others see.
-                Copy("Left", "_Left", 1f, 1f, ToAll),
+                Copy("Left", "_Left", 1f, 1f, ToBoth),
                 // The screen receives these too, to say on their tiles whether they are on.
                 Copy("TurnLock", "_TurnLock", 1f, 1f, ToBoth),
                 Copy("Link", "_Link", 1f, 1f),
@@ -779,13 +784,14 @@ namespace VRCam.EditorTools
         }
 
         // One second of the self-timer: the lamp of the back and a tick,
-        // `beats` times.
+        // `beats` times. The lamp is part of the screen, lit by a value of
+        // its material.
         static AnimationClip CountClip(string name, int beats)
         {
             var clip = TriggerClip(name, 1f, false, false, false, false);
             var starts = Enumerable.Range(0, beats).Select(i => i / (float)beats).ToArray();
             float length = Mathf.Min(Spec.LampOn, 0.5f / beats);
-            Pulse(clip, Spec.Lamp, 1f, length, starts);
+            Pulse(clip, MatAt(Spec.Lcd, "_Lamp", 0f).Binding, 1f, length, starts);
             Pulse(clip, Spec.SndTimer, 1f, length, starts);
             return clip;
         }
@@ -1004,16 +1010,21 @@ namespace VRCam.EditorTools
         // Sensor size. The choice made in the menu decides (`Sensor`, 1 to N);
         // with the menu on automatic (0) the companion app decides
         // (`SensorAuto`) and, if it has not chosen either, the default size.
+        //
+        // Only for whoever carries the prop. For the others the layer stays
+        // in its first state and the screen keeps the material of the prefab:
+        // on standby and without processing textures, so their computers
+        // reserve no memory for textures that are never drawn.
         static void Sensor()
         {
             string chosen = Spec.P("Sensor");
             string automatic = Spec.P("SensorAuto");
+            const string local = "IsLocal";
             var machine = Layer("VRCam Sensor");
             var states = new AnimatorState[sensors.Length + 1];
             // The first one created is the layer's initial state.
-            var order = new List<int> { Spec.DefaultSensor };
-            order.AddRange(Enumerable.Range(1, sensors.Length).Where(n => n != Spec.DefaultSensor));
-            foreach (int number in order)
+            var standby = State(machine, "Standby (the others)", Clip("Sensor standby", Frame, Aap(TickGrab, 0f)), 1, 0);
+            foreach (int number in Enumerable.Range(1, sensors.Length))
             {
                 var set = sensors[number - 1];
                 var clip = Clip(
@@ -1026,10 +1037,11 @@ namespace VRCam.EditorTools
             }
             for (int number = 1; number <= sensors.Length; number++)
             {
-                FromAny(machine, states[number], Gt(chosen, number - 0.5f), Lt(chosen, number + 0.5f));
-                FromAny(machine, states[number], Lt(chosen, 0.5f), Gt(automatic, number - 0.5f), Lt(automatic, number + 0.5f));
+                FromAny(machine, states[number], If(local), Gt(chosen, number - 0.5f), Lt(chosen, number + 0.5f));
+                FromAny(machine, states[number], If(local), Lt(chosen, 0.5f), Gt(automatic, number - 0.5f), Lt(automatic, number + 0.5f));
             }
-            FromAny(machine, states[Spec.DefaultSensor], Lt(chosen, 0.5f), Lt(automatic, 0.5f));
+            FromAny(machine, states[Spec.DefaultSensor], If(local), Lt(chosen, 0.5f), Lt(automatic, 0.5f));
+            FromAny(machine, standby, IfNot(local));
         }
 
         // ---- Touch --------------------------------------------------------

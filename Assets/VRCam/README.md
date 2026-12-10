@@ -273,12 +273,12 @@ Measured with the calculator of SDK 3.10.6 on a test avatar; these are the value
 | Category | Adds | "Excellent" limit on PC |
 | --- | --- | --- |
 | Polygons | 1,171 | 32,000 |
-| Meshes | 7 | 4 |
-| Material slots | 7 | 4 |
+| Meshes | 5 | 4 |
+| Material slots | 5 | 4 |
 | Audio sources | 3 | 1 |
 | Constraints | 4 | 100 |
 | Contacts | 0: the 34 of the touch screen, of the grip and of the level are local only, and the calculator does not count them ([contacts](https://creators.vrchat.com/avatars/avatar-dynamics/contacts/)) | 8 |
-| Texture memory | 4.3 MB (the processing textures are not counted) | 40 MB |
+| Texture memory | 4.8 MB (the processing textures are not counted) | 40 MB |
 
 The meshes, the material slots and the audio sources leave the avatar, at best, at "Good" (limits 8, 8 and 4). The limits of each rank are in the [official table](https://creators.vrchat.com/avatars/avatar-performance-ranking-system/). The count of textures is that of the editor's calculator; the game might count them differently.
 
@@ -286,11 +286,11 @@ The real cost for whoever uses it is GPU: with the camera on, the scene is drawn
 
 | Sensor | Estimated video memory | Pages per photo with the app (1920 × 1080 window) |
 | --- | --- | --- |
-| 1620 × 1080 | about 128 MB | not measured |
-| 2160 × 1440 | about 227 MB | 12 |
-| 2700 × 1800 | about 355 MB | not measured |
-| 3240 × 2160 | about 511 MB | 18 |
-| 3840 × 2560 | about 717 MB | not measured |
+| 1620 × 1080 | about 114 MB | not measured |
+| 2160 × 1440 | about 202 MB | 12 |
+| 2700 × 1800 | about 316 MB | not measured |
+| 3240 × 2160 | about 455 MB | 18 |
+| 3840 × 2560 | about 638 MB | not measured |
 
 The memory is an estimate of our own from the formats of the processing textures of the active size; it was not measured in the game, nor was how much stays in use after changing size during the session. The pages are the ones the Unity test of the prop counted. Whoever has a graphics card with little memory can fix a smaller size in the menu, or limit what the app chooses with `[sensor] max` in its configuration.
 

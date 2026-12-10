@@ -62,6 +62,7 @@ Material:
     - _GripHold: 1
     - _GripOn: 0
     - _ISO: 0.0909
+    - _Lamp: 0
     - _Lang: 0
     - _Left: 0
     - _Monitor: 0

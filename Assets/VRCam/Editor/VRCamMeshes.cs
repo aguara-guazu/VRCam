@@ -269,7 +269,9 @@ namespace VRCam.EditorTools
 
         // Lamp of the self-timer: a low disc on the back, toward +Z. The
         // origin is its centre on the surface of the body.
-        public static Mesh Lamp()
+        // The lamp of the self-timer, from the middle of its base. It is
+        // part of the mesh of the screen (see Lcd).
+        static Mesh Lamp()
         {
             var w = new Writer();
             w.Cylinder(Vector3.zero, Vector3.forward, Spec.LampHeight, Spec.LampRadius, Spec.LampRadius * 0.8f, 12, ColBand, false, true);
@@ -277,20 +279,48 @@ namespace VRCam.EditorTools
         }
 
         // Screen: faces -Z, with the (0, 0) corner at the bottom left for whoever looks at it.
+        // What the vertices of the lamp carry as texture coordinate, outside
+        // the screen: by it the shader of the screen knows them.
+        public static readonly Vector2 LampUv = new Vector2(2f, 0f);
+
+        // The screen and, on the back of the phone, the lamp of the
+        // self-timer: one mesh and one material for the two. The shader of
+        // the screen draws the lamp while the animator lights it, and nothing
+        // of it the rest of the time.
         public static Mesh Lcd()
         {
             var half = Spec.LcdSize * 0.5f;
             var mesh = new Mesh { name = "GEO-VRCam-LCD" };
-            mesh.SetVertices(new List<Vector3>
+            var vertices = new List<Vector3>
             {
                 new Vector3(-half.x, -half.y, 0f),
                 new Vector3(-half.x, half.y, 0f),
                 new Vector3(half.x, half.y, 0f),
                 new Vector3(half.x, -half.y, 0f),
-            });
-            mesh.SetNormals(new List<Vector3> { Vector3.back, Vector3.back, Vector3.back, Vector3.back });
-            mesh.SetUVs(0, new List<Vector2> { new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(1f, 0f) });
-            mesh.SetTriangles(new[] { 0, 1, 2, 0, 2, 3 }, 0);
+            };
+            var normals = new List<Vector3> { Vector3.back, Vector3.back, Vector3.back, Vector3.back };
+            var uvs = new List<Vector2> { new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(1f, 0f) };
+            var triangles = new List<int> { 0, 1, 2, 0, 2, 3 };
+
+            var lamp = Lamp();
+            int first = vertices.Count;
+            var place = Spec.LampCentre - Spec.LcdCenter;
+            foreach (var vertex in lamp.vertices)
+            {
+                vertices.Add(vertex + place);
+                uvs.Add(LampUv);
+            }
+            normals.AddRange(lamp.normals);
+            foreach (int index in lamp.triangles)
+            {
+                triangles.Add(first + index);
+            }
+            Object.DestroyImmediate(lamp);
+
+            mesh.SetVertices(vertices);
+            mesh.SetNormals(normals);
+            mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(triangles, 0);
             mesh.RecalculateBounds();
             return mesh;
         }

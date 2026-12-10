@@ -23,10 +23,10 @@ namespace VRCam.EditorTools
         public const string AudioPublic = Rig + "/Audio";
         public const string SndShutter = AudioPublic + "/SND-Shutter";
         public const string SndTimer = AudioPublic + "/SND-Timer";
-        public const string Lamp = Rig + "/Lamp";
-        public const string LcdStandby = Rig + "/LCD-Standby";
+        // The screen, one for everybody: on standby for the others and live
+        // for whoever carries the prop (see the sensor layer of the animator).
+        public const string Lcd = Rig + "/LCD";
         public const string Local = Rig + "/Local";
-        public const string Lcd = Local + "/LCD";
         public const string Pipeline = Local + "/Pipeline";
         public const string Cameras = Local + "/Cameras";
         public const string CamOutput = Cameras + "/CAM-Output";
@@ -99,6 +99,10 @@ namespace VRCam.EditorTools
         public const float CodeAccum = 0.014f;
         public const float CodeRaw = 0.015f;
         public const float CodeOutput = 0.016f;
+        // How far the defocus blur has to look (see BLUR_TILE in
+        // VRCamPipeline.shader): the image in blocks of BlurTile sensor pixels.
+        public const float CodeTile = 0.021f;
+        public const int BlurTile = 20;
         // What moves while the shutter is open: they must match VRCamMotion.cginc.
         public const float CodePrev = 0.017f;
         public const float CodeFlow = 0.018f;
@@ -136,7 +140,9 @@ namespace VRCam.EditorTools
         public static readonly Vector3 LensAxis = new Vector3(-0.076f, 0.018f, 0f);   // centre of the island
         public static Vector3 LensFront { get { return new Vector3(LensAxis.x, LensAxis.y, BodySize.z * 0.5f + IslandHeight + 0.001f); } }
         // Lamp of the self-timer: on the flat of the back, beside the island
-        // (which ends at x = -52 mm), where whoever poses sees it.
+        // (which ends at x = -52 mm), where whoever poses sees it. It is part
+        // of the mesh of the screen, and the animator lights it with a value
+        // of its material (`_Lamp`).
         public static readonly Vector3 LampCentre = new Vector3(-0.044f, 0.018f, BodySize.z * 0.5f);
         public const float LampRadius = 0.003f;
         public const float LampHeight = 0.0006f;

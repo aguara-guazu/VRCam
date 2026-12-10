@@ -27,6 +27,10 @@ Material:
         m_Texture: {fileID: 8400000, guid: d7e4346399741dc48a0f6c86b73012a7, type: 2}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _VRCamBlurTile:
+        m_Texture: {fileID: 8400000, guid: c1117ab5d194f3f4bb042409b7230185, type: 2}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _VRCamDepth:
         m_Texture: {fileID: 8400000, guid: 4fab61ba7a735aa49bd72db55377bf56, type: 2}
         m_Scale: {x: 1, y: 1}

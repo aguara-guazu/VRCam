@@ -230,7 +230,8 @@ float3 VRCamPageBytes(int px, int py, int pageW, int pageH, int page, sampler2D_
     float4 raw = VRCamRawTexel(p.tileX + tx, p.tileY + ty);
     if (p.kind == 3u)
     {
-        bool sky = raw.a > 1.5;
+        // The last value of the depth marks the sky (see the DEVELOP pass).
+        bool sky = raw.a > 65534.5 / 65535.0;
         uint d = sky ? 65535u : (uint)round(saturate(raw.a) * 65535.0);
         return float3(d >> 8, d & 255u, sky ? 255.0 : 0.0);
     }

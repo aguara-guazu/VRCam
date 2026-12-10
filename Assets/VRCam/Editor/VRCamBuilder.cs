@@ -42,8 +42,9 @@ namespace VRCam.EditorTools
         }
 
         // Files of earlier versions: from when there was a single sensor, from
-        // when the menu had a single language, and from when the body had
-        // touch buttons.
+        // when the menu had a single language, from when the body had touch
+        // buttons, and from when the lamp of the self-timer was an object of
+        // its own.
         static readonly string[] Obsolete =
         {
             AudioFolder + "/SND-VRCam-Click.wav",
@@ -54,6 +55,8 @@ namespace VRCam.EditorTools
             RenderTexturesFolder + "/RT-VRCam-Raw.renderTexture",
             MaterialsFolder + "/MAT-VRCam-Pipeline.mat",
             MaterialsFolder + "/MAT-VRCam-LCD.mat",
+            MaterialsFolder + "/MAT-VRCam-Lamp.mat",
+            MeshesFolder + "/GEO-VRCam-Lamp.asset",
             VRCamExpressions.Folder + "/VRCam Menu.asset",
             VRCamExpressions.Folder + "/VRCam Menu Mode.asset",
             VRCamExpressions.Folder + "/VRCam Menu Exposure.asset",
@@ -124,7 +127,7 @@ namespace VRCam.EditorTools
         internal sealed class SensorSet
         {
             public int Number, Width, Height;
-            public RenderTexture Scene, Depth, Dof, Accum, Raw;
+            public RenderTexture Scene, Depth, Tile, Dof, Accum, Raw;
             public Material Pipeline, Lcd;
         }
 
@@ -179,6 +182,10 @@ namespace VRCam.EditorTools
         {
             int width = Spec.Sensors[number - 1].x;
             int height = Spec.Sensors[number - 1].y;
+            if (width % Spec.BlurTile != 0 || height % Spec.BlurTile != 0)
+            {
+                throw new System.InvalidOperationException("The sensor " + number + " is not made of whole blocks of " + Spec.BlurTile + " pixels.");
+            }
             string prefix = "RT-VRCam-S" + number + "-";
             var set = new SensorSet
             {
@@ -188,15 +195,22 @@ namespace VRCam.EditorTools
                 // Scene in linear HDR. The mipmaps serve the light meter and the blur.
                 Scene = Target(prefix + "Scene", width, height, RenderTextureFormat.ARGBHalf, 24, FilterMode.Trilinear, true, 2),
                 Depth = Target(prefix + "Depth", width, height, RenderTextureFormat.Depth, 24, FilterMode.Point, false, 1),
+                // The largest defocus blur in each block of the image: one
+                // number per block, read as it is.
+                Tile = Target(prefix + "Tile", width / Spec.BlurTile, height / Spec.BlurTile, RenderTextureFormat.RFloat, 0, FilterMode.Point, false, 1),
                 Dof = Target(prefix + "Dof", width / 2, height / 2, RenderTextureFormat.ARGBHalf, 0, FilterMode.Bilinear, false, 1),
-                // 32 bits per channel: the sum of frames and the 16 bits of the capture lose no precision.
+                // 32 bits per channel: the sum of frames loses no precision.
                 Accum = Target(prefix + "Accum", width, height, RenderTextureFormat.ARGBFloat, 0, FilterMode.Point, false, 1),
-                // The page reading takes each texel by its index, so the filter only affects what is shown.
-                Raw = Target(prefix + "Raw", width, height, RenderTextureFormat.ARGBFloat, 0, FilterMode.Bilinear, false, 1),
+                // The capture, in the 16 bits per channel that go out to the
+                // companion app: half the memory of 32-bit floats and the same
+                // data. The page reading takes each texel by its index, so the
+                // filter only affects what is shown.
+                Raw = Target(prefix + "Raw", width, height, RenderTextureFormat.ARGB64, 0, FilterMode.Bilinear, false, 1),
             };
 
             var pipeline = new Material(AssetDatabase.LoadAssetAtPath<Shader>(Spec.Shaders + "/VRCamPipeline.shader"));
             BindTargets(pipeline, set, shared);
+            pipeline.SetTexture("_VRCamBlurTile", set.Tile);
             pipeline.SetTexture("_VRCamAccum", set.Accum);
             pipeline.SetTexture("_VRCamStateB", shared.StateB);
             pipeline.SetTexture("_VRCamNow", shared.Now);
@@ -216,7 +230,7 @@ namespace VRCam.EditorTools
         // ---- Materials -----------------------------------------------------
         sealed class Mats
         {
-            public Material LcdStandby, Body, Stylus, Lamp;
+            public Material LcdStandby, Body, Stylus;
         }
 
         // The texts of the screen (tools/dev/make-labels.py draws them) and
@@ -326,16 +340,11 @@ namespace VRCam.EditorTools
             stylus.SetFloat("_Glossiness", 0.45f);
             stylus.SetFloat("_Metallic", 0f);
 
-            // The lamp of the self-timer does not depend on the light of the world.
-            var lamp = new Material(Shader.Find("Unlit/Texture"));
-            lamp.SetTexture("_MainTex", palette);
-
             return new Mats
             {
                 LcdStandby = Save(standby, MaterialsFolder + "/MAT-VRCam-LCD-Standby.mat"),
                 Body = Save(body, MaterialsFolder + "/MAT-VRCam-Body.mat"),
                 Stylus = Save(stylus, MaterialsFolder + "/MAT-VRCam-Stylus.mat"),
-                Lamp = Save(lamp, MaterialsFolder + "/MAT-VRCam-Lamp.mat"),
             };
         }
 
@@ -681,7 +690,6 @@ namespace VRCam.EditorTools
             var bodyMesh = Save(VRCamMeshes.Body(), MeshesFolder + "/GEO-VRCam-Body.asset");
             var lcdMesh = Save(VRCamMeshes.Lcd(), MeshesFolder + "/GEO-VRCam-LCD.asset");
             var stylusMesh = Save(VRCamMeshes.Stylus(), MeshesFolder + "/GEO-VRCam-Stylus.asset");
-            var lampMesh = Save(VRCamMeshes.Lamp(), MeshesFolder + "/GEO-VRCam-Lamp.asset");
             var pipelineMesh = Save(VRCamMeshes.Pipeline(), MeshesFolder + "/GEO-VRCam-Pipeline.asset");
 
             var beep = Import<AudioClip>(AudioFolder + "/SND-VRCam-Beep.wav", VRCamAudio.Beep());
@@ -721,7 +729,17 @@ namespace VRCam.EditorTools
 
             var rig = Child(mount, "Rig");
             MeshObject(rig, "Body", bodyMesh, mats.Body, Vector3.zero);
-            MeshObject(rig, "LCD-Standby", lcdMesh, mats.LcdStandby, Spec.LcdCenter);
+            // The screen, one for everybody. As it is here it is on standby,
+            // which is how the others see it; for whoever carries the prop the
+            // animator swaps its material for the one of the active sensor,
+            // as it does with the processing one. Its mesh carries the lamp
+            // of the self-timer too, on the back of the phone.
+            var lcdRenderer = MeshObject(rig, "LCD", lcdMesh, mats.LcdStandby, Spec.LcdCenter).GetComponent<MeshRenderer>();
+            // It makes its own light: it asks the world for none.
+            lcdRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            lcdRenderer.receiveShadows = false;
+            lcdRenderer.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+            lcdRenderer.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
 
             // The phone sits on its mount (weight 0) or follows it as it was
             // taken (weight 1). The animator freezes this constraint to leave
@@ -730,24 +748,12 @@ namespace VRCam.EditorTools
             // in the hand that takes it (see Spec, "Holding").
             Follow(rig, mount.transform).RebakeOffsetsWhenUnfrozen = true;
 
-            var lamp = MeshObject(rig, "Lamp", lampMesh, mats.Lamp, Spec.LampCentre);
-            var lampRenderer = lamp.GetComponent<MeshRenderer>();
-            lampRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            lampRenderer.receiveShadows = false;
-            lampRenderer.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
-            lampRenderer.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
-            // Off until the self-timer counts.
-            lamp.SetActive(false);
-
             var audioPublic = Child(rig, "Audio");
             Sound(audioPublic, "SND-Shutter", shutter, 0.55f, 5f);
             Sound(audioPublic, "SND-Timer", tick, 0.4f, 5f);
 
             // Everything that follows exists only for whoever carries the prop.
             var local = Child(rig, "Local");
-            // Live screen, barely in front of the standby one. The animator swaps its
-            // material for the one of the active sensor, as it does with the processing one.
-            MeshObject(local, "LCD", lcdMesh, first.Lcd, Spec.LcdCenter + new Vector3(0f, 0f, -0.0003f));
             var cameras = Child(local, "Cameras", Spec.LensFront);
             ProcessCamera(cameras, "CAM-StateA", Spec.CodeStateA, -60, shared.StateA);
             ProcessCamera(cameras, "CAM-StateB", Spec.CodeStateB, -59, shared.StateB);
@@ -765,6 +771,8 @@ namespace VRCam.EditorTools
                 var group = Child(cameras, "S" + set.Number);
                 SceneCamera(group, "CAM-Depth", -58, set.Depth, false);
                 SceneCamera(group, "CAM-Scene", -57, set.Scene, true);
+                // How far the defocus blur has to look, before it does.
+                ProcessCamera(group, "CAM-Tile", Spec.CodeTile, -56.4f, set.Tile);
                 ProcessCamera(group, "CAM-Dof", Spec.CodeDof, -56, set.Dof);
                 ProcessCamera(group, "CAM-Accum", Spec.CodeAccum, -55, set.Accum);
                 ProcessCamera(group, "CAM-Raw", Spec.CodeRaw, -54, set.Raw);
