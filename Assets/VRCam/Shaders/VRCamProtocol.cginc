@@ -155,7 +155,7 @@ uint VRCamHeaderFloat(int f, float4 expo, sampler2D_float stateTex)
     else if (f == 22) v = pose1.a;                  // time of the hold
     else if (f == 23) v = VRCAM_SENSOR_WIDTH_MM;
     else if (f == 24) v = VRCamState(stateTex, ST_MISC).a;  // actual duration
-    else if (f == 25) v = expo.b;                   // frames added
+    else if (f == 25) v = VRCamState(stateTex, ST_TURN).a;  // frames added
     else if (f == 26) v = VRCAM_NOW;                 // clock of the prop
     else if (f == 27) v = VRCamState(stateTex, ST_TURN).g;  // quarter turns that leave the shot upright
     // Negative zero is written as zero: the header and its checksum are

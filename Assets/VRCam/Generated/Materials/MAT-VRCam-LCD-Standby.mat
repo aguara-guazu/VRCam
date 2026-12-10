@@ -94,6 +94,7 @@ Material:
     - _VRCamCorner: 9.5
     - _Zoom: 0.4511
     m_Colors:
+    - _VRCamImage: {r: 1080, g: 720, b: 0.000925926, a: 0.001388889}
     - _VRCamPanel: {r: 11.5, g: 34.5, b: 15, a: 73}
     - _VRCamScreen: {r: 204, g: 88, b: 46, a: 132}
     - _VRCamSensor: {r: 2160, g: 1440, b: 0.000462963, a: 0.000694444}

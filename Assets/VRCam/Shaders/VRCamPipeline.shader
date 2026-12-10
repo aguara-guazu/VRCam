@@ -13,6 +13,12 @@
 //   Development   holds the capture with its noise and its depth
 //   Output        data page or image for the VRChat window
 //   VRC camera    the same, inside the VRChat camera
+//
+// The world is drawn at two sizes (see VRCamSpec.cs, "Live view and
+// capture"). The blur blocks and the defocus blur exist once for each: for
+// the live view, in every frame, and for the capture, while the shutter is
+// open. The exposure and the development work on the capture. A pass of the
+// capture defines VRCAM_SHOT before the code they all share.
 Shader "VRCam/Pipeline"
 {
     Properties
@@ -22,6 +28,10 @@ Shader "VRCam/Pipeline"
         _VRCamDepth ("Depth", 2D) = "black" {}
         _VRCamDof ("Defocus blur", 2D) = "black" {}
         _VRCamBlurTile ("Largest blur in each block", 2D) = "black" {}
+        _VRCamShotScene ("Capture: scene", 2D) = "black" {}
+        _VRCamShotDepth ("Capture: depth", 2D) = "black" {}
+        _VRCamShotDof ("Capture: defocus blur", 2D) = "black" {}
+        _VRCamShotTile ("Capture: largest blur in each block", 2D) = "black" {}
         _VRCamAccum ("Accumulated", 2D) = "black" {}
         _VRCamRaw ("Capture", 2D) = "black" {}
         _VRCamStateA ("State A", 2D) = "black" {}
@@ -31,6 +41,7 @@ Shader "VRCam/Pipeline"
         _VRCamFlow ("Flow", 2D) = "black" {}
         _VRCamPath ("Path", 2D) = "black" {}
         _VRCamSensor ("Sensor (width, height, 1/width, 1/height)", Vector) = (2160, 1440, 0.000462963, 0.000694444)
+        _VRCamImage ("Live view (width, height, 1/width, 1/height)", Vector) = (1080, 720, 0.000925926, 0.001388889)
         _SceneNear ("Scene near plane", Float) = 0.05
         _SceneFar ("Scene far plane", Float) = 1999.5
         [Header(Exposures)]
@@ -58,6 +69,7 @@ Shader "VRCam/Pipeline"
         _Page ("Requested page", Float) = 0
         _Half ("Trigger half-pressed", Float) = 0
         _Full ("Trigger fully pressed", Float) = 0
+        _ShotOn ("The cameras of the capture are drawing", Float) = 0
         _VRCOut ("Image in the VRChat camera", Float) = 0
         _OutSRGB ("The target stores sRGB", Float) = 1
     }
@@ -71,47 +83,6 @@ Shader "VRCam/Pipeline"
 
         CGINCLUDE
         #pragma target 4.5
-        #include "VRCamCommon.cginc"
-        #include "VRCamProtocol.cginc"
-        #include "VRCamMotion.cginc"
-
-        float _Shutter, _Aperture, _ISO, _EVComp, _Zoom, _Focus, _SceneEV;
-        float _Mode, _AFMode, _AFArea, _AFX, _AFY, _Peaking, _AutoISO, _Left, _Link, _Page, _Half, _Full, _VRCOut, _TurnLock;
-        float _Follow, _Selfie;
-        float _VRChatCameraMode, _VRChatMirrorMode;
-
-        // Image to display, fitted into the target without distortion. With
-        // the phone standing up it is shown turned, so that it is seen upright.
-        float3 FitView(float2 uv, sampler2D_float stateTex)
-        {
-            float2 at = VRCamFitUV(uv, _ScreenParams.x / _ScreenParams.y, VRCamViewTurn(stateTex));
-            float3 view = float3(0.0, 0.0, 0.0);
-            if (at.x >= 0.0)
-            {
-                view = VRCamView(at, stateTex);
-            }
-            return view;
-        }
-
-        // What goes out: the requested page or, with no request, the image.
-        float4 OutputColor(float2 uv)
-        {
-            int page = (int)round(_Page);
-            float4 color;
-            if (page >= 1)
-            {
-                int w = (int)_ScreenParams.x;
-                int h = (int)_ScreenParams.y;
-                int px = (int)floor(uv.x * _ScreenParams.x);
-                int py = (int)floor((1.0 - uv.y) * _ScreenParams.y);
-                color = VRCamBytesToColor(VRCamPageBytes(px, py, w, h, page, _VRCamStateA));
-            }
-            else
-            {
-                color = float4(FitView(uv, _VRCamStateA), 1.0);
-            }
-            return color;
-        }
         ENDCG
 
         // ---- State ------------------------------------------------------
@@ -122,6 +93,7 @@ Shader "VRCam/Pipeline"
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
+            #include "VRCamPipeline.cginc"
 
             VRCamV2F vert(VRCamAppData v)
             {
@@ -131,7 +103,8 @@ Shader "VRCam/Pipeline"
             // Mean luminance of the scene, with more weight at the center.
             float MeterScene()
             {
-                const float lod = 6.0;
+                // Always the same part of the image, whatever its size.
+                float lod = max(log2(_VRCamImage.x / 33.75), 0.0);
                 float3 sum = tex2Dlod(_VRCamScene, float4(0.5, 0.5, 0, lod)).rgb * 4.0;
                 for (int i = 0; i < 4; i++)
                 {
@@ -340,6 +313,7 @@ Shader "VRCam/Pipeline"
 
                 float halfNow = step(0.5, _Half);
                 float fullNow = step(0.5, _Full);
+                float shotOn = step(0.5, _ShotOn);
                 float mode = round(_Mode);
                 float afMode = round(_AFMode);
                 float afArea = round(_AFArea);
@@ -522,13 +496,24 @@ Shader "VRCam/Pipeline"
                 float frames = pExpo.b;
                 float id = pExpo.a;
                 float actual = pMisc.a;
-                bool fullRise = fullNow > 0.5 && pMisc.r < 0.5;
+                // The world is drawn at the size of the sensor only by the
+                // cameras of the capture, which the animator turns on for
+                // the shot (`_ShotOn`). The shutter opens in a frame they
+                // draw, and a pull that finds them off waits for them. They
+                // can go off before a long exposure ends (see Spec.Window in
+                // VRCamSpec.cs): the frames they drew are counted apart, and
+                // the development divides by them, so the photo is as
+                // bright with fewer frames in it.
+                float summed = pTurn.a;
+                float taken = (fullNow > 0.5 && (pMisc.r > 0.5 || shotOn > 0.5)) ? 1.0 : 0.0;
+                bool fullRise = fullNow > 0.5 && pMisc.r < 0.5 && shotOn > 0.5;
                 if (fullRise && !(phase > 0.5 && phase < 1.5))
                 {
                     // It opens: the settings and the pose of this shot are fixed.
                     phase = 1.0;
                     t0 = now;
                     frames = 0.0;
+                    summed = 1.0;
                     id += 1.0;
                     float iso = VRCamISO(m);
                     shot = float4(VRCamShutterTime(k), VRCamFNumber(j), iso, VRCamGain(sceneEV, k, j, m));
@@ -548,6 +533,10 @@ Shader "VRCam/Pipeline"
                         pose1.a = now;
                         actual = now - t0;
                     }
+                    else
+                    {
+                        summed += shotOn;
+                    }
                 }
 
                 if (slot == ST_FOCUS) return float4(focus, afStart, afTarget, afT0);
@@ -557,12 +546,12 @@ Shader "VRCam/Pipeline"
                 if (slot == ST_POSE1) return pose1;
                 if (slot == ST_POSE2) return pose2;
                 if (slot == ST_POSE3) return pose3;
-                if (slot == ST_MISC) return float4(fullNow, halfNow, locked, actual);
+                if (slot == ST_MISC) return float4(taken, halfNow, locked, actual);
                 if (slot == ST_IN1) return float4(mode, afMode, afArea, step(0.5, _Peaking));
                 if (slot == ST_IN2) return float4(evComp, focal, sceneEV, step(0.5, _Link) + 2.0 * step(0.5, _Left) + 4.0 * autoIso);
                 if (slot == ST_IN3) return float4(halfNow, fullNow, round(_Page), meter);
                 if (slot == ST_SHOT2) return float4(shot2.rgb, _VRCamSensor.x);
-                if (slot == ST_TURN) return float4(turn, turnShot, turnImage, 0.0);
+                if (slot == ST_TURN) return float4(turn, turnShot, turnImage, summed);
                 if (slot == ST_CAM1) return float4(cam.right, cam.position.x);
                 if (slot == ST_CAM2) return float4(cam.up, cam.position.y);
                 if (slot == ST_CAM3) return float4(cam.forward, cam.position.z);
@@ -584,6 +573,7 @@ Shader "VRCam/Pipeline"
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
+            #include "VRCamPipeline.cginc"
 
             VRCamV2F vert(VRCamAppData v)
             {
@@ -598,10 +588,8 @@ Shader "VRCam/Pipeline"
         }
 
         // ---- Blocks of the defocus blur ---------------------------------
-        // The largest blur inside each block of the image, in a small
-        // texture. The defocus blur reads the blocks a blur can reach it
-        // from to know how far it has to look, and most of the image needs
-        // no look at all.
+        // The largest blur inside each block of the live view (see
+        // VRCamPipeline.cginc).
         Pass
         {
             Name "BLUR_TILE"
@@ -609,6 +597,7 @@ Shader "VRCam/Pipeline"
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
+            #include "VRCamPipeline.cginc"
 
             VRCamV2F vert(VRCamAppData v)
             {
@@ -617,28 +606,7 @@ Shader "VRCam/Pipeline"
 
             float4 frag(VRCamV2F i) : SV_Target
             {
-                // The blur grows with the distance to the plane in focus, to
-                // each side of it: the largest of a block is the one of its
-                // nearest texel or the one of its farthest.
-                float2 first = (floor(i.uv * _VRCamSensor.xy / VRCAM_BLUR_TILE) * VRCAM_BLUR_TILE + 0.5) * _VRCamSensor.zw;
-                float nearest = 1.0e9;
-                float farthest = 0.0;
-                [loop]
-                for (int ty = 0; ty < VRCAM_BLUR_TILE; ty++)
-                {
-                    [loop]
-                    for (int tx = 0; tx < VRCAM_BLUR_TILE; tx++)
-                    {
-                        float z = VRCamSceneDepth(first + float2(tx, ty) * _VRCamSensor.zw);
-                        nearest = min(nearest, z);
-                        farthest = max(farthest, z);
-                    }
-                }
-                float focus = VRCamState(_VRCamStateA, ST_FOCUS).r;
-                float focal = VRCamState(_VRCamStateA, ST_IN2).g;
-                float fNumber = VRCamFNumber(VRCamState(_VRCamStateA, ST_LIVE).g);
-                float largest = max(VRCamCoC(nearest, focus, focal, fNumber), VRCamCoC(farthest, focus, focal, fNumber));
-                return float4(largest, 0.0, 0.0, 1.0);
+                return VRCamBlurBlock(i.uv);
             }
             ENDCG
         }
@@ -651,67 +619,62 @@ Shader "VRCam/Pipeline"
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
+            #include "VRCamPipeline.cginc"
 
             VRCamV2F vert(VRCamAppData v)
             {
-                return VRCamFullscreen(v,VRCamIsPass(VRCAM_CODE_DOF));
+                return VRCamFullscreen(v, VRCamIsPass(VRCAM_CODE_DOF));
             }
 
-            // Defocus blur by spiral gathering: each sample contributes according to
-            // its own circle of confusion, so the background does not invade the subject.
             float4 frag(VRCamV2F i) : SV_Target
             {
-                float focus = VRCamState(_VRCamStateA, ST_FOCUS).r;
-                float focal = VRCamState(_VRCamStateA, ST_IN2).g;
-                float fNumber = VRCamFNumber(VRCamState(_VRCamStateA, ST_LIVE).g);
-                const float GOLDEN = 2.39996323;
-                const float STEP = 9.0;
-                const float LOD = 2.0;
+                return VRCamDefocus(i.uv);
+            }
+            ENDCG
+        }
 
-                float centerDepth = VRCamSceneDepth(i.uv);
-                float centerSize = VRCamCoC(centerDepth, focus, focal, fNumber);
-                // A sample weighs only if its own blur comes as far as this
-                // pixel, and nothing around is blurred more than the blocks
-                // a blur can reach it from say: from there on the spiral
-                // would add nothing.
-                float reach = 0.0;
-                float2 block = VRCAM_BLUR_TILE * _VRCamSensor.zw;
-                for (int by = -VRCAM_BLUR_REACH; by <= VRCAM_BLUR_REACH; by++)
-                {
-                    for (int bx = -VRCAM_BLUR_REACH; bx <= VRCAM_BLUR_REACH; bx++)
-                    {
-                        reach = max(reach, tex2Dlod(_VRCamBlurTile, float4(i.uv + float2(bx, by) * block, 0, 0)).r);
-                    }
-                }
-                reach = min(reach + 0.51, VRCAM_MAX_COC);
-                float3 color = tex2Dlod(_VRCamScene, float4(i.uv, 0, LOD)).rgb;
-                float total = 1.0;
-                float spread = 0.0;
-                float radius = STEP;
-                float angle = VRCamHash(float3(i.uv * _VRCamSensor.xy, 1.0)) * 6.2831853;
-                for (int n = 0; n < 96 && radius < reach; n++)
-                {
-                    float2 uv = i.uv + float2(cos(angle), sin(angle)) * _VRCamSensor.zw * radius;
-                    float3 sampleColor = tex2Dlod(_VRCamScene, float4(uv, 0, LOD)).rgb;
-                    float sampleDepth = VRCamSceneDepth(uv);
-                    float sampleSize = VRCamCoC(sampleDepth, focus, focal, fNumber);
-                    if (sampleDepth > centerDepth)
-                    {
-                        sampleSize = clamp(sampleSize, 0.0, centerSize * 2.0);
-                    }
-                    float w = smoothstep(radius - 0.5, radius + 0.5, sampleSize);
-                    color += lerp(color / total, sampleColor, w);
-                    spread += w;
-                    total += 1.0;
-                    radius += STEP / radius;
-                    angle += GOLDEN;
-                }
-                // Blend: how much the defocus blur weighs against the sharp image.
-                // What bleeds in counts against the samples of the whole
-                // spiral, wherever it stopped.
-                float own = smoothstep(0.75, 3.0, centerSize);
-                float bleed = saturate(4.0 * spread / (VRCAM_DOF_TAPS + 1.0));
-                return float4(color / total, max(own, bleed));
+        // ---- The same two, of the capture -------------------------------
+        // Drawn by the cameras that are on only while the shutter is open.
+        Pass
+        {
+            Name "SHOT_TILE"
+            Blend Off
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #define VRCAM_SHOT
+            #include "VRCamPipeline.cginc"
+
+            VRCamV2F vert(VRCamAppData v)
+            {
+                return VRCamFullscreen(v, VRCamIsPass(VRCAM_CODE_SHOT_TILE));
+            }
+
+            float4 frag(VRCamV2F i) : SV_Target
+            {
+                return VRCamBlurBlock(i.uv);
+            }
+            ENDCG
+        }
+
+        Pass
+        {
+            Name "SHOT_DOF"
+            Blend Off
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #define VRCAM_SHOT
+            #include "VRCamPipeline.cginc"
+
+            VRCamV2F vert(VRCamAppData v)
+            {
+                return VRCamFullscreen(v, VRCamIsPass(VRCAM_CODE_SHOT_DOF));
+            }
+
+            float4 frag(VRCamV2F i) : SV_Target
+            {
+                return VRCamDefocus(i.uv);
             }
             ENDCG
         }
@@ -729,6 +692,7 @@ Shader "VRCam/Pipeline"
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
+            #include "VRCamPipeline.cginc"
 
             VRCamV2F vert(VRCamAppData v)
             {
@@ -764,6 +728,8 @@ Shader "VRCam/Pipeline"
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
+            #define VRCAM_SHOT
+            #include "VRCamPipeline.cginc"
 
             VRCamV2F vert(VRCamAppData v)
             {
@@ -788,6 +754,8 @@ Shader "VRCam/Pipeline"
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
+            #define VRCAM_SHOT
+            #include "VRCamPipeline.cginc"
 
             VRCamV2F vert(VRCamAppData v)
             {
@@ -812,6 +780,8 @@ Shader "VRCam/Pipeline"
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
+            #define VRCAM_SHOT
+            #include "VRCamPipeline.cginc"
 
             VRCamV2F vert(VRCamAppData v)
             {
@@ -827,7 +797,9 @@ Shader "VRCam/Pipeline"
                 float4 expo = VRCamState(_VRCamStateA, ST_EXPO);
                 float4 shot = VRCamState(_VRCamStateA, ST_SHOT);
                 float4 acc = tex2Dlod(_VRCamAccum, float4(i.uv, 0, 0));
-                float3 x = saturate(acc.rgb / max(expo.b, 1.0) * shot.a);
+                // The mean of the frames that were summed (see the shutter in STATE).
+                float summed = VRCamState(_VRCamStateA, ST_TURN).a;
+                float3 x = saturate(acc.rgb / max(summed, 1.0) * shot.a);
                 x = VRCamSensorNoise(x, floor(i.uv * _VRCamSensor.xy), expo.a * 7.13, shot.b);
                 // Inverse depth: 0 at VRCAM_DEPTH_NEAR, 1 at infinity.
                 float depth = saturate(1.0 - VRCAM_DEPTH_NEAR / max(acc.a, VRCAM_DEPTH_NEAR));
@@ -854,6 +826,7 @@ Shader "VRCam/Pipeline"
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
+            #include "VRCamPipeline.cginc"
 
             VRCamV2F vert(VRCamAppData v)
             {
@@ -875,6 +848,7 @@ Shader "VRCam/Pipeline"
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
+            #include "VRCamPipeline.cginc"
 
             VRCamV2F vert(VRCamAppData v)
             {

@@ -24,11 +24,11 @@ Material:
     serializedVersion: 3
     m_TexEnvs:
     - _VRCamDepth:
-        m_Texture: {fileID: 8400000, guid: 6a52c70b7e406e64bbdb45a70df454d3, type: 2}
+        m_Texture: {fileID: 8400000, guid: 966a4c8e6d563334cb2d71b24e912695, type: 2}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _VRCamDof:
-        m_Texture: {fileID: 8400000, guid: 4b863e43e56b79c4391cdcc5d10e545b, type: 2}
+        m_Texture: {fileID: 8400000, guid: 414a3011574a91e4c9120e6b0b231646, type: 2}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _VRCamIcons:
@@ -44,7 +44,7 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _VRCamScene:
-        m_Texture: {fileID: 8400000, guid: 9ddcaf49c35622b42b704daded9a7686, type: 2}
+        m_Texture: {fileID: 8400000, guid: 47804dbf98b99f14391403ce25e317b8, type: 2}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _VRCamStateA:
@@ -94,6 +94,7 @@ Material:
     - _VRCamCorner: 9.5
     - _Zoom: 0.4511
     m_Colors:
+    - _VRCamImage: {r: 1080, g: 720, b: 0.0009259259, a: 0.0013888889}
     - _VRCamPanel: {r: 11.5, g: 34.5, b: 15, a: 73}
     - _VRCamScreen: {r: 204, g: 88, b: 46, a: 132}
     - _VRCamSensor: {r: 2160, g: 1440, b: 0.00046296295, a: 0.00069444446}

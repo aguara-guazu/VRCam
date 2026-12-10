@@ -20,13 +20,15 @@
 #define VRCAM_CODE_RAW     0.015
 #define VRCAM_CODE_OUTPUT  0.016
 #define VRCAM_CODE_TILE    0.021
+#define VRCAM_CODE_SHOT_TILE 0.022
+#define VRCAM_CODE_SHOT_DOF  0.023
 
 // ---- Camera constants ---------------------------------------------------
 #define VRCAM_SENSOR_WIDTH_MM 36.0
 #define VRCAM_MIN_FOCUS 0.25      // minimum focus distance, in meters
 #define VRCAM_DEPTH_NEAR 0.25     // distance that is worth 0 in the depth map
 #define VRCAM_AF_TIME 0.22        // seconds the focus motor takes (AF-S)
-#define VRCAM_MAX_COC 40.0        // maximum defocus blur radius, in sensor pixels
+#define VRCAM_MAX_COC 40.0        // maximum defocus blur radius, in pixels of the sensor
 // The defocus blur gathers along a spiral that opens out to VRCAM_MAX_COC,
 // and stops before as soon as nothing around is blurred enough to reach the
 // pixel (see the passes BLUR_TILE and DOF of VRCamPipeline.shader). For
@@ -34,22 +36,43 @@
 // inside it; a blur of VRCAM_MAX_COC reaches VRCAM_BLUR_REACH blocks away,
 // so the two of them multiplied must not be less than it. The first one
 // must match VRCamSpec.cs.
-#define VRCAM_BLUR_TILE 20        // sensor pixels to each side of a block
+#define VRCAM_BLUR_TILE 20        // pixels of the image to each side of a block
 #define VRCAM_BLUR_REACH 2        // blocks, to each side
 #define VRCAM_DOF_TAPS 84.0       // samples of the whole spiral
 #define VRCAM_REVIEW_TIME 1.5     // seconds the screen shows the photo just taken
 
 // ---- Textures -----------------------------------------------------------
+// The world is drawn at two sizes (see VRCamSpec.cs, "Live view and
+// capture"): small in every frame, for the screen, the focus and the light
+// meter, and at the size of the sensor only while the shutter is open. Both
+// make the same four textures, and the same code works on either: a pass
+// of the capture defines VRCAM_SHOT before it includes this file, and the
+// names below are then the ones of the capture. VRCAM_PIXEL is how many
+// pixels of these textures a pixel of the sensor takes: what is measured in
+// pixels of the sensor is multiplied by it.
+#if defined(VRCAM_SHOT)
+#define _VRCamScene _VRCamShotScene
+#define _VRCamDepth _VRCamShotDepth
+#define _VRCamDof _VRCamShotDof
+#define _VRCamBlurTile _VRCamShotTile
+#define _VRCamImage _VRCamSensor
+#define VRCAM_PIXEL 1.0
+#else
+#define VRCAM_PIXEL (_VRCamImage.x * _VRCamSensor.z)
+#endif
 sampler2D _VRCamScene;            // scene in linear HDR, with mipmaps
 sampler2D_float _VRCamDepth;      // depth of the scene
-sampler2D _VRCamDof;              // defocus blur at half resolution; a = blend
-sampler2D_float _VRCamBlurTile;   // per block of the image: the largest defocus blur inside it, in sensor pixels
+sampler2D _VRCamDof;              // defocus blur (the capture, at half resolution); a = blend
+sampler2D_float _VRCamBlurTile;   // per block of the image: the largest defocus blur inside it, in its pixels
 sampler2D_float _VRCamAccum;      // sum of the exposure's frames; a = depth
 Texture2D<float4> _VRCamRaw;      // held capture, 16 bits per channel; a = encoded depth, its last value the sky
 SamplerState sampler_VRCamRaw;
 sampler2D_float _VRCamStateA;     // current state
 sampler2D_float _VRCamStateB;     // state of the previous frame
-float4 _VRCamSensor;              // width, height, 1/width, 1/height
+float4 _VRCamSensor;              // of the sensor and of its capture: width, height, 1/width, 1/height
+#if !defined(VRCAM_SHOT)
+float4 _VRCamImage;               // the same four, of the four textures at the top
+#endif
 float _SceneNear;
 float _SceneFar;
 
@@ -63,18 +86,18 @@ float _VRCamTestDt;
 // ---- State texture: one texel per record --------------------------------
 #define VRCAM_STATE_W 32
 #define ST_FOCUS 0   // r focus distance (m), g AF start, b AF target, a start time (-1: no AF in progress)
-#define ST_EXPO  1   // r phase (0 idle, 1 exposing, 2 held), g start time, b frames summed, a capture number
+#define ST_EXPO  1   // r phase (0 idle, 1 exposing, 2 held), g start time, b frames since it opened, a capture number
 #define ST_SHOT  2   // of the shot: r time (s), g f-number, b ISO, a gain
 #define ST_LIVE  3   // live: r time index, g aperture index, b ISO index, a metered EV
 #define ST_POSE1 4   // rgb position, a time of the hold
 #define ST_POSE2 5   // rgb forward, a focal length of the shot (mm)
 #define ST_POSE3 6   // rgb up, a focus distance of the shot (m)
-#define ST_MISC  7   // r shot in the previous frame, g previous half-press, b focus locked, a actual duration (s)
+#define ST_MISC  7   // r full pull already taken, g previous half-press, b focus locked, a actual duration (s)
 #define ST_IN1   8   // r exposure mode, g AF mode, b AF area, a peaking
 #define ST_IN2   9   // r compensation (EV), g current focal length (mm), b scene EV, a flags (1 link, 2 left-handed, 4 auto ISO)
 #define ST_IN3   10  // r half-press, g shot, b requested page, a light meter (EV)
 #define ST_SHOT2 11  // of the shot: r noise S, g noise O, b compensation (EV); a width of the sensor in use
-#define ST_TURN  12  // quarter turns (0 to 3) that leave upright: r the screen, g the photo of the shot, b the image now
+#define ST_TURN  12  // quarter turns (0 to 3) that leave upright: r the screen, g the photo of the shot, b the image now; a frames the exposure summed
 #define ST_CAM1  13  // the camera that looks at the world, this frame: rgb its right, a where it is (x)
 #define ST_CAM2  14  // rgb its up, a where it is (y)
 #define ST_CAM3  15  // rgb its forward, a where it is (z)
@@ -215,13 +238,14 @@ float VRCamSceneDepth(float2 uv)
 
 bool VRCamIsSky(float eyeDepth) { return eyeDepth > _SceneFar * 0.98; }
 
-// Radius of the circle of confusion in sensor pixels (thin lens).
+// Radius of the circle of confusion (thin lens), in pixels of the image at
+// hand: the live view shows the blur the capture will have, at its own size.
 float VRCamCoC(float z, float focus, float focalMM, float fNumber)
 {
     float f = focalMM * 0.001;
     float s = max(focus, f * 2.0);
     float diameter = f * f * abs(z - s) / (fNumber * max(z, 0.01) * (s - f));
-    return min(0.5 * diameter / (VRCAM_SENSOR_WIDTH_MM * 0.001) * _VRCamSensor.x, VRCAM_MAX_COC);
+    return min(0.5 * diameter / (VRCAM_SENSOR_WIDTH_MM * 0.001) * _VRCamImage.x, VRCAM_MAX_COC * VRCAM_PIXEL);
 }
 
 // Image formed by the lens: sharp scene blended with the defocus blur.
@@ -308,7 +332,7 @@ float3 VRCamView(float2 uv, sampler2D_float stateTex)
         float4 live = VRCamState(stateTex, ST_LIVE);
         float sceneEV = VRCamState(stateTex, ST_IN2).b;
         float3 x = saturate(VRCamFinal(uv) * VRCamGain(sceneEV, live.r, live.g, live.b));
-        view = VRCamSensorNoise(x, floor(uv * _VRCamSensor.xy), frac(VRCAM_NOW) * 61.0, VRCamISO(live.b));
+        view = VRCamSensorNoise(x, floor(uv * _VRCamImage.xy), frac(VRCAM_NOW) * 61.0, VRCamISO(live.b));
     }
     return view;
 }

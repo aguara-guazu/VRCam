@@ -28,15 +28,15 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _VRCamBlurTile:
-        m_Texture: {fileID: 8400000, guid: 1b34adcb05911304e9c443cb336f8db7, type: 2}
+        m_Texture: {fileID: 8400000, guid: f954a408271c8a7478f4de9bd46a98e1, type: 2}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _VRCamDepth:
-        m_Texture: {fileID: 8400000, guid: 6d0c874570448e64f94ffe2ce55ff73d, type: 2}
+        m_Texture: {fileID: 8400000, guid: 966a4c8e6d563334cb2d71b24e912695, type: 2}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _VRCamDof:
-        m_Texture: {fileID: 8400000, guid: 4336cce00fbceb841b2c0bd5913f9736, type: 2}
+        m_Texture: {fileID: 8400000, guid: 414a3011574a91e4c9120e6b0b231646, type: 2}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _VRCamFlow:
@@ -60,7 +60,23 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _VRCamScene:
+        m_Texture: {fileID: 8400000, guid: 47804dbf98b99f14391403ce25e317b8, type: 2}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _VRCamShotDepth:
+        m_Texture: {fileID: 8400000, guid: 6d0c874570448e64f94ffe2ce55ff73d, type: 2}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _VRCamShotDof:
+        m_Texture: {fileID: 8400000, guid: 4336cce00fbceb841b2c0bd5913f9736, type: 2}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _VRCamShotScene:
         m_Texture: {fileID: 8400000, guid: 636d0f32bb5797e4d9ddabfc02f38d6d, type: 2}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _VRCamShotTile:
+        m_Texture: {fileID: 8400000, guid: 1b34adcb05911304e9c443cb336f8db7, type: 2}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _VRCamStateA:
@@ -95,11 +111,13 @@ Material:
     - _SceneFar: 1999.5
     - _SceneNear: 0.05
     - _Selfie: 0
+    - _ShotOn: 0
     - _Shutter: 0.6667
     - _Trail: 1
     - _TurnLock: 0
     - _VRCOut: 0
     - _Zoom: 0.4511
     m_Colors:
+    - _VRCamImage: {r: 1080, g: 720, b: 0.0009259259, a: 0.0013888889}
     - _VRCamSensor: {r: 3840, g: 2560, b: 0.00026041668, a: 0.000390625}
   m_BuildTextureStacks: []

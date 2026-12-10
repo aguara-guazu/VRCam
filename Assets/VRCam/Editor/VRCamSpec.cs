@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace VRCam.EditorTools
@@ -20,24 +21,28 @@ namespace VRCam.EditorTools
         public const string Mount = AnchorR + "/Mount";
         public const string HandSender = Mount + "/Hand";
         public const string Rig = Mount + "/Rig";
-        public const string AudioPublic = Rig + "/Audio";
-        public const string SndShutter = AudioPublic + "/SND-Shutter";
-        public const string SndTimer = AudioPublic + "/SND-Timer";
-        // The screen, one for everybody: on standby for the others and live
-        // for whoever carries the prop (see the sensor layer of the animator).
-        public const string Lcd = Rig + "/LCD";
+        // The one source of sound of the prop: the shutter, the tick of the
+        // self-timer and the beep of the focus, which the sound layer of the
+        // animator plays on it.
+        public const string Sound = Rig + "/Sound";
+        // The body of the phone and, as the second part of its mesh, with a
+        // material of its own, the screen: one for everybody, on standby for
+        // the others and live for whoever carries the prop (see the sensor
+        // layer of the animator).
+        public const string Lcd = Rig + "/Body";
+        public const int LcdSlot = 1;
         public const string Local = Rig + "/Local";
         public const string Pipeline = Local + "/Pipeline";
         public const string Cameras = Local + "/Cameras";
         public const string CamOutput = Cameras + "/CAM-Output";
         public const string Touch = Local + "/Touch";
         public const string Grab = Local + "/Grab";
-        // The touch pen, one per index finger. Only the one of the hand that
-        // does not hold the camera is shown.
+        // The touch pen goes on the index finger of the hand that does not
+        // hold the camera. There is one pen: it sits on the left index and a
+        // constraint takes it to the right one for a left-handed user.
         public const string StylusL = "Stylus-L";
         public const string StylusR = "Stylus-R";
-        public const string PenL = StylusL + "/Pen";
-        public const string PenR = StylusR + "/Pen";
+        public const string Pen = StylusL + "/Pen";
 
         // ---- Sensors ----
         // The avatar cannot change the size of a texture inside the game,
@@ -55,17 +60,67 @@ namespace VRCam.EditorTools
         };
 
         // The one used when nobody chose: neither the menu nor the companion app.
-        public const int DefaultSensor = 2;
+        // It must match `companion/src/sensor.rs`.
+        public const int DefaultSensor = 1;
 
         public static string SensorLabel(int number) { var s = Sensors[number - 1]; return s.x + " × " + s.y; }
         public static string SensorGroup(int number) { return Cameras + "/S" + number; }
-        public static string CamScene(int number) { return SensorGroup(number) + "/CAM-Scene"; }
-        public static string CamDepth(int number) { return SensorGroup(number) + "/CAM-Depth"; }
-        // The two cameras of each size that look at the world. For a selfie
-        // they turn half a turn and look out of the screen.
+
+        // ---- Live view and capture ----
+        // The world is drawn at the size of the sensor only while a photo is
+        // being taken. The rest of the time the screen shows a live view of
+        // one small size, whatever the sensor: it has its own cameras and
+        // textures, and the focus and the light meter read from them.
+        //
+        // The cameras of the capture of each size hang from `Shot`, which is
+        // off until the shutter opens (see the exposure layer of the
+        // animator). Antialiasing is kept where it is cheap, on the live view.
+        public static readonly Vector2Int ViewSize = new Vector2Int(1080, 720);
+        public const int ViewSamples = 2;
+        public const int ShotSamples = 1;
+        // The defocus blur is worked out at a part of the size of its image:
+        // half for the capture, and whole for the live view, which is small
+        // already and would show the grain of the blur twice as large.
+        public const int ViewBlurDivide = 1;
+        public const int ShotBlurDivide = 2;
+        public const string View = Cameras + "/View";
+        public const string ViewScene = View + "/CAM-Scene";
+        public const string ViewDepth = View + "/CAM-Depth";
+        public static string ShotGroup(int number) { return SensorGroup(number) + "/Shot"; }
+        // The cameras that look at the world: the two of the live view and
+        // the two of each size. For a selfie they turn half a turn and look
+        // out of the screen.
         public static readonly string[] LookingCameras = { "CAM-Scene", "CAM-Depth" };
-        public const string AudioLocal = Local + "/Audio";
-        public const string SndBeep = AudioLocal + "/SND-Beep";
+        public static IEnumerable<string> LookingPaths()
+        {
+            foreach (string name in LookingCameras)
+            {
+                yield return View + "/" + name;
+            }
+            for (int number = 1; number <= Sensors.Length; number++)
+            {
+                foreach (string name in LookingCameras)
+                {
+                    yield return ShotGroup(number) + "/" + name;
+                }
+            }
+        }
+
+        // How long the cameras of the capture stay on after the shutter
+        // opens. The animator cannot read the state texture, where the
+        // camera keeps the exposure time it resolved, so it works the time
+        // out by itself. In S and M the time is the one of the control
+        // (`Shutter`, in thirds of a stop: the same indices as the shader),
+        // and the cameras stay on one third longer than it. In P and A the
+        // camera decides the time from the light it meters, which the
+        // animator does not know: the cameras stay on WindowAuto seconds,
+        // and an exposure longer than that sums the frames of that time (see
+        // the STATE pass of VRCamPipeline.shader), with the same brightness.
+        public const int ShutterSteps = 54;
+        public static float ShutterTime(int index) { return Mathf.Pow(2f, (15 - index) / 3f); }
+        public const float WindowAuto = 1f;
+        public const float WindowMin = 0.1f;
+        public static float Window(int index) { return Mathf.Max(WindowMin, ShutterTime(index - 1)); }
 
         // The texts of the screen, drawn by tools/dev/make-labels.py.
         public const string Labels = Shaders + "/TEX-VRCam-Labels.png";
@@ -100,9 +155,12 @@ namespace VRCam.EditorTools
         public const float CodeRaw = 0.015f;
         public const float CodeOutput = 0.016f;
         // How far the defocus blur has to look (see BLUR_TILE in
-        // VRCamPipeline.shader): the image in blocks of BlurTile sensor pixels.
+        // VRCamPipeline.shader): the image in blocks of BlurTile pixels.
         public const float CodeTile = 0.021f;
         public const int BlurTile = 20;
+        // The same two steps of the defocus blur, on the textures of the capture.
+        public const float CodeShotTile = 0.022f;
+        public const float CodeShotDof = 0.023f;
         // What moves while the shutter is open: they must match VRCamMotion.cginc.
         public const float CodePrev = 0.017f;
         public const float CodeFlow = 0.018f;

@@ -52,7 +52,7 @@ The window shows a message if something is missing: the VRChat SDK, VRCFury, or 
 
 The camera carries its menu in the three languages, in the `Menu-EN`, `Menu-ES` and `Menu-JA` objects. Only the chosen one reaches the uploaded avatar; leave them as the window sets them.
 
-It can also be installed by hand, dragging `Prefabs/VRCam.prefab` onto the root of the avatar. The menu is then in English, and the anchors and the pens start at the feet of the avatar.
+It can also be installed by hand, dragging `Prefabs/VRCam.prefab` onto the root of the avatar. The menu is then in English, and the anchors and the two places of the pen start at the feet of the avatar.
 
 The prop adds 9 bits of synced parameters. Its parameters start with `VRCam/` and its menu sits in a "VRCam" entry of the expression menu. Every entry has its icon: white for what is a thing and amber for camera notation (P, ISO, AF-S, the seconds of the self-timer, the megapixels).
 
@@ -220,6 +220,7 @@ Limits:
 - The camera tells a moving thing from what is behind it by the distance: closer than about a tenth of that distance to a wall or to the floor, part of the wall or the floor is dragged along with it.
 - Where two things at different distances move over the same place, the nearer one leaves the trail.
 - Transparent things, which have no depth, are not followed.
+- In P and A the camera draws the scene at the size of the sensor for a little over a second from the shot. If it resolves a longer exposure, the photo is as bright, but what moves leaves only the trail of that first second. In S and M the whole time counts.
 
 This was measured in the Unity editor, with a box that crosses the image and with a camera that turns; it has not been tried inside VRChat with avatars yet.
 
@@ -229,14 +230,16 @@ This was measured in the Unity editor, with a box that crosses the image and wit
 
 | Entry | Megapixels | Comment |
 | --- | --- | --- |
-| Auto | | Default. The size the companion app proposes from the headset applies; without the app, 2160 × 1440 |
+| Auto | | Default. The size the companion app proposes from the headset applies; without the app, 1620 × 1080 |
 | 1620 × 1080 | 1.7 | The lightest |
 | 2160 × 1440 | 3.1 | |
 | 2700 × 1800 | 4.9 | |
 | 3240 × 2160 | 7.0 | |
 | 3840 × 2560 | 9.8 | The heaviest |
 
-On *Auto*, the companion app asks SteamVR how many pixels it renders each eye with and proposes the size with the closest number of pixels, so that the photo has the same level of detail as what is seen in the headset. In desktop mode, or without the app, it stays at 2160 × 1440.
+On *Auto*, the companion app asks SteamVR how many pixels it renders each eye with and proposes the size with the closest number of pixels, so that the photo has the same level of detail as what is seen in the headset. In desktop mode, or without the app, it stays at 1620 × 1080.
+
+The size is that of the photos. The screen, the desktop view and the VRChat camera show the live image at 1080 × 720 with every size; the camera draws the scene at the size of the sensor only while it takes a photo.
 
 The choice is kept between sessions and is not synced: the other players do not see it.
 
@@ -272,27 +275,27 @@ Measured with the calculator of SDK 3.10.6 on a test avatar; these are the value
 
 | Category | Adds | "Excellent" limit on PC |
 | --- | --- | --- |
-| Polygons | 1,171 | 32,000 |
-| Meshes | 5 | 4 |
-| Material slots | 5 | 4 |
-| Audio sources | 3 | 1 |
-| Constraints | 4 | 100 |
+| Polygons | 1,059 | 32,000 |
+| Meshes | 3 | 4 |
+| Material slots | 4 | 4 |
+| Audio sources | 1 | 1 |
+| Constraints | 5 | 100 |
 | Contacts | 0: the 34 of the touch screen, of the grip and of the level are local only, and the calculator does not count them ([contacts](https://creators.vrchat.com/avatars/avatar-dynamics/contacts/)) | 8 |
 | Texture memory | 4.8 MB (the processing textures are not counted) | 40 MB |
 
-The meshes, the material slots and the audio sources leave the avatar, at best, at "Good" (limits 8, 8 and 4). The limits of each rank are in the [official table](https://creators.vrchat.com/avatars/avatar-performance-ranking-system/). The count of textures is that of the editor's calculator; the game might count them differently.
+Each value is within the "Excellent" limit, but the rank is that of the avatar with the prop: the four material slots alone leave it, at best, at "Good" (limit 8), and for the meshes and the audio sources to stay at "Excellent" the avatar can have one mesh and no audio source of its own. The limits of each rank are in the [official table](https://creators.vrchat.com/avatars/avatar-performance-ranking-system/). The count of textures is that of the editor's calculator; the game might count them differently.
 
-The real cost for whoever uses it is GPU: with the camera on, the scene is drawn two more times (color and depth) at the resolution of the sensor. That is why the sensor size matters:
+The real cost for whoever uses it is GPU. With the camera on, the scene is drawn two more times (color and depth) at 1080 × 720, for the screen, whatever the sensor size. At the size of the sensor it is drawn only while a photo is taken: from the full pull of the trigger until the exposure can have ended, which is a quarter of a second at least in S and M and a little over a second in P and A. The sensor size decides how heavy each shot is, the video memory and how many pages the app reads:
 
-| Sensor | Estimated video memory | Pages per photo with the app (1920 × 1080 window) |
-| --- | --- | --- |
-| 1620 × 1080 | about 114 MB | not measured |
-| 2160 × 1440 | about 202 MB | 12 |
-| 2700 × 1800 | about 316 MB | not measured |
-| 3240 × 2160 | about 455 MB | 18 |
-| 3840 × 2560 | about 638 MB | not measured |
+| Sensor | Video memory before the first photo | From the first photo on | Pages per photo with the app (1920 × 1080 window) |
+| --- | --- | --- | --- |
+| 1620 × 1080 | about 57 MB | about 132 MB | 6 |
+| 2160 × 1440 | about 67 MB | about 200 MB | 12 |
+| 2700 × 1800 | about 81 MB | about 288 MB | not measured |
+| 3240 × 2160 | about 97 MB | about 395 MB | 18 |
+| 3840 × 2560 | about 119 MB | about 537 MB | not measured |
 
-The memory is an estimate of our own from the formats of the processing textures of the active size; it was not measured in the game, nor was how much stays in use after changing size during the session. The pages are the ones the Unity test of the prop counted. Whoever has a graphics card with little memory can fix a smaller size in the menu, or limit what the app chooses with `[sensor] max` in its configuration.
+The memory is what the Unity editor accounts for the processing textures of the active size (Direct3D 11); it was not measured in the game. The textures of the capture are made with the first photo and stay from then on, and how much stays in use after changing size during the session was not measured. The pages are the ones the Unity test of the prop counted. Whoever has a graphics card with little memory can fix a smaller size in the menu, or limit what the app chooses with `[sensor] max` in its configuration.
 
 The texts of the screen are drawn with the Aileron typeface, published under CC0 1.0 ([dotcolon.net/font/aileron](https://dotcolon.net/font/aileron)). The package carries only the finished texture, not the font file.
 
@@ -339,7 +342,16 @@ The layout of the screen is in `Editor/VRCamSpec.cs`, in millimeters, and the bu
 - The icons are drawn by `tools/dev/make-icons.py` from its own table: the ones of the screen go to one texture, `Shaders/TEX-VRCam-Icons.png`, kept like the texts (the distance to the edge of each line), with the place of each one in `Shaders/VRCamIcons.cginc`; the ones of the expression menu are an image each in `Icons/`, 256 pixels across, the most the VRChat SDK takes. The files of Lucide it reads are in `tools/dev/icons/lucide`. `Editor/VRCamExpressions.cs` gives each entry of the menu its icon by name, and the builder sets how every image is imported.
 - A parameter is only written on entering a state, so the slider (`VRCam Slider`) takes turns between two states, one per frame, each with a driver that copies the proximity of the pen. Each half of the track is read from the sphere beyond the other end, whose surface passes through the near end: what it reads cannot go below zero there, so the value stays in 0..1 whether or not VRChat clamps the range a driver converts, which its documentation does not say.
 - `Local/Touch/Level` tells the animator which side of the phone is up, so that the slider grows the natural way. It carries a rotation constraint whose only source is the root of the prop, which stands upright with the avatar, so its child `Up`, a local sender 50 mm above the centre, is always over the phone as the world sees it. Four local capsule receivers that lie along the lens (`LvTop`, `LvFree`, `LvBottom`, `LvHand`) read it: a side counts within about 35° of the vertical, and none does with the lens less than about 25° from it, the same angles the screen uses. `VRCam Level` keeps the last side read in `VRCam/Flip`, a parameter of the animator that is neither saved nor synced, and in `_Flip` of the screen; until a side is read, the hand decides. `VRCam Slider` reads the track from one end or from the other according to `Flip`. The sizes are in `Editor/VRCamSpec.cs` (`Level…`).
-- The installer places the phone and the pens from the bones (`VRCamInstaller.PlaceInHands`); the distances are in palms, at the top of that file.
+- The installer places the phone and the pen, on each index finger, from the bones (`VRCamInstaller.PlaceInHands`); the distances are in palms, at the top of that file.
+
+### The live view and the capture
+
+- The cameras that look at the world come in two sets. `Cameras/View` draws always, at 1080 × 720 (`ViewSize` in `Editor/VRCamSpec.cs`): the screen, the metering, the autofocus, the follow focus and the search of what moves read from it. `Cameras/S<n>/Shot`, one per sensor size, draws at that size and is off until a photo is taken. Each set has its own color, depth and defocus textures; `Cameras/S<n>/CAM-Raw`, which holds the developed photo for the screen and the app, stays on.
+- The passes of the capture (`SHOT_TILE`, `SHOT_DOF`, `ACCUM_FIRST`, `ACCUM_ADD`, `DEVELOP`) are compiled with `VRCAM_SHOT`, which makes the common names (`_VRCamScene`, `_VRCamDepth`, `_VRCamDof`, `_VRCamBlurTile`, `_VRCamImage`) those of the capture (`Shaders/VRCamCommon.cginc`). The code the passes share is in `Shaders/VRCamPipeline.cginc`. Blur sizes are in pixels of the image at hand; `VRCAM_PIXEL` is how many pixels of the live view one pixel of the sensor is, so the live view shows the blur the photo will have.
+- `VRCam Exposure` turns the `Shot` groups on in the frame of the full pull and keeps them on for as long as the exposure can last: in S and M, the time of the control and a margin (`Spec.Window`); in P and A, where only the shader knows the time, `Spec.WindowAuto`. It tells the shader with `_ShotOn`: the shutter opens only with it, and the development divides by the frames that were added (`ST_TURN.a`), so an exposure that outlasts the cameras is as bright.
+- The scene of the live view has 2 samples and that of the capture 1 (`ViewSamples`, `ShotSamples`). The defocus blur of the capture is worked out at half its size and that of the live view at its whole size (`ShotBlurDivide`, `ViewBlurDivide`).
+- The sounds share one audio source, `Rig/Sound`. `VRCam Sound` has one state per sound, each with an Animator Play Audio behaviour ([state behaviors](https://creators.vrchat.com/avatars/state-behaviors/)), and the other layers ask for a sound through `SndShutter`, `SndTick` and `SndBeep`, parameters that only the animator writes. A sound cuts the one before, and the silent mode stops the one that is sounding.
+- The pen is one object, `Stylus-L/Pen`, with a constraint whose source is `Stylus-R`: the stylus layer sets its weight to 1 in left-handed mode. The phone is one mesh with two materials, the body and, in slot 1, the screen.
 
 ### Holding and the self-timer
 
@@ -385,7 +397,7 @@ The layout of the screen is in `Editor/VRCamSpec.cs`, in millimeters, and the bu
 - The slider. It copies, with a parameter driver, a parameter that a contact writes, on one frame after another ([state behaviors](https://creators.vrchat.com/avatars/state-behaviors/), [contacts](https://creators.vrchat.com/avatars/avatar-dynamics/contacts/)). Whether the game does that every frame was not found in the documentation.
 - The length of the capsules of the slider and of the level: their `height` was taken as the whole length, ends included. That is how the SDK measures it in play mode in the editor; inside the game it was not seen.
 - The left-handed mode with the phone: the animator turns the cameras half a turn inside the prop.
-- Where the installer puts the phone and the pens on avatars other than the ones it was tried on (two test skeletons and one avatar with claws).
+- Where the installer puts the phone and the pen on avatars other than the ones it was tried on (two test skeletons and one avatar with claws).
 - That the output camera of the prop draws on the desktop window when playing in VR.
 - The behavior of the layers with the objects of the local avatar ([VRChat layers](https://creators.vrchat.com/worlds/layers/)).
 - The depth camera in real worlds. There are [reports about depth in avatar cameras](https://feedback.vrchat.com/feature-requests/p/vrccamerasettings-depthtexturemode-doesnt-affect-avatar-cameras).
@@ -395,6 +407,9 @@ The layout of the screen is in `Editor/VRCamSpec.cs`, in millimeters, and the bu
 - Touching the image to focus: that the two capsules read the place of the pen as the development test computes it, and that the frame ends up under the tip.
 - The redesigned screen inside the headset: the size and sharpness of its texts, and the Spanish ones.
 - The change of sensor size inside the game: that the animator turns on the right set of cameras, how long the first frame takes after the change and how much video memory each size uses.
+- The cameras of the capture inside the game: that they draw in the same frame the animator turns them on, so that no exposure loses its first frame, and whether making their textures with the first photo is felt as a pause.
+- The sounds on one audio source: that the others hear the shutter and the tick, which the documentation of Animator Play Audio ([state behaviors](https://creators.vrchat.com/avatars/state-behaviors/)) does not say, and how the beep sounds when the shutter cuts it.
+- The pen on the right index in left-handed mode, where its constraint now takes it.
 - **How VRChat shows the menu in Japanese and in Spanish.** In Unity the three menus reach the avatar with the right texts; no official documentation was found about which characters the expression menu of the game can draw, or how much text fits in an entry.
 - The installation window itself: its logic is covered by the development test, but the window was not opened in that test, and it has not been seen in Japanese.
 

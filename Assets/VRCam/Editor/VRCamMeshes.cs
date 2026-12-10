@@ -325,6 +325,47 @@ namespace VRCam.EditorTools
             return mesh;
         }
 
+        // The phone: one mesh in two parts, each with its material. The
+        // first is the body and the second the screen with the lamp, placed
+        // where they go on the body. One object draws them both.
+        public static Mesh Phone()
+        {
+            var body = Body();
+            var screen = Lcd();
+            var vertices = new List<Vector3>(body.vertices);
+            var normals = new List<Vector3>(body.normals);
+            var tangents = new List<Vector4>(body.tangents);
+            var uvs = new List<Vector2>(body.uv);
+            int first = vertices.Count;
+            foreach (var vertex in screen.vertices)
+            {
+                vertices.Add(vertex + Spec.LcdCenter);
+                // The screen makes its own light: it has no use for a tangent.
+                tangents.Add(new Vector4(1f, 0f, 0f, 1f));
+            }
+            normals.AddRange(screen.normals);
+            uvs.AddRange(screen.uv);
+            var bodyTriangles = body.triangles;
+            var screenTriangles = screen.triangles;
+            for (int i = 0; i < screenTriangles.Length; i++)
+            {
+                screenTriangles[i] += first;
+            }
+            Object.DestroyImmediate(body);
+            Object.DestroyImmediate(screen);
+
+            var mesh = new Mesh { name = "GEO-VRCam-Body" };
+            mesh.SetVertices(vertices);
+            mesh.SetNormals(normals);
+            mesh.SetTangents(tangents);
+            mesh.SetUVs(0, uvs);
+            mesh.subMeshCount = 2;
+            mesh.SetTriangles(bodyTriangles, 0);
+            mesh.SetTriangles(screenTriangles, Spec.LcdSlot);
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
         // Processing quad. The shader ignores the positions and draws it
         // full screen; what matters are the UVs and the bounds.
         public static Mesh Pipeline()

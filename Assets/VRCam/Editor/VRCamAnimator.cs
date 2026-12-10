@@ -20,8 +20,9 @@ namespace VRCam.EditorTools
     //   Grab     takes the phone and lets it go with the grip of the controller
     //   Timer    says whether the self-timer is on, for the others
     //   Trigger  half-press, focus locked, self-timer and shot
+    //   Exposure opens the shutter and keeps the cameras of the capture on while it is open
     //   Output   camera that draws into the VRChat window
-    //   Sound    mute
+    //   Sound    plays the shutter, the tick and the beep on the one source of sound
     //   Sensor   sensor size: activates one set of cameras and their materials
     //   Stylus   shows the pen on the index finger of the free hand
     //   Touch    buttons, slider, quick menu and focus point of the screen, touched with the pen from the front
@@ -39,9 +40,28 @@ namespace VRCam.EditorTools
         const string TickTouch = Spec.Prefix + "TickTouch";
         const string TickSlider = Spec.Prefix + "TickSlider";
         const string TickGrab = Spec.Prefix + "TickGrab";
+        // What sounds, written by the clips of the trigger layer and read by
+        // the sound layer: 1 while each sound is asked for.
+        const string SndShutter = Spec.Prefix + "SndShutter";
+        const string SndTick = Spec.Prefix + "SndTick";
+        const string SndBeep = Spec.Prefix + "SndBeep";
+        // One over the seconds the cameras of the capture stay on once the
+        // shot is over (see Spec.Window): the speed of that state.
+        const string ExpSpeed = Spec.Prefix + "ExpSpeed";
+
+        // The sounds of the prop and how loud each one is.
+        internal sealed class Sounds
+        {
+            public AudioClip Shutter, Tick, Beep;
+        }
+
+        const float VolumeShutter = 0.55f;
+        const float VolumeTick = 0.4f;
+        const float VolumeBeep = 0.35f;
 
         static AnimatorController controller;
         static VRCamBuilder.SensorSet[] sensors;
+        static Sounds sounds;
 
         // ---- Curves ------------------------------------------------------
         struct Curve
@@ -97,6 +117,12 @@ namespace VRCam.EditorTools
             return new Curve { Binding = EditorCurveBinding.FloatCurve(Spec.Mount, typeof(VRCParentConstraint), "GlobalWeight"), Value = value };
         }
 
+        // The pen on the left index (0) or taken to the right one (1).
+        static Curve PenWeight(float value)
+        {
+            return new Curve { Binding = EditorCurveBinding.FloatCurve(Spec.Pen, typeof(VRCParentConstraint), "GlobalWeight"), Value = value };
+        }
+
         // A value of the constraint that holds the phone to its mount.
         static Curve Hold(string property, float value)
         {
@@ -114,15 +140,8 @@ namespace VRCam.EditorTools
             return clip;
         }
 
-        // Turns the object at `path` on at each of `starts`, for `length`
-        // seconds, along a clip of `total` seconds. A sound plays when its
-        // object is turned on.
-        static void Pulse(AnimationClip clip, string path, float total, float length, IEnumerable<float> starts)
-        {
-            Pulse(clip, EditorCurveBinding.FloatCurve(path, typeof(GameObject), "m_IsActive"), total, length, starts);
-        }
-
-        // The same with any value: 1 at each of `starts`, 0 the rest of the time.
+        // A value that is 1 at each of `starts`, for `length` seconds, and 0
+        // the rest of the time, along a clip of `total` seconds.
         static void Pulse(AnimationClip clip, EditorCurveBinding binding, float total, float length, IEnumerable<float> starts)
         {
             var keys = new List<Keyframe>();
@@ -145,10 +164,10 @@ namespace VRCam.EditorTools
             AnimationUtility.SetEditorCurve(clip, binding, curve);
         }
 
-        // Keeps `material` in the object's first slot for as long as the animation lasts.
-        static void Swap(AnimationClip clip, string path, Material material)
+        // Keeps `material` in a slot of the object for as long as the animation lasts.
+        static void Swap(AnimationClip clip, string path, Material material, int slot = 0)
         {
-            var binding = EditorCurveBinding.PPtrCurve(path, typeof(MeshRenderer), "m_Materials.Array.data[0]");
+            var binding = EditorCurveBinding.PPtrCurve(path, typeof(MeshRenderer), "m_Materials.Array.data[" + slot + "]");
             var keys = new[]
             {
                 new ObjectReferenceKeyframe { time = 0f, value = material },
@@ -336,6 +355,30 @@ namespace VRCam.EditorTools
             };
         }
 
+        // Plays a sound on the source of the prop on entering the state, and
+        // stops it on leaving
+        // (https://creators.vrchat.com/avatars/state-behaviors/). Each state
+        // has one sound, so nothing is left to chance.
+        static void Play(AnimatorState state, AudioClip clip, float volume)
+        {
+            var play = state.AddStateMachineBehaviour<VRCAnimatorPlayAudio>();
+            play.SourcePath = Spec.Sound;
+            play.PlaybackOrder = VRC_AnimatorPlayAudio.Order.Roundabout;
+            play.Clips = new[] { clip };
+            play.ClipsApplySettings = VRC_AnimatorPlayAudio.ApplySettings.AlwaysApply;
+            play.Volume = new Vector2(volume, volume);
+            play.VolumeApplySettings = VRC_AnimatorPlayAudio.ApplySettings.AlwaysApply;
+            play.Pitch = Vector2.one;
+            play.PitchApplySettings = VRC_AnimatorPlayAudio.ApplySettings.AlwaysApply;
+            play.Loop = false;
+            play.LoopApplySettings = VRC_AnimatorPlayAudio.ApplySettings.AlwaysApply;
+            play.DelayInSeconds = 0f;
+            play.StopOnEnter = true;
+            play.PlayOnEnter = true;
+            play.StopOnExit = true;
+            play.PlayOnExit = false;
+        }
+
         // Changes parameters on entering the state, only on the client of whoever wears the prop.
         static void Drivers(AnimatorState state, params Drive[] drives)
         {
@@ -358,9 +401,10 @@ namespace VRCam.EditorTools
         }
 
         // ---- Controller ---------------------------------------------------
-        public static AnimatorController Build(string path, VRCamBuilder.SensorSet[] sensorSets)
+        public static AnimatorController Build(string path, VRCamBuilder.SensorSet[] sensorSets, Sounds clips)
         {
             sensors = sensorSets;
+            sounds = clips;
             controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(path);
             if (controller == null)
             {
@@ -386,6 +430,7 @@ namespace VRCam.EditorTools
             GrabLayer();
             TimerLayer();
             Trigger();
+            Exposure();
             Output();
             Sound();
             Sensor();
@@ -412,6 +457,10 @@ namespace VRCam.EditorTools
             Float(TickTouch);
             Float(TickSlider);
             Float(TickGrab);
+            Float(SndShutter);
+            Float(SndTick);
+            Float(SndBeep);
+            Float(ExpSpeed, 1f);
             // Written by the contacts of the screen.
             foreach (string contact in TouchContacts())
             {
@@ -510,9 +559,30 @@ namespace VRCam.EditorTools
                 At(0f, Clip("Grip standard", Frame, Hold("GlobalWeight", 0f))),
                 At(1f, Clip("Grip as taken", Frame, Hold("GlobalWeight", 1f)))));
 
+            // How long the cameras of the capture stay on after a shot, as the
+            // speed of the state that waits for it (see Spec.Window and the
+            // exposure layer). In P and A, one time for all; in S and M, by
+            // the time of the control. Between two times of the control the
+            // tree blends their speeds, and each is the one of the next
+            // slower time, so the wait is never shorter than the exposure.
+            var windowAuto = Clip("Window auto", Frame, Aap(ExpSpeed, 1f / Spec.WindowAuto));
+            var windowByTime = Tree(
+                "Shutter > window",
+                Spec.P("Shutter"),
+                Enumerable.Range(0, Spec.ShutterSteps + 1)
+                    .Select(index => At(index / (float)Spec.ShutterSteps, Clip("Window " + index, Frame, Aap(ExpSpeed, 1f / Spec.Window(index)))))
+                    .ToArray());
+            motions.Add(Tree(
+                "Mode > window",
+                Spec.P("Mode"),
+                At(0f, windowAuto),
+                At(1f, windowAuto),
+                At(2f, windowByTime),
+                At(3f, windowByTime)));
+
             // Zoom: besides the value for the shader, it moves the field of view of the
-            // scene cameras of every sensor. The curve is not linear, which is why
-            // it has several points.
+            // cameras that look at the world: the ones of the live view and of every
+            // sensor. The curve is not linear, which is why it has several points.
             const int steps = 32;
             var zoom = new KeyValuePair<float, Motion>[steps + 1];
             for (int i = 0; i <= steps; i++)
@@ -520,11 +590,7 @@ namespace VRCam.EditorTools
                 float z = i / (float)steps;
                 float fov = Spec.FieldOfView(z);
                 var curves = new List<Curve> { Mat("_Zoom", z), MatAt(Spec.Lcd, "_Zoom", z) };
-                foreach (var set in sensors)
-                {
-                    curves.Add(Fov(Spec.CamScene(set.Number), fov));
-                    curves.Add(Fov(Spec.CamDepth(set.Number), fov));
-                }
+                curves.AddRange(Spec.LookingPaths().Select(path => Fov(path, fov)));
                 zoom[i] = At(z, Clip("Zoom " + i, Frame, curves.ToArray()));
             }
             motions.Add(Tree("Zoom", Spec.P("Zoom"), zoom));
@@ -570,8 +636,9 @@ namespace VRCam.EditorTools
             Go(left, right, Lt(Spec.P("Left"), 0.5f));
         }
 
-        // A selfie: the two cameras of each sensor that look at the world
-        // turn half a turn around their up and look out of the screen. The
+        // A selfie: the cameras that look at the world, the ones of the live
+        // view and of each sensor, turn half a turn around their up and look
+        // out of the screen. The
         // processing cameras stay as they are; the shader is told (`_Selfie`)
         // and works out the rest: where that camera is, which way its image
         // is up and the mirror image the screen shows.
@@ -579,8 +646,7 @@ namespace VRCam.EditorTools
         {
             string selfie = Spec.P("Selfie");
             var machine = Layer("VRCam Selfie");
-            Func<bool, Curve[]> look = back => sensors
-                .SelectMany(set => Spec.LookingCameras.Select(name => Spec.SensorGroup(set.Number) + "/" + name))
+            Func<bool, Curve[]> look = back => Spec.LookingPaths()
                 .SelectMany(path => Turned(path, back ? new Quaternion(0f, 1f, 0f, 0f) : Quaternion.identity))
                 .ToArray();
             var lens = State(machine, "Out of the lens", Clip("Selfie off", Frame, look(false)), 1, 0);
@@ -785,26 +851,29 @@ namespace VRCam.EditorTools
 
         // One second of the self-timer: the lamp of the back and a tick,
         // `beats` times. The lamp is part of the screen, lit by a value of
-        // its material.
+        // its material; the tick is asked of the sound layer.
         static AnimationClip CountClip(string name, int beats)
         {
-            var clip = TriggerClip(name, 1f, false, false, false, false);
+            var clip = TriggerClip(name, 1f, false, false, false);
             var starts = Enumerable.Range(0, beats).Select(i => i / (float)beats).ToArray();
             float length = Mathf.Min(Spec.LampOn, 0.5f / beats);
             Pulse(clip, MatAt(Spec.Lcd, "_Lamp", 0f).Binding, 1f, length, starts);
-            Pulse(clip, Spec.SndTimer, 1f, length, starts);
+            Pulse(clip, Aap(SndTick, 0f).Binding, 1f, length, starts);
             return clip;
         }
 
-        static AnimationClip TriggerClip(string name, float length, bool half, bool full, bool shutterSound, bool beep)
+        // What a state of the trigger tells the shader (half a pull) and asks
+        // of the sound layer. The full pull reaches the shader from the
+        // exposure layer, which turns the cameras of the capture on with it.
+        static AnimationClip TriggerClip(string name, float length, bool half, bool shutterSound, bool beep)
         {
             return Clip(
                 name,
                 length,
                 Mat("_Half", half ? 1f : 0f),
-                Mat("_Full", full ? 1f : 0f),
-                Active(Spec.SndShutter, shutterSound),
-                Active(Spec.SndBeep, beep));
+                Aap(SndShutter, shutterSound ? 1f : 0f),
+                Aap(SndBeep, beep ? 1f : 0f),
+                Aap(SndTick, 0f));
         }
 
         // The trigger of the hand: half a pull focuses and a full one shoots. In
@@ -830,28 +899,28 @@ namespace VRCam.EditorTools
             string tap = Spec.P("Tap");
             var machine = Layer("VRCam Trigger");
 
-            var idle = State(machine, "Idle", TriggerClip("Trigger idle", Frame, false, false, false, false), 1, 0);
-            var halfAf = State(machine, "Half (focusing)", TriggerClip("Trigger focusing", Spec.AfTime, true, false, false, false), 0, 2);
-            var halfLocked = State(machine, "Half (locked)", TriggerClip("Trigger locked", Frame, true, false, false, true), 0, 4);
-            var halfFree = State(machine, "Half (no lock)", TriggerClip("Trigger half", Frame, true, false, false, false), 1, 3);
-            var shootAf = State(machine, "Menu shot (focusing)", TriggerClip("Trigger menu", Spec.AfTime, true, false, false, false), 2, 2);
-            var full = State(machine, "Full", TriggerClip("Trigger full", Spec.FullTime, true, true, true, false), 1, 6);
-            var fullHold = State(machine, "Full (held)", TriggerClip("Trigger held", Frame, true, false, true, false), 1, 8);
-            var halfAfter = State(machine, "Half (after shot)", TriggerClip("Trigger after", Frame, true, false, false, false), 2, 5);
-            var halfAsked = State(machine, "Half (focusing, shot asked)", TriggerClip("Trigger asked", Spec.AfTime, true, false, false, false), 0, 6);
+            var idle = State(machine, "Idle", TriggerClip("Trigger idle", Frame, false, false, false), 1, 0);
+            var halfAf = State(machine, "Half (focusing)", TriggerClip("Trigger focusing", Spec.AfTime, true, false, false), 0, 2);
+            var halfLocked = State(machine, "Half (locked)", TriggerClip("Trigger locked", Frame, true, false, true), 0, 4);
+            var halfFree = State(machine, "Half (no lock)", TriggerClip("Trigger half", Frame, true, false, false), 1, 3);
+            var shootAf = State(machine, "Menu shot (focusing)", TriggerClip("Trigger menu", Spec.AfTime, true, false, false), 2, 2);
+            var full = State(machine, "Full", TriggerClip("Trigger full", Spec.FullTime, true, true, false), 1, 6);
+            var fullHold = State(machine, "Full (held)", TriggerClip("Trigger held", Frame, true, true, false), 1, 8);
+            var halfAfter = State(machine, "Half (after shot)", TriggerClip("Trigger after", Frame, true, false, false), 2, 5);
+            var halfAsked = State(machine, "Half (focusing, shot asked)", TriggerClip("Trigger asked", Spec.AfTime, true, false, false), 0, 6);
             // Half a pull let go for a moment, so that the camera focuses again at a new point.
-            var refocus = State(machine, "Half (new point)", TriggerClip("Trigger new point", 2f * Frame, false, false, false, false), 0, 0);
+            var refocus = State(machine, "Half (new point)", TriggerClip("Trigger new point", 2f * Frame, false, false, false), 0, 0);
             // Focus from a touch on the image.
-            var touchAf = State(machine, "Touch (focusing)", TriggerClip("Trigger touch", Spec.AfTime, true, false, false, false), 3, 2);
-            var touchLocked = State(machine, "Touch (locked)", TriggerClip("Trigger touch locked", Spec.TouchAfHold, true, false, false, true), 3, 4);
-            var touchFree = State(machine, "Touch (no lock)", TriggerClip("Trigger touch half", Spec.TouchAfHold, true, false, false, false), 3, 5);
-            var touchAgain = State(machine, "Touch (again)", TriggerClip("Trigger touch again", 2f * Frame, false, false, false, false), 3, 0);
+            var touchAf = State(machine, "Touch (focusing)", TriggerClip("Trigger touch", Spec.AfTime, true, false, false), 3, 2);
+            var touchLocked = State(machine, "Touch (locked)", TriggerClip("Trigger touch locked", Spec.TouchAfHold, true, false, true), 3, 4);
+            var touchFree = State(machine, "Touch (no lock)", TriggerClip("Trigger touch half", Spec.TouchAfHold, true, false, false), 3, 5);
+            var touchAgain = State(machine, "Touch (again)", TriggerClip("Trigger touch again", 2f * Frame, false, false, false), 3, 0);
 
             // Self-timer.
             var starts = new AnimatorState[Spec.TimerSeconds.Length];
             for (int choice = 0; choice < starts.Length; choice++)
             {
-                starts[choice] = State(machine, "Timer start (" + Spec.TimerSeconds[choice] + " s)", TriggerClip("Trigger timer start " + choice, Frame, false, false, false, false), 4, choice);
+                starts[choice] = State(machine, "Timer start (" + Spec.TimerSeconds[choice] + " s)", TriggerClip("Trigger timer start " + choice, Frame, false, false, false), 4, choice);
                 // One more than the seconds: each second takes one on entering.
                 Drivers(starts[choice], Set("Count", 1f), Set("TimerLeft", Spec.TimerSeconds[choice] + 1f), Set("Half", 0f), Set("AFLock", 0f));
             }
@@ -865,9 +934,9 @@ namespace VRCam.EditorTools
                 State(machine, "Timer fast A", CountClip("Trigger timer fast A", 3), 5, 8),
                 State(machine, "Timer fast B", CountClip("Trigger timer fast B", 3), 6, 8),
             };
-            var timerDone = State(machine, "Timer done", TriggerClip("Trigger timer done", Frame, false, false, false, false), 4, 8);
-            var timerCancel = State(machine, "Timer cancelled", TriggerClip("Trigger timer cancelled", Frame, false, false, false, false), 7, 7);
-            var timerOthers = State(machine, "Timer end (others)", TriggerClip("Trigger timer others", Spec.TouchShoot, false, false, false, false), 7, 9);
+            var timerDone = State(machine, "Timer done", TriggerClip("Trigger timer done", Frame, false, false, false), 4, 8);
+            var timerCancel = State(machine, "Timer cancelled", TriggerClip("Trigger timer cancelled", Frame, false, false, false), 7, 7);
+            var timerOthers = State(machine, "Timer end (others)", TriggerClip("Trigger timer others", Spec.TouchShoot, false, false, false), 7, 9);
 
             // A touch that arrived while the trigger was busy is forgotten here.
             Drivers(idle, Set("Half", 0f), Set("Full", 0f), Set("AFLock", 0f), Set("Tap", 0f));
@@ -879,6 +948,7 @@ namespace VRCam.EditorTools
             Drivers(halfLocked, Set("AFLock", 1f));
             Drivers(halfFree, Set("Half", 1f));
             Drivers(shootAf, Set("Half", 1f));
+            // `Full` opens the shutter: the exposure layer reads it.
             Drivers(full, Set("Full", 1f));
             // The shot of the self-timer raises `Shoot` for the others; it ends here.
             Drivers(fullHold, Set("Full", 0f), Set("Shoot", 0f));
@@ -985,6 +1055,39 @@ namespace VRCam.EditorTools
             After(timerOthers, idle);
         }
 
+        // The shutter and the cameras of the capture, only for whoever
+        // carries the prop. The world is drawn at the size of the sensor
+        // only while a photo is being taken (see Spec, "Live view and
+        // capture"), so the full pull of the trigger reaches the shader
+        // here, in the same clip that turns those cameras on: the frame in
+        // which the shutter opens they are already drawing.
+        //
+        // `Full` comes from the trigger layer and lasts as long as its shot
+        // (Spec.FullTime). When it ends the cameras stay on for as long as
+        // the exposure can still last (`ExpSpeed`, see Spec.Window), and
+        // another shot meanwhile starts again. The shader is told that they
+        // are on (`_ShotOn`): it sums only the frames they drew.
+        static void Exposure()
+        {
+            string full = Spec.P("Full");
+            var machine = Layer("VRCam Exposure");
+            Func<string, float, bool, bool, AnimationClip> clip = (name, length, pull, drawing) => Clip(
+                name,
+                length,
+                new[] { Mat("_Full", pull ? 1f : 0f), Mat("_ShotOn", drawing ? 1f : 0f) }
+                    .Concat(sensors.Select(set => Active(Spec.ShotGroup(set.Number), drawing)))
+                    .ToArray());
+            var closed = State(machine, "Closed", clip("Exposure closed", Frame, false, false), 1, 0);
+            var shot = State(machine, "Shot", clip("Exposure shot", Frame, true, true), 1, 2);
+            var open = State(machine, "Open", clip("Exposure open", 1f, false, true), 1, 4);
+            open.speedParameterActive = true;
+            open.speedParameter = ExpSpeed;
+            Go(closed, shot, If("IsLocal"), Gt(full, 0.5f));
+            Go(shot, open, Lt(full, 0.5f));
+            Go(open, shot, Gt(full, 0.5f));
+            After(open, closed);
+        }
+
         static void Output()
         {
             string page = Spec.P("Page");
@@ -997,14 +1100,39 @@ namespace VRCam.EditorTools
             Go(on, off, Lt(page, 0.005f), Lt(monitor, 0.5f));
         }
 
+        // The prop has one source of sound, and this layer plays on it what
+        // the trigger layer asks for: the shutter and the tick of the
+        // self-timer for everybody, and the beep of the focus only for
+        // whoever carries the prop. A sound lasts while it is asked for, and
+        // the shutter goes before the others. With the sound muted from the
+        // menu nothing plays, and what was playing stops.
         static void Sound()
         {
             string silent = Spec.P("Silent");
             var machine = Layer("VRCam Sound");
-            var audible = State(machine, "Audible", Clip("Sound on", Frame, Active(Spec.AudioPublic, true), Active(Spec.AudioLocal, true)), 1, 0);
-            var muted = State(machine, "Silent", Clip("Sound off", Frame, Active(Spec.AudioPublic, false), Active(Spec.AudioLocal, false)), 1, 2);
-            Go(audible, muted, Gt(silent, 0.5f));
-            Go(muted, audible, Lt(silent, 0.5f));
+            var frame = Clip("Sound frame", Frame, Aap(TickGrab, 0f));
+            var quiet = State(machine, "Quiet", frame, 1, 0);
+            var shutter = State(machine, "Shutter", frame, 0, 2);
+            var tick = State(machine, "Tick", frame, 1, 2);
+            var beep = State(machine, "Beep", frame, 2, 2);
+            Play(shutter, sounds.Shutter, VolumeShutter);
+            Play(tick, sounds.Tick, VolumeTick);
+            Play(beep, sounds.Beep, VolumeBeep);
+            var audible = Lt(silent, 0.5f);
+            // Order matters: the first transition that is satisfied wins.
+            foreach (var state in new[] { shutter, tick, beep })
+            {
+                Go(state, quiet, Gt(silent, 0.5f));
+            }
+            foreach (var state in new[] { quiet, tick, beep })
+            {
+                Go(state, shutter, audible, Gt(SndShutter, 0.5f));
+            }
+            Go(quiet, tick, audible, Gt(SndTick, 0.5f));
+            Go(quiet, beep, audible, If("IsLocal"), Gt(SndBeep, 0.5f));
+            Go(shutter, quiet, Lt(SndShutter, 0.5f));
+            Go(tick, quiet, Lt(SndTick, 0.5f));
+            Go(beep, quiet, Lt(SndBeep, 0.5f));
         }
 
         // Sensor size. The choice made in the menu decides (`Sensor`, 1 to N);
@@ -1032,7 +1160,7 @@ namespace VRCam.EditorTools
                     Frame,
                     sensors.Select(other => Active(Spec.SensorGroup(other.Number), other.Number == number)).ToArray());
                 Swap(clip, Spec.Pipeline, set.Pipeline);
-                Swap(clip, Spec.Lcd, set.Lcd);
+                Swap(clip, Spec.Lcd, set.Lcd, Spec.LcdSlot);
                 states[number] = State(machine, "Sensor " + number + " (" + Spec.SensorLabel(number) + ")", clip, number == Spec.DefaultSensor ? 0 : 2, number);
             }
             for (int number = 1; number <= sensors.Length; number++)
@@ -1059,16 +1187,17 @@ namespace VRCam.EditorTools
         }
 
         // The pen goes on the index finger of the hand that does not hold the
-        // camera. The contacts of the screen exist only while it is shown.
+        // camera: it sits on the left one, and its constraint takes it to the
+        // right one. The contacts of the screen exist only while it is shown.
         static void StylusLayer()
         {
             string on = Spec.P("On");
             string touch = Spec.P("UiTouch");
             string leftHanded = Spec.P("Left");
             var machine = Layer("VRCam Stylus");
-            var hidden = State(machine, "Hidden", Clip("Stylus hidden", Frame, Active(Spec.PenL, false), Active(Spec.PenR, false), Active(Spec.Touch, false)), 1, 0);
-            var inLeft = State(machine, "Left index", Clip("Stylus left", Frame, Active(Spec.PenL, true), Active(Spec.PenR, false), Active(Spec.Touch, true)), 0, 2);
-            var inRight = State(machine, "Right index", Clip("Stylus right", Frame, Active(Spec.PenL, false), Active(Spec.PenR, true), Active(Spec.Touch, true)), 2, 2);
+            var hidden = State(machine, "Hidden", Clip("Stylus hidden", Frame, Active(Spec.Pen, false), PenWeight(0f), Active(Spec.Touch, false)), 1, 0);
+            var inLeft = State(machine, "Left index", Clip("Stylus left", Frame, Active(Spec.Pen, true), PenWeight(0f), Active(Spec.Touch, true)), 0, 2);
+            var inRight = State(machine, "Right index", Clip("Stylus right", Frame, Active(Spec.Pen, true), PenWeight(1f), Active(Spec.Touch, true)), 2, 2);
             Go(hidden, inLeft, Gt(on, 0.5f), Gt(touch, 0.5f), Lt(leftHanded, 0.5f));
             Go(hidden, inRight, Gt(on, 0.5f), Gt(touch, 0.5f), Gt(leftHanded, 0.5f));
             foreach (var shown in new[] { inLeft, inRight })

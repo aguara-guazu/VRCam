@@ -11,7 +11,7 @@
 pub const SIZES: [(u32, u32); 5] = [(1620, 1080), (2160, 1440), (2700, 1800), (3240, 2160), (3840, 2560)];
 
 /// The one the prop uses when nobody chose.
-pub const DEFAULT: usize = 2;
+pub const DEFAULT: usize = 1;
 
 pub fn size(number: usize) -> Option<(u32, u32)> {
     SIZES.get(number.checked_sub(1)?).copied()

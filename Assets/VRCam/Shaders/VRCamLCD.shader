@@ -41,6 +41,7 @@ Shader "VRCam/LCD"
         _VRCamLabels ("Texts", 2D) = "black" {}
         _VRCamIcons ("Icons", 2D) = "black" {}
         _VRCamSensor ("Sensor (width, height, 1/width, 1/height)", Vector) = (2160, 1440, 0.000462963, 0.000694444)
+        _VRCamImage ("Live view (width, height, 1/width, 1/height)", Vector) = (1080, 720, 0.000925926, 0.001388889)
         _SceneNear ("Scene near plane", Float) = 0.05
         _SceneFar ("Scene far plane", Float) = 1999.5
         _Brightness ("Brightness", Range(0, 2)) = 1
@@ -467,7 +468,7 @@ Shader "VRCam/LCD"
             // The image behind a sheet of frosted glass: for what is drawn over it.
             float3 Frost(float2 at, float gain)
             {
-                float level = max(log2(_VRCamSensor.x / 40.0), 0.0);
+                float level = max(log2(_VRCamImage.x / 40.0), 0.0);
                 return saturate(tex2Dlod(_VRCamScene, float4(at, 0, level)).rgb * gain);
             }
 
@@ -622,12 +623,14 @@ Shader "VRCam/LCD"
                         // Peaking: sharp edges in red.
                         if (in1.a > 0.5)
                         {
-                            float2 dx = float2(_VRCamSensor.z, 0.0) * 1.5;
-                            float2 dy = float2(0.0, _VRCamSensor.w) * 1.5;
+                            // As wide as with a sensor of 2160 pixels, whatever the size of the live view.
+                            float2 dx = float2(1.5 / 2160.0, 0.0);
+                            float2 dy = float2(0.0, 1.5 / 1440.0);
                             float3 gx = tex2Dlod(_VRCamScene, float4(cam + dx, 0, 0)).rgb - tex2Dlod(_VRCamScene, float4(cam - dx, 0, 0)).rgb;
                             float3 gy = tex2Dlod(_VRCamScene, float4(cam + dy, 0, 0)).rgb - tex2Dlod(_VRCamScene, float4(cam - dy, 0, 0)).rgb;
                             float edge = (length(gx) + length(gy)) * gain;
-                            float coc = VRCamCoC(VRCamSceneDepth(cam), focusS.r, in2.g, VRCamFNumber(live.g));
+                            // Sharp is what is sharp in the capture: the blur, in pixels of the sensor.
+                            float coc = VRCamCoC(VRCamSceneDepth(cam), focusS.r, in2.g, VRCamFNumber(live.g)) / VRCAM_PIXEL;
                             float peak = smoothstep(0.06, 0.2, edge) * (1.0 - smoothstep(0.8, 1.8, coc));
                             color = lerp(color, float3(1.0, 0.03, 0.02), peak);
                         }
@@ -1045,7 +1048,7 @@ Shader "VRCam/LCD"
                             {
                                 const float bins = 24.0;
                                 float bin = floor(h.x * bins);
-                                float level = max(log2(_VRCamSensor.x / 36.0), 0.0);
+                                float level = max(log2(_VRCamImage.x / 36.0), 0.0);
                                 float found = 0.0;
                                 for (int sy = 0; sy < 6; sy++)
                                 {

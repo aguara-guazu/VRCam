@@ -87,7 +87,7 @@ float VRCamTrail()
 // Level of the scene at which it is as small as the small copy.
 float VRCamPrevLod()
 {
-    return log2(_VRCamSensor.x / VRCAM_PREV_W);
+    return log2(_VRCamImage.x / VRCAM_PREV_W);
 }
 
 // A fourth of the mean luminance of the scene (its last level).
@@ -474,12 +474,12 @@ float3 VRCamExposed(float2 uv, float trail, float frame)
     float z = VRCamSceneDepth(uv);
     float2 ownWhole = uv - VRCamStill(uv, z, now, old, focal);
     float2 own = ownWhole * trail;
-    float ownPixels = length(own * _VRCamSensor.xy);
+    float ownPixels = length(own * _VRCamImage.xy);
 
     float4 path = tex2Dlod(_VRCamPath, float4(uv, 0, 0));
     float2 overWhole = path.rg * VRCAM_FLOW_BLOCK;
     float2 over = overWhole * trail;
-    bool crossed = path.b > 0.5 && length(over * _VRCamSensor.xy) >= VRCAM_TRAIL_MIN;
+    bool crossed = path.b > 0.5 && length(over * _VRCamImage.xy) >= VRCAM_TRAIL_MIN;
     float moverZ = max(path.a, 0.01);
     float mine = log2(max(z, 0.01) / moverZ);
     // This point is part of what moves, or it is in front of it and hides it.
@@ -489,7 +489,7 @@ float3 VRCamExposed(float2 uv, float trail, float frame)
         crossed = false;
     }
     float2 way = crossed ? over : own;
-    float pixels = length(way * _VRCamSensor.xy);
+    float pixels = length(way * _VRCamImage.xy);
     if (pixels < VRCAM_TRAIL_MIN)
     {
         return here;
@@ -498,7 +498,7 @@ float3 VRCamExposed(float2 uv, float trail, float frame)
     float taps = clamp(ceil(max(pixels, ownPixels) / 4.0), 2.0, VRCAM_TRAIL_TAPS);
     float lod = clamp(log2(pixels / taps) - 1.0, 0.0, 3.0);
     float ownLod = clamp(log2(max(ownPixels, 1.0) / taps) - 1.0, 0.0, 3.0);
-    float jitter = VRCamHash(float3(floor(uv * _VRCamSensor.xy), frame + 0.37));
+    float jitter = VRCamHash(float3(floor(uv * _VRCamImage.xy), frame + 0.37));
     float3 sum = 0.0;
     [loop] for (int n = 0; n < VRCAM_TRAIL_TAPS; n++)
     {
@@ -529,7 +529,7 @@ float3 VRCamExposed(float2 uv, float trail, float frame)
                     if (inside)
                     {
                         float2 its = (at - VRCamStill(at, moverZ * exp2(there), now, old, focal)) * trail;
-                        if (length((its - way) * _VRCamSensor.xy) * s < 3.0)
+                        if (length((its - way) * _VRCamImage.xy) * s < 3.0)
                         {
                             covered = true;
                             color = VRCamFinalSoft(at, lod);

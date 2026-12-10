@@ -52,7 +52,7 @@ La ventana avisa si falta algo: el SDK de VRChat, VRCFury o un avatar en las esc
 
 La cámara lleva su menú en los tres idiomas, en los objetos `Menu-EN`, `Menu-ES` y `Menu-JA`. Solo el elegido llega al avatar que se sube; conviene dejarlos como los deja la ventana.
 
-También se puede instalar a mano, arrastrando `Prefabs/VRCam.prefab` a la raíz del avatar. En ese caso el menú queda en inglés, y las anclas y los lápices empiezan a los pies del avatar.
+También se puede instalar a mano, arrastrando `Prefabs/VRCam.prefab` a la raíz del avatar. En ese caso el menú queda en inglés, y las anclas y los dos lugares del lápiz empiezan a los pies del avatar.
 
 La cámara agrega 9 bits de parámetros sincronizados. Sus parámetros empiezan con `VRCam/` y su menú queda en una entrada «VRCam» del menú de expresiones. Cada entrada tiene su icono: blanco para lo que es una cosa y ámbar para la notación de cámara (P, ISO, AF-S, los segundos del temporizador, los megapíxeles).
 
@@ -220,6 +220,7 @@ Límites:
 - La cámara distingue lo que se mueve de lo que tiene detrás por la distancia: a menos de una décima parte de esa distancia de una pared o del piso, parte de la pared o del piso se arrastra con el objeto.
 - Donde dos cosas a distancias distintas se mueven sobre el mismo lugar, la estela es la de la más cercana.
 - Lo transparente, que no tiene profundidad, no se sigue.
+- En P y A la cámara dibuja la escena al tamaño del sensor durante poco más de un segundo desde el disparo. Si resuelve una exposición más larga, la foto sale igual de luminosa, pero lo que se mueve deja solo la estela de ese primer segundo. En S y M cuenta todo el tiempo.
 
 Esto se midió en el editor de Unity, con una caja que cruza la imagen y con una cámara que gira; todavía no se probó dentro de VRChat con avatares.
 
@@ -229,14 +230,16 @@ Esto se midió en el editor de Unity, con una caja que cruza la imagen y con una
 
 | Entrada | Megapíxeles | Comentario |
 | --- | --- | --- |
-| Automático | | Por defecto. Vale el tamaño que propone la aplicación según el visor; sin ella, 2160 × 1440 |
+| Automático | | Por defecto. Vale el tamaño que propone la aplicación según el visor; sin ella, 1620 × 1080 |
 | 1620 × 1080 | 1,7 | El más liviano |
 | 2160 × 1440 | 3,1 | |
 | 2700 × 1800 | 4,9 | |
 | 3240 × 2160 | 7,0 | |
 | 3840 × 2560 | 9,8 | El más pesado |
 
-En *Automático*, la aplicación le pregunta a SteamVR con cuántos píxeles dibuja cada ojo y propone el tamaño con la cantidad de píxeles más parecida, para que la foto tenga el mismo nivel de detalle que lo que se ve en el visor. En modo escritorio, o sin la aplicación, queda 2160 × 1440.
+En *Automático*, la aplicación le pregunta a SteamVR con cuántos píxeles dibuja cada ojo y propone el tamaño con la cantidad de píxeles más parecida, para que la foto tenga el mismo nivel de detalle que lo que se ve en el visor. En modo escritorio, o sin la aplicación, queda 1620 × 1080.
+
+Ese tamaño es el de las fotos. La pantalla, la vista de escritorio y la cámara de VRChat muestran la imagen en vivo a 1080 × 720 con cualquiera de ellos; la cámara dibuja la escena al tamaño del sensor solo mientras toma una foto.
 
 La elección se guarda entre sesiones y no se sincroniza: los demás jugadores no la ven.
 
@@ -287,27 +290,27 @@ Medido con la calculadora del SDK 3.10.6 sobre un avatar de prueba; son los valo
 
 | Categoría | Suma | Límite «Excellent» en PC |
 | --- | --- | --- |
-| Polígonos | 1171 | 32 000 |
-| Mallas | 5 | 4 |
-| Ranuras de material | 5 | 4 |
-| Fuentes de audio | 3 | 1 |
-| Restricciones (*constraints*) | 4 | 100 |
+| Polígonos | 1059 | 32 000 |
+| Mallas | 3 | 4 |
+| Ranuras de material | 4 | 4 |
+| Fuentes de audio | 1 | 1 |
+| Restricciones (*constraints*) | 5 | 100 |
 | Contactos | 0: los 34 de la pantalla táctil, del agarre y del nivel son solo locales y la calculadora no los cuenta ([contactos](https://creators.vrchat.com/avatars/avatar-dynamics/contacts/), en inglés) | 8 |
 | Memoria de texturas | 4,8 MB (las texturas de proceso no se cuentan) | 40 MB |
 
-Las mallas, las ranuras de material y las fuentes de audio dejan al avatar, como mucho, en «Good» (límites 8, 8 y 4). Los límites de cada rango están en la [tabla oficial](https://creators.vrchat.com/avatars/avatar-performance-ranking-system/). El conteo de texturas es el de la calculadora del editor; el juego podría contarlas distinto.
+Cada valor está dentro del límite «Excellent», pero el rango es el del avatar con la cámara: las cuatro ranuras de material lo dejan, como mucho, en «Good» (límite 8), y para que las mallas y las fuentes de audio sigan en «Excellent» el avatar puede tener una sola malla y ninguna fuente de audio propia. Los límites de cada rango están en la [tabla oficial](https://creators.vrchat.com/avatars/avatar-performance-ranking-system/). El conteo de texturas es el de la calculadora del editor; el juego podría contarlas distinto.
 
-El costo real para quien la usa es de GPU: con la cámara encendida se dibuja la escena dos veces más (color y profundidad) a la resolución del sensor. Por eso el tamaño del sensor importa:
+El costo real para quien la usa es de GPU. Con la cámara encendida se dibuja la escena dos veces más (color y profundidad) a 1080 × 720, para la pantalla, sea cual sea el tamaño del sensor. Al tamaño del sensor se dibuja solo mientras se toma una foto: desde que el gatillo llega al fondo y durante el tiempo que puede durar la exposición, que es un cuarto de segundo como mínimo en S y M y poco más de un segundo en P y A. Del tamaño del sensor dependen el peso de cada disparo y la memoria de video:
 
-| Sensor | Memoria de video estimada |
-| --- | --- |
-| 1620 × 1080 | unos 114 MB |
-| 2160 × 1440 | unos 202 MB |
-| 2700 × 1800 | unos 316 MB |
-| 3240 × 2160 | unos 455 MB |
-| 3840 × 2560 | unos 638 MB |
+| Sensor | Memoria de video antes de la primera foto | Desde la primera foto |
+| --- | --- | --- |
+| 1620 × 1080 | unos 57 MB | unos 132 MB |
+| 2160 × 1440 | unos 67 MB | unos 200 MB |
+| 2700 × 1800 | unos 81 MB | unos 288 MB |
+| 3240 × 2160 | unos 97 MB | unos 395 MB |
+| 3840 × 2560 | unos 119 MB | unos 537 MB |
 
-La memoria es una estimación propia a partir de los formatos de las texturas de proceso; no se midió en el juego. Quien tenga una tarjeta gráfica con poca memoria puede fijar un tamaño menor en el menú.
+La memoria es la que el editor de Unity contabiliza para las texturas de proceso del tamaño activo (Direct3D 11); no se midió en el juego. Las texturas de la toma se crean con la primera foto y quedan desde entonces. Quien tenga una tarjeta gráfica con poca memoria puede fijar un tamaño menor en el menú.
 
 Los textos de la pantalla están dibujados con la tipografía Aileron, publicada con licencia CC0 1.0 ([dotcolon.net/font/aileron](https://dotcolon.net/font/aileron)). El paquete incluye solo la textura ya dibujada, no el archivo de la tipografía.
 

@@ -112,17 +112,36 @@ namespace VRCam.EditorTools.Dev
             return Find(root, Spec.Cameras + "/" + name).GetComponent<Camera>();
         }
 
-        // The cameras that work with one sensor size, in the order they draw.
+        // The cameras that work with one sensor size, in the order they draw:
+        // the ones of the live view, which draw always, and the ones of the
+        // capture of that size (under `Shot`), which draw while the shutter
+        // is open.
         static Camera[] SensorCameras(GameObject root, int number)
         {
-            Func<string, Camera> own = n => Find(root, Spec.SensorGroup(number) + "/" + n).GetComponent<Camera>();
+            Func<string, Camera> view = n => Find(root, Spec.View + "/" + n).GetComponent<Camera>();
+            Func<string, Camera> shot = n => Find(root, Spec.ShotGroup(number) + "/" + n).GetComponent<Camera>();
             return new[]
             {
                 Cam(root, "CAM-StateA"), Cam(root, "CAM-StateB"),
-                own("CAM-Depth"), own("CAM-Scene"), Cam(root, "CAM-Prev"), Cam(root, "CAM-Now"),
-                own("CAM-Tile"), own("CAM-Dof"),
-                Cam(root, "CAM-Flow"), Cam(root, "CAM-Path"), own("CAM-Accum"), own("CAM-Raw"),
+                view("CAM-Depth"), view("CAM-Scene"), shot("CAM-Depth"), shot("CAM-Scene"),
+                Cam(root, "CAM-Prev"), Cam(root, "CAM-Now"),
+                view("CAM-Tile"), view("CAM-Dof"), shot("CAM-Tile"), shot("CAM-Dof"),
+                Cam(root, "CAM-Flow"), Cam(root, "CAM-Path"), shot("CAM-Accum"),
+                Find(root, Spec.SensorGroup(number) + "/CAM-Raw").GetComponent<Camera>(),
             };
+        }
+
+        // The material of the screen: the second one of the phone.
+        static Material Screen(MeshRenderer phone)
+        {
+            return phone.sharedMaterials[Spec.LcdSlot];
+        }
+
+        static void SetScreen(MeshRenderer phone, Material material)
+        {
+            var all = phone.sharedMaterials;
+            all[Spec.LcdSlot] = material;
+            phone.sharedMaterials = all;
         }
 
         static Material SensorMaterial(string kind, int number)
@@ -156,7 +175,7 @@ namespace VRCam.EditorTools.Dev
                 Find(root, Spec.SensorGroup(n)).gameObject.SetActive(n == number);
             }
             Find(root, Spec.Pipeline).GetComponent<MeshRenderer>().sharedMaterial = SensorMaterial("Pipeline", number);
-            Find(root, Spec.Lcd).GetComponent<MeshRenderer>().sharedMaterial = SensorMaterial("LCD", number);
+            SetScreen(Find(root, Spec.Lcd).GetComponent<MeshRenderer>(), SensorMaterial("LCD", number));
         }
 
         static int PageCount(Material pipeline, RenderTexture screen)
@@ -167,19 +186,95 @@ namespace VRCam.EditorTools.Dev
             return Mathf.CeilToInt(sensor.x / capW) * Mathf.CeilToInt(sensor.y / capH) * 3;
         }
 
+        // Seconds the cameras of the capture still stay on, and a time to
+        // use instead of the one the animator would (less than zero: none).
+        static float shotLeft;
+        static float windowForced = -1f;
+
+        // One frame. The cameras of the capture draw as the exposure layer of
+        // the animator has them: with the full pull of the trigger, and after
+        // it for the time of Spec.Window, which here starts when the pull
+        // ends. The material is told, as the animator tells it.
         static void Frame(Camera[] cameras, float dt)
         {
             clock += dt;
             Shader.SetGlobalFloat("_VRCamTimeOffset", clock);
             Shader.SetGlobalFloat("_VRCamTestDt", dt);
+            var pipeline = Find(cameras[0].transform.root.gameObject, Spec.Pipeline).GetComponent<MeshRenderer>().sharedMaterial;
+            bool on;
+            if (pipeline.GetFloat("_Full") > 0.5f)
+            {
+                bool byTime = Mathf.RoundToInt(pipeline.GetFloat("_Mode")) >= 2;
+                float window = byTime ? Spec.Window(Mathf.RoundToInt(Mathf.Clamp01(pipeline.GetFloat("_Shutter")) * Spec.ShutterSteps)) : Spec.WindowAuto;
+                shotLeft = windowForced >= 0f ? windowForced : window;
+                on = true;
+            }
+            else
+            {
+                on = shotLeft > 0f;
+                shotLeft -= dt;
+            }
+            pipeline.SetFloat("_ShotOn", on ? 1f : 0f);
             foreach (var camera in cameras)
             {
-                camera.Render();
+                if (on || camera.transform.parent.name != "Shot")
+                {
+                    camera.Render();
+                }
             }
         }
 
+        // Mean color of a texture, from a small copy of it.
+        static Vector3 Mean(RenderTexture source)
+        {
+            var small = RenderTexture.GetTemporary(64, 64, 0, RenderTextureFormat.ARGBFloat, RenderTextureReadWrite.Linear);
+            Graphics.Blit(source, small);
+            var pixels = ReadState(small);
+            RenderTexture.ReleaseTemporary(small);
+            var sum = Vector3.zero;
+            foreach (var pixel in pixels)
+            {
+                sum += new Vector3(pixel.r, pixel.g, pixel.b);
+            }
+            return sum / pixels.Length;
+        }
+
+        // Megabytes of video memory of a texture: what Unity accounts for it
+        // and, beside it, what its size, its format, its levels and its
+        // samples add up to.
+        static double[] Megabytes(RenderTexture texture)
+        {
+            bool was = texture.IsCreated();
+            if (!was)
+            {
+                texture.Create();
+            }
+            double unity = UnityEngine.Profiling.Profiler.GetRuntimeMemorySizeLong(texture) / 1048576.0;
+            if (!was)
+            {
+                texture.Release();
+            }
+            double perPixel;
+            switch (texture.format)
+            {
+                case RenderTextureFormat.ARGBFloat: perPixel = 16.0; break;
+                case RenderTextureFormat.ARGBHalf: perPixel = 8.0; break;
+                case RenderTextureFormat.ARGB64: perPixel = 8.0; break;
+                case RenderTextureFormat.RFloat: perPixel = 4.0; break;
+                case RenderTextureFormat.Depth: perPixel = 0.0; break;
+                default: throw new Exception("The test does not know the size of " + texture.format + " (" + texture.name + ").");
+            }
+            double pixels = (double)texture.width * texture.height;
+            double color = pixels * perPixel * (texture.useMipMap ? 4.0 / 3.0 : 1.0);
+            // With several samples there is the surface that is drawn on and the one that is read.
+            double samples = texture.antiAliasing > 1 ? pixels * perPixel * texture.antiAliasing : 0.0;
+            double depth = texture.depth > 0 ? pixels * 4.0 * Mathf.Max(texture.antiAliasing, 1) : 0.0;
+            return new[] { unity, (color + samples + depth) / 1048576.0 };
+        }
+
         // Samples the spiral of the defocus blur takes when it stops at `limit`
-        // (see the DOF pass of VRCamPipeline.shader).
+        // pixels of the sensor (see VRCamDefocus in VRCamPipeline.cginc). The
+        // live view takes the same ones, at its own size.
         static int BlurTaps(float limit)
         {
             float radius = 9f;
@@ -195,9 +290,11 @@ namespace VRCam.EditorTools.Dev
         // How far the defocus blur looked in the last frame, by the texture
         // that tells it (see BLUR_TILE and DOF in the same shader): the
         // largest blur among the blocks one can reach each block from.
-        static void LogBlurReach(Material pipeline, string label)
+        static void LogBlurReach(Material pipeline, string label, bool shot = false)
         {
-            var tiles = (RenderTexture)pipeline.GetTexture("_VRCamBlurTile");
+            var tiles = (RenderTexture)pipeline.GetTexture(shot ? "_VRCamShotTile" : "_VRCamBlurTile");
+            // The blocks keep the blur in pixels of their image.
+            float pixel = shot ? 1f : pipeline.GetVector("_VRCamImage").x / pipeline.GetVector("_VRCamSensor").x;
             var previous = RenderTexture.active;
             RenderTexture.active = tiles;
             var texture = new Texture2D(tiles.width, tiles.height, TextureFormat.RGBAFloat, false, true);
@@ -221,7 +318,7 @@ namespace VRCam.EditorTools.Dev
                         {
                             int bx = Mathf.Clamp(x + dx, 0, tiles.width - 1);
                             int by = Mathf.Clamp(y + dy, 0, tiles.height - 1);
-                            reach = Mathf.Max(reach, blocks[by * tiles.width + bx].r);
+                            reach = Mathf.Max(reach, blocks[by * tiles.width + bx].r / pixel);
                         }
                     }
                     int own = BlurTaps(Mathf.Min(reach + 0.51f, 40f));
@@ -230,8 +327,8 @@ namespace VRCam.EditorTools.Dev
                     largest = Mathf.Max(largest, reach);
                 }
             }
-            Log("defocus blur, " + label + ": " + F((float)(taps / blocks.Length)) + " samples per pixel on average, of " + BlurTaps(40f)
-                + "; " + F(100f * none / blocks.Length) + " % of the image takes none; largest blur " + F(largest) + " pixels");
+            Log("defocus blur of the " + (shot ? "capture" : "live view") + ", " + label + ": " + F((float)(taps / blocks.Length)) + " samples per pixel on average, of " + BlurTaps(40f)
+                + "; " + F(100f * none / blocks.Length) + " % of the image takes none; largest blur " + F(largest) + " pixels of the sensor");
         }
 
         // How long the graphics card takes over `draw`, in milliseconds. It is
@@ -265,26 +362,30 @@ namespace VRCam.EditorTools.Dev
         // the largest blur everywhere, which is what it did before, and only
         // as far as each zone of the image needs, with the step that works
         // that out. The last figure is a processing camera with nothing to
-        // draw (the exposure, with the shutter closed): what handing a camera
+        // draw (the development, with the shutter closed): what handing a camera
         // over costs here, which is in the other figures too.
-        static void LogBlurCost(GameObject root, Material pipeline, int sensor, string label)
+        static void LogBlurCost(GameObject root, Material pipeline, int sensor, string label, bool shot = false)
         {
-            var cameras = SensorCameras(root, sensor);
-            var tile = cameras.First(c => c.name == "CAM-Tile");
-            var dof = cameras.First(c => c.name == "CAM-Dof");
-            var idle = cameras.First(c => c.name == "CAM-Accum");
-            var tiles = pipeline.GetTexture("_VRCamBlurTile");
+            string group = shot ? Spec.ShotGroup(sensor) : Spec.View;
+            string blocks = shot ? "_VRCamShotTile" : "_VRCamBlurTile";
+            float pixel = shot ? 1f : pipeline.GetVector("_VRCamImage").x / pipeline.GetVector("_VRCamSensor").x;
+            var tile = Find(root, group + "/CAM-Tile").GetComponent<Camera>();
+            var dof = Find(root, group + "/CAM-Dof").GetComponent<Camera>();
+            // The camera that holds the capture: with the shutter closed it draws nothing.
+            var idle = Find(root, Spec.SensorGroup(sensor) + "/CAM-Raw").GetComponent<Camera>();
+            var tiles = pipeline.GetTexture(blocks);
             var everywhere = new Texture2D(1, 1, TextureFormat.RFloat, false, true);
-            everywhere.SetPixel(0, 0, new Color(40f, 0f, 0f, 0f));
+            everywhere.SetPixel(0, 0, new Color(40f * pixel, 0f, 0f, 0f));
             everywhere.Apply();
-            pipeline.SetTexture("_VRCamBlurTile", everywhere);
+            pipeline.SetTexture(blocks, everywhere);
             float before = GpuMs(() => dof.Render(), dof.targetTexture, 30);
-            pipeline.SetTexture("_VRCamBlurTile", tiles);
+            pipeline.SetTexture(blocks, tiles);
             float step = GpuMs(() => tile.Render(), tile.targetTexture, 30);
             float after = GpuMs(() => dof.Render(), dof.targetTexture, 30);
             float nothing = GpuMs(() => idle.Render(), idle.targetTexture, 30);
             UnityEngine.Object.DestroyImmediate(everywhere);
-            Log("cost of the defocus blur on " + SystemInfo.graphicsDeviceName + ", " + label + ", sensor " + dof.targetTexture.width * 2 + " x " + dof.targetTexture.height * 2
+            Log("cost of the defocus blur on " + SystemInfo.graphicsDeviceName + ", " + label + ", " + (shot ? "capture" : "live view") + " of " + (shot ? pipeline.GetVector("_VRCamSensor") : pipeline.GetVector("_VRCamImage")).x + " x " + (shot ? pipeline.GetVector("_VRCamSensor") : pipeline.GetVector("_VRCamImage")).y
+                + ", worked out at " + dof.targetTexture.width + " x " + dof.targetTexture.height
                 + ": " + F(before) + " ms looking everywhere; " + F(after) + " ms looking where it has to, plus " + F(step) + " ms of the step that says where; a camera with nothing to draw, " + F(nothing) + " ms");
         }
 
@@ -494,20 +595,20 @@ namespace VRCam.EditorTools.Dev
             // others see it; the animator gives whoever carries the prop the
             // material of the sensor, and so does this test from here on.
             var screenRenderer = Find(root, Spec.Lcd).GetComponent<MeshRenderer>();
-            var standbyScreen = screenRenderer.sharedMaterial;
+            var standbyScreen = Screen(screenRenderer);
             var lcd = SensorMaterial("LCD", Spec.DefaultSensor);
             {
                 var shader = standbyScreen.shader;
                 bool bare = Enumerable.Range(0, shader.GetPropertyCount())
                     .Where(i => shader.GetPropertyType(i) == UnityEngine.Rendering.ShaderPropertyType.Texture)
                     .All(i => !(standbyScreen.GetTexture(shader.GetPropertyNameId(i)) is RenderTexture));
-                int screens = root.GetComponentsInChildren<MeshRenderer>(true).Count(r => r.sharedMaterial != null && r.sharedMaterial.shader == shader);
+                int screens = root.GetComponentsInChildren<MeshRenderer>(true).Where(r => r.tag != "EditorOnly").Sum(r => r.sharedMaterials.Count(m => m != null && m.shader == shader));
                 Log((bare && screens == 1 && standbyScreen == StandbyMaterial() ? "ok    " : "WRONG ")
                     + "one screen (" + screens + "), on standby in the prefab (" + standbyScreen.name + ") and without processing textures: the others reserve no memory for them");
             }
             SaveLcd(standbyScreen, "lcd_0_standby.png");
             LogLcdCost(standbyScreen, "on standby, as the others see it");
-            screenRenderer.sharedMaterial = lcd;
+            SetScreen(screenRenderer, lcd);
             var stateA = (RenderTexture)pipeline.GetTexture("_VRCamStateA");
             var stateB = (RenderTexture)pipeline.GetTexture("_VRCamStateB");
             // Clean state: the test does not depend on earlier runs.
@@ -532,10 +633,9 @@ namespace VRCam.EditorTools.Dev
             Log("far planes: " + string.Join(", ", cameras.Select(c => c.name + "=" + F(c.farClipPlane))));
 
             const float zoom = Spec.DefaultZoom;
-            for (int n = 1; n <= Spec.Sensors.Length; n++)
+            foreach (string looking in Spec.LookingPaths())
             {
-                Find(root, Spec.CamScene(n)).GetComponent<Camera>().fieldOfView = Spec.FieldOfView(zoom);
-                Find(root, Spec.CamDepth(n)).GetComponent<Camera>().fieldOfView = Spec.FieldOfView(zoom);
+                Find(root, looking).GetComponent<Camera>().fieldOfView = Spec.FieldOfView(zoom);
             }
             pipeline.SetFloat("_Zoom", zoom);
             pipeline.SetFloat("_Mode", 1f);
@@ -559,6 +659,22 @@ namespace VRCam.EditorTools.Dev
             LogState("idle", stateA);
             LogBlurReach(pipeline, "idle at f/2");
             LogBlurCost(root, pipeline, Spec.DefaultSensor, "idle at f/2");
+            // Until a photo is taken nothing draws on the textures of the
+            // capture, of any size, so the graphics card has not made them.
+            {
+                var capture = new[] { "_VRCamShotScene", "_VRCamShotDepth", "_VRCamShotDof", "_VRCamShotTile", "_VRCamAccum" };
+                var made = Enumerable.Range(1, Spec.Sensors.Length)
+                    .SelectMany(n => capture.Select(name => (RenderTexture)SensorMaterial("Pipeline", n).GetTexture(name)))
+                    .Where(texture => texture.IsCreated()).Select(texture => texture.name).ToArray();
+                var live = new[] { "_VRCamScene", "_VRCamDepth", "_VRCamDof", "_VRCamBlurTile" }.Select(name => (RenderTexture)pipeline.GetTexture(name)).ToArray();
+                bool small = live.All(texture => texture.IsCreated()) && live[0].width == Spec.ViewSize.x && live[0].height == Spec.ViewSize.y;
+                Log((made.Length == 0 && small ? "ok    " : "WRONG ") + "with no photo taken, the live view of " + live[0].width + " x " + live[0].height + " is drawn and no texture of the capture exists yet"
+                    + (made.Length > 0 ? "; these do: " + string.Join(", ", made) : ""));
+                if (made.Length > 0 || !small)
+                {
+                    throw new Exception("The capture is drawn with the shutter closed.");
+                }
+            }
             SaveLcd(lcd, "lcd_1_idle.png");
             LogLcdCost(lcd, "live image with its data");
 
@@ -582,6 +698,8 @@ namespace VRCam.EditorTools.Dev
             }
             pipeline.SetFloat("_Full", 0f);
             LogState("capture after " + (frames + 1) + " frames", stateA);
+            LogBlurReach(pipeline, "capture at f/2", true);
+            LogBlurCost(root, pipeline, Spec.DefaultSensor, "capture at f/2", true);
             Frame(cameras, dt);
             SaveLcd(lcd, "lcd_3_review.png");
 
@@ -643,6 +761,38 @@ namespace VRCam.EditorTools.Dev
             LogState("long exposure after " + (frames + 1) + " frames", stateA);
             Frame(cameras, dt);
             SaveLcd(lcd, "lcd_6_long.png");
+
+            // ---- The cameras of the capture go off before the exposure ends ----
+            // In P and A the animator does not know the time the camera
+            // resolved, and keeps them on for Spec.WindowAuto. A longer
+            // exposure sums the frames they drew and is as bright. Here, the
+            // same exposure of 1/4 s with the cameras on for a third of it.
+            {
+                var held = (RenderTexture)pipeline.GetTexture("_VRCamRaw");
+                Vector3 whole = Mean(held);
+                var wholeState = ReadState(stateA);
+                windowForced = 0.07f;
+                pipeline.SetFloat("_Full", 1f);
+                Frame(cameras, dt);
+                pipeline.SetFloat("_Full", 0f);
+                for (int i = 0; i < 400 && ReadState(stateA)[1].r < 1.5f; i++)
+                {
+                    Frame(cameras, dt);
+                }
+                windowForced = -1f;
+                Frame(cameras, dt);
+                Vector3 part = Mean(held);
+                var partState = ReadState(stateA);
+                float off = Mathf.Max(Mathf.Abs(part.x / whole.x - 1f), Mathf.Abs(part.y / whole.y - 1f), Mathf.Abs(part.z / whole.z - 1f));
+                bool fewer = partState[12].a > 1.5f && partState[12].a < partState[1].b - 1.5f && Mathf.Abs(wholeState[12].a - wholeState[1].b) < 0.5f;
+                bool taken = partState[1].r > 1.5f && partState[1].a > wholeState[1].a + 0.5f;
+                Log((fewer && taken && off < 0.02f ? "ok    " : "WRONG ") + "the cameras of the capture go off 0.07 s into an exposure of 1/4 s: it sums " + F(partState[12].a) + " frames of " + F(partState[1].b)
+                    + " (the whole one, " + F(wholeState[12].a) + " of " + F(wholeState[1].b) + ") and the photo is as bright: mean " + whole.ToString("0.0000") + " and " + part.ToString("0.0000") + ", " + F(off * 100f) + " % apart");
+                if (!(fewer && taken && off < 0.02f))
+                {
+                    throw new Exception("An exposure that outlasts the cameras of the capture does not come out right.");
+                }
+            }
 
             // ---- Another sensor size, with a held capture of the previous one ----
             const int other = 4;
@@ -787,7 +937,7 @@ namespace VRCam.EditorTools.Dev
             // Follow focus: the camera follows what was touched on the image,
             // here the red box, while the box moves and when the camera turns.
             {
-                var eyeNow = Find(root, Spec.CamScene(Spec.DefaultSensor)).GetComponent<Camera>();
+                var eyeNow = Find(root, Spec.ViewScene).GetComponent<Camera>();
                 var redBox = GameObject.Find("Near").transform;
                 Vector3 boxStart = redBox.position;
                 Func<Vector3> face = () => redBox.position - Vector3.forward * 0.14f;
@@ -817,13 +967,36 @@ namespace VRCam.EditorTools.Dev
                 }
                 var during = LcdDots(lcd, around);
 
+                // While the box moves, the edge of it that trails pushes the
+                // point along, and part of what is read there is the side of
+                // the box: the point is on the box, somewhere in its depth.
+                Func<Color[], bool> onItsDepth = st =>
+                {
+                    Vector3 at = eyeNow.WorldToViewportPoint(face());
+                    var point = new Vector3(st[19].r, st[19].g, st[19].b);
+                    float deep = redBox.localScale.z;
+                    return st[19].a > 0.5f && st[20].a > 0.5f && Mathf.Abs(point.x - redBox.position.x) < 0.16f && Mathf.Abs(point.y - redBox.position.y) < 0.16f
+                        && point.z > face().z - 0.05f && point.z < face().z + deep + 0.05f && st[0].r > 0.94f * at.z && st[0].r < 1.06f * (at.z + deep);
+                };
+                string depths = "";
                 for (int i = 0; i < 50; i++)
                 {
                     redBox.position += Vector3.right * 0.01f;
                     Frame(cameras, dt);
+                    if (i % 10 == 9)
+                    {
+                        depths += " " + F(ReadState(stateA)[19].b);
+                    }
                 }
                 follow = ReadState(stateA);
-                Log((onTheBox(follow) ? "ok    " : "WRONG ") + "the box goes half a meter to the right: " + followed(follow));
+                Log((onItsDepth(follow) ? "ok    " : "WRONG ") + "the box goes half a meter to the right, seen from " + eyeNow.transform.position.ToString("0.000") + ": " + followed(follow)
+                    + "; the point every ten frames, at z" + depths + " (the face of the box is at " + F(face().z) + ")");
+                for (int i = 0; i < 10; i++)
+                {
+                    Frame(cameras, dt);
+                }
+                follow = ReadState(stateA);
+                Log((onTheBox(follow) ? "ok    " : "WRONG ") + "and, with the box still, the point is on its face: " + followed(follow));
                 for (int i = 0; i < 60; i++)
                 {
                     if (i < 40)
@@ -1094,8 +1267,8 @@ namespace VRCam.EditorTools.Dev
 
             // ---- Selfie: the cameras that look at the world turn round ----
             {
-                var looking = Spec.LookingCameras.Select(n => Find(root, Spec.SensorGroup(Spec.DefaultSensor) + "/" + n)).ToArray();
-                var eyeBack = Find(root, Spec.CamScene(Spec.DefaultSensor)).GetComponent<Camera>();
+                var looking = Spec.LookingPaths().Select(path => Find(root, path)).ToArray();
+                var eyeBack = Find(root, Spec.ViewScene).GetComponent<Camera>();
                 Box("Behind", PrimitiveType.Cube, new Vector3(0.35f, 1.5f, -1.5f), Vector3.one * 0.3f, new Color(0.9f, 0.8f, 0.1f));
                 foreach (var each in looking)
                 {
@@ -1190,7 +1363,7 @@ namespace VRCam.EditorTools.Dev
                     each.gameObject.SetActive(false);
                 }
             }
-            var pen = Find(root, Spec.PenL);
+            var pen = Find(root, Spec.Pen);
             pen.gameObject.SetActive(true);
             // The lamp of the self-timer, lit as the animator lights it: with
             // a value of the material of the screen, which draws it.
@@ -1440,21 +1613,28 @@ namespace VRCam.EditorTools.Dev
                 lampRenderer.GetPropertyBlock(lampBlock);
                 return lampBlock.HasFloat("_Lamp") && lampBlock.GetFloat("_Lamp") > 0.5f;
             };
-            var tickObject = Locate(root, Spec.SndTimer).gameObject;
-            var shutterObject = Locate(root, Spec.SndShutter).gameObject;
+            // What sounds: the state of the sound layer, which plays each
+            // sound on the one source of the prop as it enters its state.
+            int soundLayer = Enumerable.Range(0, animator.layerCount).First(i => animator.GetLayerName(i).EndsWith("VRCam Sound"));
+            Func<string> sounding = () =>
+            {
+                var info = animator.GetCurrentAnimatorStateInfo(soundLayer);
+                return info.IsName("Shutter") ? "Shutter" : info.IsName("Tick") ? "Tick" : info.IsName("Beep") ? "Beep" : info.IsName("Quiet") ? "Quiet" : "?";
+            };
             int flashes = 0, ticks = 0, shutters = 0;
-            bool lampWas = false, tickWas = false, shutterWas = false;
+            bool lampWas = false;
+            string soundWas = "Quiet";
             Action advance = () =>
             {
                 animator.Update(1f / 60f);
                 drivers.Step();
                 bool lampNow = lampOn();
+                string soundNow = sounding();
                 if (lampNow && !lampWas) flashes++;
-                if (tickObject.activeSelf && !tickWas) ticks++;
-                if (shutterObject.activeSelf && !shutterWas) shutters++;
+                if (soundNow == "Tick" && soundWas != "Tick") ticks++;
+                if (soundNow == "Shutter" && soundWas != "Shutter") shutters++;
                 lampWas = lampNow;
-                tickWas = tickObject.activeSelf;
-                shutterWas = shutterObject.activeSelf;
+                soundWas = soundNow;
             };
             Action<float> run = seconds =>
             {
@@ -1489,6 +1669,10 @@ namespace VRCam.EditorTools.Dev
                 return "?";
             };
             Func<string, bool> active = path => Locate(root, path).gameObject.activeSelf;
+            // The one pen: hidden, on the left index or, by its constraint, on the right one.
+            var penObject = Locate(root, Spec.Pen);
+            var penLink = penObject.GetComponent<VRCParentConstraint>();
+            Func<string> penAt = () => !penObject.gameObject.activeSelf ? "none" : penLink.GlobalWeight > 0.5f ? "right" : "left";
             int failures = 0;
             Action<string, bool> check = (what, ok) =>
             {
@@ -1508,25 +1692,25 @@ namespace VRCam.EditorTools.Dev
             // One screen: with the material of the sensor for whoever carries
             // the prop, and on standby, as it is in the prefab, for the others.
             var lcdRenderer = Locate(root, Spec.Lcd).GetComponent<MeshRenderer>();
-            check("the screen starts on standby: " + lcdRenderer.sharedMaterial.name + ", " + state("VRCam Sensor"),
-                lcdRenderer.sharedMaterial.name == "MAT-VRCam-LCD-Standby" && state("VRCam Sensor").StartsWith("Standby"));
+            check("the screen starts on standby: " + Screen(lcdRenderer).name + ", " + state("VRCam Sensor"),
+                Screen(lcdRenderer).name == "MAT-VRCam-LCD-Standby" && state("VRCam Sensor").StartsWith("Standby"));
             SetParam(animator, Spec.P("On"), 1f);
             SetParam(animator, "IsLocal", 1f);
             run(0.1f);
-            check("on, local: " + state("VRCam Power") + "; screen " + lcdRenderer.sharedMaterial.name + ", " + state("VRCam Sensor"),
-                active(Spec.Rig) && active(Spec.Local) && lcdRenderer.sharedMaterial.name == "MAT-VRCam-LCD-S" + Spec.DefaultSensor);
+            check("on, local: " + state("VRCam Power") + "; screen " + Screen(lcdRenderer).name + ", " + state("VRCam Sensor"),
+                active(Spec.Rig) && active(Spec.Local) && Screen(lcdRenderer).name == "MAT-VRCam-LCD-S" + Spec.DefaultSensor);
             SetParam(animator, Spec.P("On"), 0f);
             run(0.1f);
             SetParam(animator, "IsLocal", 0f);
             SetParam(animator, Spec.P("On"), 1f);
             run(0.1f);
-            check("on, remote: " + state("VRCam Power") + "; screen " + lcdRenderer.sharedMaterial.name + ", " + state("VRCam Sensor"),
-                active(Spec.Rig) && !active(Spec.Local) && lcdRenderer.sharedMaterial.name == "MAT-VRCam-LCD-Standby" && state("VRCam Sensor").StartsWith("Standby"));
+            check("on, remote: " + state("VRCam Power") + "; screen " + Screen(lcdRenderer).name + ", " + state("VRCam Sensor"),
+                active(Spec.Rig) && !active(Spec.Local) && Screen(lcdRenderer).name == "MAT-VRCam-LCD-Standby" && state("VRCam Sensor").StartsWith("Standby"));
             // The others are not told the size of the sensor; even if they were, their screen stays as it is.
             SetParam(animator, Spec.P("Sensor"), 4f);
             run(0.1f);
-            check("remote, with a sensor chosen: screen " + lcdRenderer.sharedMaterial.name + ", " + state("VRCam Sensor"),
-                lcdRenderer.sharedMaterial.name == "MAT-VRCam-LCD-Standby" && state("VRCam Sensor").StartsWith("Standby"));
+            check("remote, with a sensor chosen: screen " + Screen(lcdRenderer).name + ", " + state("VRCam Sensor"),
+                Screen(lcdRenderer).name == "MAT-VRCam-LCD-Standby" && state("VRCam Sensor").StartsWith("Standby"));
             SetParam(animator, Spec.P("Sensor"), 0f);
             SetParam(animator, Spec.P("On"), 0f);
             run(0.1f);
@@ -1536,8 +1720,8 @@ namespace VRCam.EditorTools.Dev
             SetParam(animator, Spec.T("Hand"), 1f);
             run(0.1f);
 
-            var scene = Locate(root, Spec.CamScene(Spec.DefaultSensor)).GetComponent<Camera>();
-            var depth = Locate(root, Spec.CamDepth(Spec.DefaultSensor)).GetComponent<Camera>();
+            var scene = Locate(root, Spec.ViewScene).GetComponent<Camera>();
+            var depth = Locate(root, Spec.ViewDepth).GetComponent<Camera>();
             foreach (var z in new[] { 0f, 0.25f, 0.4511f, 0.61f, 1f })
             {
                 SetParam(animator, Spec.P("Zoom"), z);
@@ -1547,22 +1731,22 @@ namespace VRCam.EditorTools.Dev
                     Mathf.Abs(scene.fieldOfView - expected) < expected * 0.002f && near(depth.fieldOfView, scene.fieldOfView) && near(mat("_Zoom"), z));
             }
 
-            // Every sensor follows the zoom, also the ones that are off.
-            var fields = Enumerable.Range(1, Spec.Sensors.Length)
-                .SelectMany(n => new[] { Spec.CamScene(n), Spec.CamDepth(n) })
-                .Select(p => Locate(root, p).GetComponent<Camera>().fieldOfView).ToArray();
-            check("zoom on the " + Spec.Sensors.Length + " sensors: field " + F(fields.Min()) + " to " + F(fields.Max()), near(fields.Min(), scene.fieldOfView) && near(fields.Max(), scene.fieldOfView));
+            // Every camera that looks at the world follows the zoom: the ones
+            // of the live view and of every sensor, also the ones that are off.
+            var fields = Spec.LookingPaths().Select(p => Locate(root, p).GetComponent<Camera>().fieldOfView).ToArray();
+            check("zoom on the " + fields.Length + " cameras that look at the world: field " + F(fields.Min()) + " to " + F(fields.Max()),
+                fields.Length == 2 * (Spec.Sensors.Length + 1) && near(fields.Min(), scene.fieldOfView) && near(fields.Max(), scene.fieldOfView));
 
             // Sensor size: the menu rules; in automatic, the app.
             Func<string> sensorNow = () =>
             {
                 var on = Enumerable.Range(1, Spec.Sensors.Length).Where(n => active(Spec.SensorGroup(n))).ToArray();
-                return "groups [" + string.Join(", ", on) + "], " + renderer.sharedMaterial.name + ", " + lcdRenderer.sharedMaterial.name;
+                return "groups [" + string.Join(", ", on) + "], " + renderer.sharedMaterial.name + ", " + Screen(lcdRenderer).name;
             };
             Func<int, bool> uses = number =>
                 Enumerable.Range(1, Spec.Sensors.Length).All(n => active(Spec.SensorGroup(n)) == (n == number)) &&
                 renderer.sharedMaterial.name == "MAT-VRCam-Pipeline-S" + number &&
-                lcdRenderer.sharedMaterial.name == "MAT-VRCam-LCD-S" + number &&
+                Screen(lcdRenderer).name == "MAT-VRCam-LCD-S" + number &&
                 Mathf.Abs(renderer.sharedMaterial.GetVector("_VRCamSensor").x - Spec.Sensors[number - 1].x) < 0.5f;
             Action<string, float, float, int> sensor = (what, chosen, automatic, expected) =>
             {
@@ -1581,6 +1765,60 @@ namespace VRCam.EditorTools.Dev
             sensor("the app stops proposing", 0f, 0f, Spec.DefaultSensor);
             sensor("the menu chooses the default one", Spec.DefaultSensor, 5f, Spec.DefaultSensor);
             sensor("everything at zero at the end", 0f, 0f, Spec.DefaultSensor);
+
+            // ---- The cameras of the capture ----
+            // They come on in the frame the shutter opens, with the full
+            // pull, and stay on for as long as the exposure can last: by the
+            // time of the control in S and M, and a fixed time in P and A.
+            {
+                Func<bool> drawing = () => Enumerable.Range(1, Spec.Sensors.Length).All(n => active(Spec.ShotGroup(n))) && near(mat("_ShotOn"), 1f);
+                Func<bool> resting = () => Enumerable.Range(1, Spec.Sensors.Length).All(n => !active(Spec.ShotGroup(n))) && near(mat("_ShotOn"), 0f) && near(mat("_Full"), 0f);
+                check("with the shutter closed the live view draws and the cameras of the capture do not: " + state("VRCam Exposure"),
+                    resting() && active(Spec.View) && state("VRCam Exposure") == "Closed");
+                Func<float, float, float[]> shoot = (mode, shutter) =>
+                {
+                    SetParam(animator, Spec.P("Mode"), mode);
+                    SetParam(animator, Spec.P("Shutter"), shutter);
+                    run(0.1f);
+                    SetParam(animator, Spec.P("Shoot"), 1f);
+                    until(() => mat("_Full") > 0.5f, 2f);
+                    bool together = mat("_Full") > 0.5f && drawing();
+                    float pulled = until(() => mat("_Full") < 0.5f, 2f);
+                    together &= drawing();
+                    float on = pulled + until(() => !drawing(), 60f);
+                    SetParam(animator, Spec.P("Shoot"), 0f);
+                    run(0.3f);
+                    return new[] { together ? 1f : 0f, pulled, on };
+                };
+                var auto = shoot(1f, 24f / 54f);
+                check("mode A: the cameras of the capture come on with the full pull (" + (auto[0] > 0.5f) + "), which lasts " + F(auto[1]) + " s, and stay on " + F(auto[2]) + " s in all: " + state("VRCam Exposure"),
+                    auto[0] > 0.5f && Mathf.Abs(auto[2] - (auto[1] + Spec.WindowAuto)) < 0.06f && resting());
+                foreach (int index in new[] { 36, 21, 12 })
+                {
+                    var manual = shoot(3f, index / (float)Spec.ShutterSteps);
+                    float time = Spec.ShutterTime(index);
+                    check("mode M at " + F(time) + " s: on for " + F(manual[2]) + " s, the pull of " + F(manual[1]) + " s and " + F(Spec.Window(index)) + " s more",
+                        manual[0] > 0.5f && manual[2] > time + 2f / 60f && Mathf.Abs(manual[2] - (manual[1] + Spec.Window(index))) < 0.06f + 0.02f * Spec.Window(index) && resting());
+                }
+                // Another shot while they are still on starts the time again.
+                SetParam(animator, Spec.P("Mode"), 1f);
+                SetParam(animator, Spec.P("Shutter"), 0.6667f);
+                run(0.1f);
+                SetParam(animator, Spec.P("Shoot"), 1f);
+                until(() => mat("_Full") > 0.5f, 2f);
+                until(() => mat("_Full") < 0.5f, 2f);
+                SetParam(animator, Spec.P("Shoot"), 0f);
+                run(0.5f);
+                bool between = drawing() && state("VRCam Exposure") == "Open";
+                SetParam(animator, Spec.P("Shoot"), 1f);
+                until(() => mat("_Full") > 0.5f, 2f);
+                bool again = drawing() && state("VRCam Exposure") == "Shot";
+                until(() => mat("_Full") < 0.5f, 2f);
+                SetParam(animator, Spec.P("Shoot"), 0f);
+                float more = until(() => !drawing(), 5f);
+                check("a second shot while they are on: they stay on (" + between + ", " + again + ") and " + F(more) + " s more after it", between && again && Mathf.Abs(more - Spec.WindowAuto) < 0.06f && resting());
+                run(0.3f);
+            }
 
             SetParam(animator, Spec.P("Page"), 0.07f);
             SetParam(animator, Spec.P("Mode"), 3f);
@@ -1623,11 +1861,11 @@ namespace VRCam.EditorTools.Dev
             run(0.1f);
             check("half press: " + state("VRCam Trigger") + " _Half " + F(mat("_Half")), state("VRCam Trigger") == "Half (focusing)" && near(mat("_Half"), 1f));
             run(0.3f);
-            check("focus locked: " + state("VRCam Trigger") + ", beep " + active(Spec.SndBeep), state("VRCam Trigger") == "Half (locked)" && active(Spec.SndBeep));
+            check("focus locked: " + state("VRCam Trigger") + ", sound " + sounding(), state("VRCam Trigger") == "Half (locked)" && sounding() == "Beep");
             SetParam(animator, "GestureRightWeight", 1f);
             run(0.05f);
-            check("full press: " + state("VRCam Trigger") + " _Full " + F(mat("_Full")) + ", shutter sound " + active(Spec.SndShutter),
-                state("VRCam Trigger") == "Full" && near(mat("_Full"), 1f) && active(Spec.SndShutter));
+            check("full press: " + state("VRCam Trigger") + " _Full " + F(mat("_Full")) + ", sound " + sounding() + ", cameras of the capture " + active(Spec.ShotGroup(Spec.DefaultSensor)),
+                state("VRCam Trigger") == "Full" && near(mat("_Full"), 1f) && sounding() == "Shutter" && active(Spec.ShotGroup(Spec.DefaultSensor)) && near(mat("_ShotOn"), 1f));
             run(0.3f);
             check("held: " + state("VRCam Trigger") + " _Full " + F(mat("_Full")), state("VRCam Trigger") == "Full (held)" && near(mat("_Full"), 0f));
             SetParam(animator, "GestureRightWeight", 0.5f);
@@ -1746,7 +1984,7 @@ namespace VRCam.EditorTools.Dev
 
             run(0.1f);
             check("right-handed: pen on the left index, contacts on, cameras upright (" + F(roll()) + "°)",
-                active(Spec.PenL) && !active(Spec.PenR) && active(Spec.Touch) && roll() < 0.5f);
+                penAt() == "left" && active(Spec.Touch) && roll() < 0.5f);
             check("the screen starts with everything shown: _UiTouch " + F(lcd("_UiTouch")) + " _UiSlider " + F(lcd("_UiSlider")) + " _UiInfo " + F(lcd("_UiInfo")) + " _UiGrid " + F(lcd("_UiGrid")) + " _UiDisp " + F(lcd("_UiDisp")),
                 near(lcd("_UiTouch"), 1f) && near(lcd("_UiSlider"), 1f) && near(lcd("_UiShutter"), 1f) && near(lcd("_UiModeBtn"), 1f) && near(lcd("_UiQuick"), 1f) &&
                 near(lcd("_UiInfo"), 1f) && near(lcd("_UiFrame"), 1f) && near(lcd("_UiGrid"), 0f) && near(lcd("_UiDisp"), Spec.DispDefault) && near(lcd("_UiMenu"), 0f));
@@ -1932,7 +2170,7 @@ namespace VRCam.EditorTools.Dev
                 near(par("AFX"), 0.25f) && near(par("AFY"), 0.7f) && near(mat("_AFX"), 0.25f) && near(mat("_AFY"), 0.7f) && near(par("Follow"), 1f) && near(mat("_Follow"), 1f) &&
                 state("VRCam Touch") == "Follow focus" && state("VRCam Trigger") == "Touch (focusing)" && near(mat("_Half"), 1f) && near(par("UiPress"), Spec.PressTap));
             run(0.35f);
-            check("a moment later the focus is there: " + focusAt() + ", beep " + active(Spec.SndBeep), state("VRCam Trigger") == "Touch (locked)" && active(Spec.SndBeep) && state("VRCam Touch") == "Wait for the tip to lift");
+            check("a moment later the focus is there: " + focusAt() + ", sound " + sounding(), state("VRCam Trigger") == "Touch (locked)" && sounding() == "Beep" && state("VRCam Touch") == "Wait for the tip to lift");
             over(0.8f, 0.2f);
             run(0.6f);
             check("pen dragged on the glass: nothing changes: " + focusAt() + ", _Half " + F(mat("_Half")),
@@ -2015,7 +2253,7 @@ namespace VRCam.EditorTools.Dev
             run(0.05f);
             check("screen shutter: Shoot " + F(par("Shoot")) + ", trigger " + state("VRCam Trigger"), near(par("Shoot"), 1f) && state("VRCam Trigger") == "Menu shot (focusing)");
             run(0.3f);
-            check("screen shutter: " + state("VRCam Trigger") + ", shutter sound " + active(Spec.SndShutter), state("VRCam Trigger") == "Full" && active(Spec.SndShutter));
+            check("screen shutter: " + state("VRCam Trigger") + ", sound " + sounding(), state("VRCam Trigger") == "Full" && sounding() == "Shutter");
             run(0.3f);
             contact("B4", 0f);
             run(0.3f);
@@ -2083,9 +2321,9 @@ namespace VRCam.EditorTools.Dev
             tile(Spec.TileLock);
             check("tile of the orientation lock again: " + F(par("TurnLock")), near(par("TurnLock"), 0f) && near(mat("_TurnLock"), 0f) && near(lcd("_TurnLock"), 0f));
             tile(Spec.TileSilent);
-            check("tile of the silent shutter: " + F(par("Silent")) + " (screen " + F(lcd("_Silent")) + ")", near(par("Silent"), 1f) && near(lcd("_Silent"), 1f) && !active(Spec.AudioPublic));
+            check("tile of the silent shutter: " + F(par("Silent")) + " (screen " + F(lcd("_Silent")) + ")", near(par("Silent"), 1f) && near(lcd("_Silent"), 1f) && sounding() == "Quiet");
             tile(Spec.TileSilent);
-            check("tile of the silent shutter again: sound back", near(par("Silent"), 0f) && active(Spec.AudioPublic));
+            check("tile of the silent shutter again: sound back", near(par("Silent"), 0f) && near(lcd("_Silent"), 0f));
             toggles(new[]
             {
                 new System.Collections.Generic.KeyValuePair<int, string>(Spec.TileGrip, "GripHold"),
@@ -2133,9 +2371,9 @@ namespace VRCam.EditorTools.Dev
             // Left-handed from the screen: the phone changes hands, and from
             // then on the same tile is read from the opposite contact.
             tile(Spec.TileLeft);
-            check("tile of the left hand: Left " + F(par("Left")) + ", pen on the right index", near(par("Left"), 1f) && !active(Spec.PenL) && active(Spec.PenR));
+            check("tile of the left hand: Left " + F(par("Left")) + ", pen on the right index", near(par("Left"), 1f) && penAt() == "right");
             tile(Spec.Tiles - 1 - Spec.TileLeft);
-            check("the same tile, now at the opposite contact: Left " + F(par("Left")) + ", pen on the left index", near(par("Left"), 0f) && active(Spec.PenL) && !active(Spec.PenR));
+            check("the same tile, now at the opposite contact: Left " + F(par("Left")) + ", pen on the left index", near(par("Left"), 0f) && penAt() == "left");
             tile(Spec.TilePage);
             check("last tile of the second page: the third one, UiMenu " + F(par("UiMenu")) + " (screen " + F(lcd("_UiMenu")) + ")", near(par("UiMenu"), 3f) && near(lcd("_UiMenu"), 3f));
 
@@ -2244,7 +2482,7 @@ namespace VRCam.EditorTools.Dev
             SetParam(animator, Spec.P("Left"), 1f);
             run(0.15f);
             check("left-handed: pen on the right index, cameras turned " + F(roll()) + "°, screen turned " + F(lcd("_Left")),
-                !active(Spec.PenL) && active(Spec.PenR) && active(Spec.Touch) && Mathf.Abs(roll() - 180f) < 0.5f && near(lcd("_Left"), 1f));
+                penAt() == "right" && active(Spec.Touch) && Mathf.Abs(roll() - 180f) < 0.5f && near(lcd("_Left"), 1f));
             tap("B4");
             check("left-handed: the contact at the other end is the display button: UiDisp " + F(par("UiDisp")), near(par("UiDisp"), 1f) && state("VRCam Trigger") == "Idle");
             tap("B4");
@@ -2292,7 +2530,7 @@ namespace VRCam.EditorTools.Dev
             run(0.8f);
             SetParam(animator, Spec.P("Left"), 0f);
             run(0.15f);
-            check("right-handed again: pen on the left index, cameras upright (" + F(roll()) + "°)", active(Spec.PenL) && !active(Spec.PenR) && roll() < 0.5f && near(par("Silent"), 0f) && near(par("UiMenu"), 0f));
+            check("right-handed again: pen on the left index, cameras upright (" + F(roll()) + "°)", penAt() == "left" && roll() < 0.5f && near(par("Silent"), 0f) && near(par("UiMenu"), 0f));
 
             // Which side of the phone is up decides the way the slider grows.
             // The contacts of the level are written by hand, like the others;
@@ -2367,12 +2605,12 @@ namespace VRCam.EditorTools.Dev
             run(0.1f);
             float dispBefore = par("UiDisp");
             tap("B0");
-            check("touch panel off: no pen, no contacts, nothing answers", !active(Spec.PenL) && !active(Spec.PenR) && !active(Spec.Touch) && near(par("UiDisp"), dispBefore) && near(lcd("_UiTouch"), 0f));
+            check("touch panel off: no pen, no contacts, nothing answers", penAt() == "none" && !active(Spec.Touch) && near(par("UiDisp"), dispBefore) && near(lcd("_UiTouch"), 0f));
             SetParam(animator, Spec.P("UiTouch"), 1f);
             run(0.1f);
             SetParam(animator, Spec.P("On"), 0f);
             run(0.1f);
-            check("camera off: no pen", !active(Spec.PenL) && !active(Spec.PenR));
+            check("camera off: no pen", penAt() == "none");
             SetParam(animator, Spec.P("On"), 1f);
             run(0.1f);
 
@@ -2558,6 +2796,7 @@ namespace VRCam.EditorTools.Dev
             check("shot asked for with the self-timer: it counts: " + counting(),
                 state("VRCam Trigger").StartsWith("Timer fast") && near(par("Count"), 1f) && near(par("TimerLeft"), 3f) && near(lcd("_TimerLeft"), 3f) && shutters == 0);
             float waited = 0.1f + until(() => state("VRCam Trigger") == "Full", 6f);
+            run(2f / 60f);  // the sound layer answers a frame after the one that asks
             check("3 s: the shot comes after " + F(waited) + " s, with " + flashes + " flashes of the lamp, " + ticks + " ticks and the shutter " + shutters + " time",
                 waited > 3f + Spec.AfTime - 0.02f && waited < 3f + Spec.AfTime + 0.2f && flashes == 9 && ticks == 9 && shutters == 1);
             run(0.6f);
@@ -2572,6 +2811,7 @@ namespace VRCam.EditorTools.Dev
             run(1.4f);
             check("5 s, in its second second: " + counting(), (state("VRCam Trigger") == "Timer A" || state("VRCam Trigger") == "Timer B") && near(par("TimerLeft"), 4f) && near(lcd("_TimerLeft"), 4f));
             waited = 1.5f + until(() => state("VRCam Trigger") == "Full", 8f);
+            run(2f / 60f);
             check("5 s: the shot comes after " + F(waited) + " s, with " + flashes + " flashes (one a second, three in each of the last " + Spec.TimerFast + ") and " + ticks + " ticks",
                 waited > 5f + Spec.AfTime - 0.02f && waited < 5f + Spec.AfTime + 0.2f && flashes == 2 + 3 * Spec.TimerFast && ticks == flashes && shutters == 1);
             run(0.6f);
@@ -2611,6 +2851,7 @@ namespace VRCam.EditorTools.Dev
             check("trigger with the self-timer: " + counting(), state("VRCam Trigger").StartsWith("Timer fast") && near(par("Count"), 1f) && shutters == 0);
             SetParam(animator, "GestureRightWeight", 0f);
             waited = 0.6f + until(() => state("VRCam Trigger") == "Full", 6f);
+            run(2f / 60f);
             check("trigger with the self-timer: the shot comes after " + F(waited) + " s", waited > 3f + Spec.AfTime - 0.02f && waited < 3f + 2f * Spec.AfTime + 0.3f && shutters == 1);
             run(0.6f);
             SetParam(animator, "GestureRight", 0);
@@ -2641,7 +2882,9 @@ namespace VRCam.EditorTools.Dev
             SetParam(animator, Spec.P("Count"), 0f);
             SetParam(animator, Spec.P("Shoot"), 1f);
             waited = until(() => state("VRCam Trigger") == "Full", 2f);
-            check("others: at the end of the count, the shot, " + F(waited) + " s later", waited < Spec.AfTime + 0.15f && shutters == 1);
+            run(0.05f);
+            check("others: at the end of the count, the shot, " + F(waited) + " s later, with its sound (" + shutters + ") and no camera of the capture: " + state("VRCam Exposure"),
+                waited < Spec.AfTime + 0.15f && shutters == 1 && !active(Spec.ShotGroup(Spec.DefaultSensor)) && state("VRCam Exposure") == "Closed");
             SetParam(animator, Spec.P("Shoot"), 0f);
             run(0.6f);
             SetParam(animator, Spec.P("Count"), 1f);
@@ -2675,9 +2918,37 @@ namespace VRCam.EditorTools.Dev
             var unknown = receivers.Where(r => !known.Contains(r.parameter)).Select(r => r.parameter).ToArray();
             check(receivers.Length + " contacts of the prop, each with its parameter in the controller" + (unknown.Length > 0 ? "; missing: " + string.Join(", ", unknown) : ""), receivers.Length == Spec.Buttons + Spec.Tiles + 7 + Spec.LevelSides.Length && unknown.Length == 0);
 
+            // Muted from the menu: the shot comes and nothing sounds, for
+            // anybody. Without it, the same shot sounds.
+            Func<int> shotSounds = () =>
+            {
+                SetParam(animator, Spec.P("Timer"), 0f);
+                run(0.1f);
+                shutters = 0;
+                SetParam(animator, Spec.P("Shoot"), 1f);
+                until(() => state("VRCam Trigger") == "Full", 2f);
+                bool shot = state("VRCam Trigger") == "Full";
+                run(0.1f);
+                SetParam(animator, Spec.P("Shoot"), 0f);
+                run(0.6f);
+                return shot ? shutters : -1;
+            };
+            int heard = shotSounds();
             SetParam(animator, Spec.P("Silent"), 1f);
             run(0.05f);
-            check("silencio", !active(Spec.AudioPublic) && !active(Spec.AudioLocal));
+            int muted = shotSounds();
+            check("a shot sounds (" + heard + ") and, muted from the menu, it does not (" + muted + "): " + sounding(), heard == 1 && muted == 0 && sounding() == "Quiet");
+            // In the middle of a sound, muting stops it.
+            SetParam(animator, Spec.P("Silent"), 0f);
+            run(0.1f);
+            SetParam(animator, Spec.P("Shoot"), 1f);
+            until(() => sounding() == "Shutter", 2f);
+            bool playing = sounding() == "Shutter";
+            SetParam(animator, Spec.P("Silent"), 1f);
+            run(2f / 60f);
+            check("muted while the shutter sounds (" + playing + "): it stops: " + sounding(), playing && sounding() == "Quiet");
+            SetParam(animator, Spec.P("Shoot"), 0f);
+            run(0.6f);
 
             Log("animator (" + label + "): " + failures + " failures; layers " + animator.layerCount + ", parameters " + animator.parameterCount);
             if (failures > 0)
@@ -2892,21 +3163,28 @@ namespace VRCam.EditorTools.Dev
             prop.transform.Find(Spec.StylusL).position = new Vector3(-0.865f, 1.4f, 0.025f);
 
             var clone = Process(avatar);
-            foreach (string name in new[] { Spec.StylusL, Spec.StylusR })
+            // One pen: it is on the left index, and the place its constraint
+            // takes it to is on the right one.
             {
-                var pen = Locate(clone, name + "/Pen");
-                string bone = (name == Spec.StylusL ? "Left" : "Right") + " Index Distal";
-                bool under = false;
-                for (var t = pen; t != null; t = t.parent)
+                var pen = Locate(clone, Spec.Pen);
+                var link = pen.GetComponent<VRCParentConstraint>();
+                var other = link != null && link.Sources.Count == 1 ? link.Sources[0].SourceTransform : null;
+                foreach (string name in new[] { Spec.StylusL, Spec.StylusR })
                 {
-                    under |= t.name == bone;
-                }
-                var original = prop.transform.Find(name);
-                Log((under && pen != null && (pen.position - original.position).magnitude < 1.0e-4f ? "ok    " : "WRONG ") +
-                    "VRCFury: " + name + " follows " + bone + " and stays where it was placed" + (pen == null ? " (NOT FOUND)" : ""));
-                if (!under || pen == null || (pen.position - original.position).magnitude >= 1.0e-4f)
-                {
-                    throw new Exception("The pen " + name + " did not reach the index finger of the processed avatar.");
+                    var part = name == Spec.StylusL ? pen : other;
+                    string bone = (name == Spec.StylusL ? "Left" : "Right") + " Index Distal";
+                    bool under = false;
+                    for (var t = part; t != null; t = t.parent)
+                    {
+                        under |= t.name == bone;
+                    }
+                    var original = prop.transform.Find(name);
+                    bool placed = part != null && (part.position - original.position).magnitude < 1.0e-4f;
+                    Log((under && placed ? "ok    " : "WRONG ") + "VRCFury: " + name + " follows " + bone + " and stays where it was placed" + (part == null ? " (NOT FOUND)" : ""));
+                    if (!under || !placed)
+                    {
+                        throw new Exception("The pen did not reach " + bone + " of the processed avatar.");
+                    }
                 }
             }
             var descriptor = clone.GetComponent<VRC.SDK3.Avatars.Components.VRCAvatarDescriptor>();
@@ -2958,6 +3236,22 @@ namespace VRCam.EditorTools.Dev
             if (!kept || !mounted)
             {
                 throw new Exception("The constraints of the prop did not survive the processing of the avatar.");
+            }
+            // The sounds: each state of the sound layer still finds the one
+            // source of the prop, wherever the processing left it.
+            {
+                var plays = fx.layers.SelectMany(l => l.stateMachine.states).SelectMany(st => st.state.behaviours)
+                    .OfType<VRC.SDK3.Avatars.Components.VRCAnimatorPlayAudio>().ToArray();
+                bool found = plays.Length >= 3 && plays.All(play =>
+                {
+                    var at = clone.transform.Find(play.SourcePath);
+                    return at != null && at.GetComponent<AudioSource>() != null && play.Clips != null && play.Clips.Length == 1 && play.Clips[0] != null;
+                });
+                Log((found ? "ok    " : "WRONG ") + "the " + plays.Length + " sounds of the animator find the source of the prop: " + string.Join(", ", plays.Select(play => play.SourcePath).Distinct()));
+                if (!found)
+                {
+                    throw new Exception("The sounds of the prop lost their source in the processed avatar.");
+                }
             }
 
             AnimatorChecks("avatar processed by VRCFury", clone, clone.GetComponent<Animator>(), fx);
@@ -3148,20 +3442,21 @@ namespace VRCam.EditorTools.Dev
                     screenLanguage != null && Mathf.Abs(screenLanguage.defaultValue - VRCamExpressions.ScreenLanguage(language)) < 0.001f && screenLanguage.saved && !screenLanguage.networkSynced);
                 var leftovers = clone.GetComponentsInChildren<Transform>(true).Where(t => t.name.StartsWith("Menu-") && t.name != VRCamLanguages.MenuObject(language)).Select(t => t.name).ToArray();
                 check(code + ": the menus of the other languages did not reach the avatar" + (leftovers.Length > 0 ? ": " + string.Join(", ", leftovers) : ""), leftovers.Length == 0);
-                // An avatar without finger bones carries each pen on its hand.
+                // An avatar without finger bones carries the pen on its hands.
                 bool onHands = true;
+                var handPen = Locate(clone, Spec.Pen);
                 foreach (string stylus in new[] { Spec.StylusL, Spec.StylusR })
                 {
-                    var pen = Locate(clone, stylus + "/Pen");
+                    var part = stylus == Spec.StylusL ? handPen : handPen.GetComponent<VRCParentConstraint>().Sources[0].SourceTransform;
                     string bone = (stylus == Spec.StylusL ? "Left" : "Right") + "Hand";
                     bool under = false;
-                    for (var t = pen; t != null; t = t.parent)
+                    for (var t = part; t != null; t = t.parent)
                     {
                         under |= t.name == bone;
                     }
                     onHands &= under;
                 }
-                check(code + ": without finger bones, the pens follow the hands", onHands);
+                check(code + ": without finger bones, the pen follows the hands", onHands);
                 UnityEngine.Object.DestroyImmediate(clone);
             }
             Log("menu languages: " + failures + " failures");
@@ -3178,9 +3473,18 @@ namespace VRCam.EditorTools.Dev
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(Spec.PrefabPath);
             // The SDK's panel shows an error, and does not upload, when a sound is
             // decompressed on load and not loaded in the background.
-            var wrong = prefab.GetComponentsInChildren<AudioSource>(true)
-                .Where(source => source.clip != null && source.clip.loadType == AudioClipLoadType.DecompressOnLoad && !source.clip.loadInBackground)
-                .Select(source => source.clip.name).Distinct().ToArray();
+            // The source of the prop has one of them; the animator gives it the others.
+            var sounds = AssetDatabase.FindAssets("t:AudioClip", new[] { Spec.Generated })
+                .Select(guid => AssetDatabase.LoadAssetAtPath<AudioClip>(AssetDatabase.GUIDToAssetPath(guid)))
+                .Concat(prefab.GetComponentsInChildren<AudioSource>(true).Select(source => source.clip))
+                .Where(clip => clip != null).Distinct().ToArray();
+            var wrong = sounds
+                .Where(clip => clip.loadType == AudioClipLoadType.DecompressOnLoad && !clip.loadInBackground)
+                .Select(clip => clip.name).Distinct().ToArray();
+            if (sounds.Length < 3 || prefab.GetComponentsInChildren<AudioSource>(true).Length != 1)
+            {
+                throw new Exception("The prop should have three sounds and one source for them.");
+            }
             Log((wrong.Length == 0 ? "ok    " : "WRONG ") + "every sound of the prop loads in the background" + (wrong.Length > 0 ? ": " + string.Join(", ", wrong) : ""));
             if (wrong.Length > 0)
             {
@@ -3324,6 +3628,12 @@ namespace VRCam.EditorTools.Dev
                 System.Text.RegularExpressions.Regex.IsMatch(common, "#define " + name + @"\s+" + System.Text.RegularExpressions.Regex.Escape(value) + @"\s");
             check("the shader has the camera and the blocks of the defocus blur of the generator, every sensor is made of whole blocks, the largest blur stays within the blocks that are read, and the spiral takes " + BlurTaps(40f) + " samples",
                 inCommon("VRCAM_CODE_TILE", Spec.CodeTile.ToString("0.0##", CultureInfo.InvariantCulture))
+                && inCommon("VRCAM_CODE_SHOT_TILE", Spec.CodeShotTile.ToString("0.0##", CultureInfo.InvariantCulture))
+                && inCommon("VRCAM_CODE_SHOT_DOF", Spec.CodeShotDof.ToString("0.0##", CultureInfo.InvariantCulture))
+                && Spec.ViewSize.x % Spec.BlurTile == 0 && Spec.ViewSize.y % Spec.BlurTile == 0 && Spec.ViewSize.x * 2 == Spec.ViewSize.y * 3
+                // The animator works the time of an exposure out as the shader does.
+                && common.Contains("float VRCamShutterTime(float k) { return exp2((15.0 - k) / 3.0); }") && Mathf.Abs(Spec.ShutterTime(21) - 0.25f) < 1.0e-6f
+                && File.ReadAllText(Spec.Shaders + "/VRCamPipeline.shader").Contains("float k = round(saturate(_Shutter) * " + Spec.ShutterSteps + ".0);")
                 && inCommon("VRCAM_BLUR_TILE", Spec.BlurTile.ToString(CultureInfo.InvariantCulture))
                 && inCommon("VRCAM_BLUR_REACH", Mathf.CeilToInt(40f / Spec.BlurTile).ToString(CultureInfo.InvariantCulture))
                 && inCommon("VRCAM_MAX_COC", "40.0")
@@ -3357,11 +3667,10 @@ namespace VRCam.EditorTools.Dev
             var cameras = SensorCameras(root, Spec.DefaultSensor);
             check("the cameras draw in the order in which the test renders them: " + string.Join(", ", cameras.Select(c => c.name.Replace("CAM-", string.Empty) + " " + F(c.depth))),
                 Enumerable.Range(1, cameras.Length - 1).All(n => cameras[n - 1].depth < cameras[n].depth));
-            var eye = Find(root, Spec.CamScene(Spec.DefaultSensor)).GetComponent<Camera>();
-            for (int n = 1; n <= Spec.Sensors.Length; n++)
+            var eye = Find(root, Spec.ViewScene).GetComponent<Camera>();
+            foreach (string looking in Spec.LookingPaths())
             {
-                Find(root, Spec.CamScene(n)).GetComponent<Camera>().fieldOfView = Spec.FieldOfView(Spec.DefaultZoom);
-                Find(root, Spec.CamDepth(n)).GetComponent<Camera>().fieldOfView = Spec.FieldOfView(Spec.DefaultZoom);
+                Find(root, looking).GetComponent<Camera>().fieldOfView = Spec.FieldOfView(Spec.DefaultZoom);
             }
 
             // Manual, 1/8 s at f/22 and ISO 100, with the scene at the EV of
@@ -3682,7 +3991,7 @@ namespace VRCam.EditorTools.Dev
             bool own = receivers.All(r => r.localOnly && r.allowSelf && !r.allowOthers && r.collisionTags.Count == 1 && r.collisionTags[0] == Spec.StylusTag && r.parameter == Spec.T(r.name));
             check("the screen has " + receivers.Length + " contact receivers, all local, for the wearer and only for the pen", receivers.Length == expected && own);
             bool pens = senders.All(s => s.localOnly && s.collisionTags.Count == 1 && s.collisionTags[0] == Spec.StylusTag && s.name == "Pen" && Mathf.Abs(s.radius - Spec.StylusTip) < 1.0e-6f && !s.gameObject.activeSelf);
-            check("the pens have " + senders.Length + " contact senders, their tips, hidden until the animator shows one", senders.Length == 2 && pens);
+            check("the pen has " + senders.Length + " contact sender, its tip, hidden until the animator shows it", senders.Length == 1 && pens);
 
             // Taking the phone: the hand that holds it says where it is, with a
             // tag of its own, so the pen cannot take the phone and the hand
@@ -3705,13 +4014,21 @@ namespace VRCam.EditorTools.Dev
             // The lamp of the self-timer: part of the mesh of the screen, on
             // the flat of the back, off the camera island. Its vertices are
             // the ones with a texture coordinate outside the screen.
-            var lampHost = Find(prefab, Spec.Lcd);
-            var lampMesh = lampHost.GetComponent<MeshFilter>().sharedMesh;
-            var lampUvs = lampMesh.uv;
-            var lampPoints = lampMesh.vertices.Where((v, n) => lampUvs[n].x > 1.5f).Select(v => v + lampHost.localPosition).ToArray();
-            var bodyMesh = Find(prefab, Spec.Rig + "/Body").GetComponent<MeshFilter>().sharedMesh;
+            // The phone is one mesh in two parts: the body and, with the
+            // material of the screen, the screen and the lamp.
+            var phoneMesh = Find(prefab, Spec.Lcd).GetComponent<MeshFilter>().sharedMesh;
+            var phonePoints = phoneMesh.vertices;
+            var phoneUvs = phoneMesh.uv;
+            var screenPart = phoneMesh.GetTriangles(Spec.LcdSlot).Distinct().ToArray();
+            var bodyPoints = phoneMesh.GetTriangles(0).Distinct().Select(n => phonePoints[n]).ToArray();
+            var lampPoints = screenPart.Where(n => phoneUvs[n].x > 1.5f).Select(n => phonePoints[n]).ToArray();
+            var screenPoints = screenPart.Where(n => phoneUvs[n].x <= 1.5f).Select(n => phonePoints[n]).ToArray();
+            var phoneRenderer = Find(prefab, Spec.Lcd).GetComponent<MeshRenderer>();
+            check("the phone is one object with two materials, the body and the screen on standby: " + string.Join(", ", phoneRenderer.sharedMaterials.Select(m => m.name)),
+                phoneMesh.subMeshCount == 2 && phoneRenderer.sharedMaterials.Length == 2 && Screen(phoneRenderer) == StandbyMaterial() && phoneRenderer.sharedMaterials[0].shader != Screen(phoneRenderer).shader
+                && screenPoints.Length == 4 && prefab.GetComponentsInChildren<Transform>(true).All(t => t.name != "LCD"));
             float backZ = Spec.BodySize.z * 0.5f;
-            float islandEdge = bodyMesh.vertices.Where(v => v.z > backZ + 0.0005f).Max(v => v.x);
+            float islandEdge = bodyPoints.Where(v => v.z > backZ + 0.0005f).Max(v => v.x);
             {
                 bool some = lampPoints.Length > 0;
                 var lampAt = some
@@ -3767,16 +4084,25 @@ namespace VRCam.EditorTools.Dev
                     tapX.receiverType == VRC.Dynamics.ContactReceiver.ReceiverType.Proximity && tapY.receiverType == VRC.Dynamics.ContactReceiver.ReceiverType.Proximity;
                 check("the two capsules of the image give the place of the pen: worst error " + F(worst * 100f) + " % of the image over 25 places", shaped && worst < 0.004f);
             }
-            var tickClip = Find(prefab, Spec.SndTimer).GetComponent<AudioSource>().clip;
-            check("the tick of the self-timer ends before its object is turned off: " + F(tickClip.length) + " s of " + F(Spec.LampOn), tickClip.length < Spec.LampOn);
+            var tickClip = AssetDatabase.LoadAssetAtPath<AudioClip>(Spec.Generated + "/Audio/SND-VRCam-Tick.wav");
+            check("the tick of the self-timer ends before the animator stops asking for it: " + F(tickClip.length) + " s of " + F(Spec.LampOn), tickClip.length < Spec.LampOn);
 
-            var body = Find(prefab, Spec.Rig + "/Body").GetComponent<MeshFilter>().sharedMesh;
-            var screen = Find(prefab, Spec.Lcd);
-            var screenSize = screen.GetComponent<MeshFilter>().sharedMesh.bounds.size;
-            var bodySize = body.bounds.size;
+            Func<Vector3[], Bounds> around = points =>
+            {
+                var box = new Bounds(points[0], Vector3.zero);
+                foreach (var point in points)
+                {
+                    box.Encapsulate(point);
+                }
+                return box;
+            };
+            var bodyBox = around(bodyPoints);
+            var screenBox = around(screenPoints);
+            var screenSize = screenBox.size;
+            var bodySize = bodyBox.size;
             float frontX = Spec.BodySize.x;
             float frontY = Spec.BodySize.y;
-            int triangles = body.triangles.Length / 3;
+            int triangles = phoneMesh.GetTriangles(0).Length / 3;
             check(
                 "the body is a phone of " + F(bodySize.x * 1000f) + " x " + F(bodySize.y * 1000f) + " x " + F(bodySize.z * 1000f) + " mm with " + triangles + " triangles",
                 Mathf.Abs(bodySize.x - frontX) < 0.002f && Mathf.Abs(bodySize.y - frontY) < 0.002f && bodySize.z < 0.02f && triangles <= 1000);
@@ -3785,12 +4111,12 @@ namespace VRCam.EditorTools.Dev
             check(
                 "the image keeps the 3:2 shape of the sensor: " + F(Spec.ImageW / Spec.ScreenH) + ", and the screen is the one of the layout",
                 Mathf.Abs(Spec.ImageW / Spec.ScreenH - 1.5f) < 0.001f && Mathf.Abs(screenSize.x * 1000f - Spec.ScreenW) < 0.01f && Mathf.Abs(screenSize.y * 1000f - Spec.ScreenH) < 0.01f);
-            var local = screen.localPosition;
+            var local = screenBox.center;
             bool inside = Mathf.Abs(local.x) + screenSize.x * 0.5f <= frontX * 0.5f + 1.0e-5f && Mathf.Abs(local.y) + screenSize.y * 0.5f <= frontY * 0.5f + 1.0e-5f;
             check("the screen does not stick out of the front", inside);
             // Nothing of the body, such as a bezel, stands in front of the screen.
-            check("nothing of the body covers the screen: body reaches z " + F(body.bounds.min.z * 1000f) + " mm, screen at " + F(local.z * 1000f) + " mm", body.bounds.min.z > local.z);
-            check("the lens looks out of the island: " + F(Spec.LensFront.z * 1000f) + " mm, body up to " + F(body.bounds.max.z * 1000f) + " mm", Spec.LensFront.z > body.bounds.max.z - 1.0e-4f && Spec.LensFront.z < body.bounds.max.z + 0.003f);
+            check("nothing of the body covers the screen: body reaches z " + F(bodyBox.min.z * 1000f) + " mm, screen at " + F(local.z * 1000f) + " mm", bodyBox.min.z > local.z);
+            check("the lens looks out of the island: " + F(Spec.LensFront.z * 1000f) + " mm, body up to " + F(bodyBox.max.z * 1000f) + " mm", Spec.LensFront.z > bodyBox.max.z - 1.0e-4f && Spec.LensFront.z < bodyBox.max.z + 0.003f);
 
             // ---- The controls, as the tip of the pen meets them on the glass ----
             // The tip touches the glass with its centre one radius in front of it.
@@ -4222,6 +4548,36 @@ namespace VRCam.EditorTools.Dev
                 step();
                 check("right-handed again: " + mm(rig.position - anchorR.position), together(rig, anchorR));
 
+                // ---- The pen ----
+                // One for the two hands: it is on the left index, and its
+                // constraint takes it to the right one.
+                var penAt = Find(root, Spec.Pen);
+                var penLink = penAt.GetComponent<VRCParentConstraint>();
+                var indexL = Find(root, Spec.StylusL);
+                var indexR = Find(root, Spec.StylusR);
+                penAt.gameObject.SetActive(true);
+                register.Invoke(null, new object[] { penLink });
+                levelRegistered = new object[] { penLink };
+                indexL.position = home + new Vector3(-0.4f, 0.05f, 0.1f);
+                indexL.rotation = Quaternion.Euler(0f, 20f, 0f);
+                indexR.position = home + new Vector3(0.4f, -0.05f, 0.2f);
+                indexR.rotation = Quaternion.Euler(30f, -50f, 10f);
+                penLink.ApplyConfigurationChanges();
+                step();
+                check("the pen is on the left index: " + mm(penAt.position - indexL.position), together(penAt, indexL) && penAt.parent == indexL);
+                penLink.GlobalWeight = 1f;
+                penLink.ApplyConfigurationChanges();
+                step();
+                check("left-handed: the pen is on the right index, in one step: " + mm(penAt.position - indexR.position), together(penAt, indexR));
+                indexR.position += new Vector3(0.05f, 0.2f, -0.1f);
+                indexR.rotation = Quaternion.Euler(-20f, 15f, 80f);
+                step();
+                check("left-handed: it follows the right index: " + mm(penAt.position - indexR.position), together(penAt, indexR));
+                penLink.GlobalWeight = 0f;
+                penLink.ApplyConfigurationChanges();
+                step();
+                check("right-handed again: the pen is back on the left index: " + mm(penAt.position - indexL.position), together(penAt, indexL));
+
                 // ---- Which way is up: the level ----
                 // Its sender has to stand over the centre of the phone along
                 // the Y of the world, not along the one of the avatar: here
@@ -4235,7 +4591,7 @@ namespace VRCam.EditorTools.Dev
                 var above = Find(root, Spec.Level + "/Up");
                 register.Invoke(null, new object[] { horizon });
                 register.Invoke(null, new object[] { level });
-                levelRegistered = new object[] { level, horizon };
+                levelRegistered = new object[] { level, horizon, penLink };
                 horizon.ApplyConfigurationChanges();
                 level.ApplyConfigurationChanges();
                 Func<string> arm = () =>
@@ -4347,6 +4703,30 @@ namespace VRCam.EditorTools.Dev
             Log("performance of the prop alone: meshes " + typed.meshCount + ", materials " + typed.materialCount + ", audio " + typed.audioSourceCount +
                 ", contacts " + typed.contactCount + ", constraints " + typed.constraintsCount + ", polygons " + typed.polyCount +
                 ", textures " + typed.textureMegabytes + " MB, size " + typed.aabb);
+
+            // Video memory of the textures the prop draws on, for whoever
+            // carries it: the ones that are always drawn, the held capture
+            // of the sensor in use and, from the first photo on, the rest of
+            // the textures of the capture of that size.
+            var targets = AssetDatabase.FindAssets("t:RenderTexture", new[] { Spec.Generated })
+                .Select(guid => AssetDatabase.LoadAssetAtPath<RenderTexture>(AssetDatabase.GUIDToAssetPath(guid))).ToArray();
+            var ofSensor = new System.Text.RegularExpressions.Regex(@"^RT-VRCam-S(\d)-(\w+)$");
+            Func<Func<RenderTexture, bool>, double[]> total = which =>
+            {
+                var sizes = targets.Where(which).Select(Megabytes).ToArray();
+                return new[] { sizes.Sum(s => s[0]), sizes.Sum(s => s[1]) };
+            };
+            Func<double[], string> both = mb => mb[0].ToString("0.0", CultureInfo.InvariantCulture) + " MB (by its sizes, " + mb[1].ToString("0.0", CultureInfo.InvariantCulture) + ")";
+            var always = total(texture => !ofSensor.IsMatch(texture.name));
+            Log("video memory, by Unity's account: " + targets.Length + " textures; always drawn (state, motion and the live view of " + Spec.ViewSize.x + " x " + Spec.ViewSize.y + "), " + both(always));
+            for (int n = 1; n <= Spec.Sensors.Length; n++)
+            {
+                string digit = n.ToString(CultureInfo.InvariantCulture);
+                var held = total(texture => ofSensor.IsMatch(texture.name) && ofSensor.Match(texture.name).Groups[1].Value == digit && ofSensor.Match(texture.name).Groups[2].Value == "Raw");
+                var capture = total(texture => ofSensor.IsMatch(texture.name) && ofSensor.Match(texture.name).Groups[1].Value == digit && ofSensor.Match(texture.name).Groups[2].Value != "Raw");
+                Log("video memory, sensor " + n + " (" + Spec.SensorLabel(n) + "): held capture " + both(held) + "; the rest of the capture, from the first photo on, " + both(capture)
+                    + "; in all " + (always[0] + held[0]).ToString("0", CultureInfo.InvariantCulture) + " MB before the first photo and " + (always[0] + held[0] + capture[0]).ToString("0", CultureInfo.InvariantCulture) + " MB after it");
+            }
         }
     }
 }
