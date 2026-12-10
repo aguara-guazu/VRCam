@@ -1,0 +1,77 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: -340790334, guid: 67cc4cb7839cd3741b63733d5adf0442, type: 3}
+  m_Name: VRCam Menu Focus
+  m_EditorClassIdentifier: 
+  Parameters: {fileID: 0}
+  controls:
+  - name: "AF-S \xB7 \xDAnico"
+    icon: {fileID: 2800000, guid: a5cf5c4ff53e598f028466ea173b7fa9, type: 3}
+    type: 102
+    parameter:
+      name: VRCam/AFMode
+    value: 0
+    style: 0
+    subMenu: {fileID: 0}
+    subParameters: []
+    labels: []
+  - name: "AF-C \xB7 Continuo"
+    icon: {fileID: 2800000, guid: 8e4eadf86efd495e86ba3bdc81c068d5, type: 3}
+    type: 102
+    parameter:
+      name: VRCam/AFMode
+    value: 1
+    style: 0
+    subMenu: {fileID: 0}
+    subParameters: []
+    labels: []
+  - name: "MF \xB7 Manual"
+    icon: {fileID: 2800000, guid: e3159abcc4ff6965e1940d06886ca471, type: 3}
+    type: 102
+    parameter:
+      name: VRCam/AFMode
+    value: 2
+    style: 0
+    subMenu: {fileID: 0}
+    subParameters: []
+    labels: []
+  - name: Foco manual
+    icon: {fileID: 2800000, guid: 0003e4e293d492f398c0471dd3db89ce, type: 3}
+    type: 203
+    parameter:
+      name: 
+    value: 1
+    style: 0
+    subMenu: {fileID: 0}
+    subParameters:
+    - name: VRCam/Focus
+    labels: []
+  - name: Punto central
+    icon: {fileID: 2800000, guid: b58e15ecdb3c4752b0875990b00a736c, type: 3}
+    type: 102
+    parameter:
+      name: VRCam/AFSpot
+    value: 1
+    style: 0
+    subMenu: {fileID: 0}
+    subParameters: []
+    labels: []
+  - name: Resalte
+    icon: {fileID: 2800000, guid: c420c26566a6514376247f9eb5197e84, type: 3}
+    type: 102
+    parameter:
+      name: VRCam/Peaking
+    value: 1
+    style: 0
+    subMenu: {fileID: 0}
+    subParameters: []
+    labels: []

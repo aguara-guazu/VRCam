@@ -1,0 +1,101 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: MAT-VRCam-Pipeline-S5
+  m_Shader: {fileID: 4800000, guid: 333ce2dd03ca4db489e8b5710108a593, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _VRCamAccum:
+        m_Texture: {fileID: 8400000, guid: 0a1262dc82f00a54f8573540083ea9a3, type: 2}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _VRCamDepth:
+        m_Texture: {fileID: 8400000, guid: 6d0c874570448e64f94ffe2ce55ff73d, type: 2}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _VRCamDof:
+        m_Texture: {fileID: 8400000, guid: 4336cce00fbceb841b2c0bd5913f9736, type: 2}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _VRCamFlow:
+        m_Texture: {fileID: 8400000, guid: 9fa5c3a0aa7ab6b4a91b9a433d49be4d, type: 2}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _VRCamNow:
+        m_Texture: {fileID: 8400000, guid: dc25b6d22c596994e992fe006d32b70a, type: 2}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _VRCamPath:
+        m_Texture: {fileID: 8400000, guid: 611bce22b8cd3684b92ca374be2b17bc, type: 2}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _VRCamPrev:
+        m_Texture: {fileID: 8400000, guid: 43be87d4186ab924a876d10a6cadb67b, type: 2}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _VRCamRaw:
+        m_Texture: {fileID: 8400000, guid: 9ca01eafe9fc8f6409da99ba45ae377e, type: 2}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _VRCamScene:
+        m_Texture: {fileID: 8400000, guid: 636d0f32bb5797e4d9ddabfc02f38d6d, type: 2}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _VRCamStateA:
+        m_Texture: {fileID: 8400000, guid: fc77a63d844ab7d4bbf9540b9df7c2e2, type: 2}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _VRCamStateB:
+        m_Texture: {fileID: 8400000, guid: 4a082d9061dfe9a4a8e930c54fa60529, type: 2}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _AFArea: 1
+    - _AFMode: 0
+    - _AFX: 0.5
+    - _AFY: 0.5
+    - _Aperture: 0.375
+    - _AutoISO: 1
+    - _EVComp: 0.5
+    - _Focus: 0.5
+    - _Follow: 0
+    - _Full: 0
+    - _Half: 0
+    - _ISO: 0.0909
+    - _Left: 0
+    - _Link: 0
+    - _Mode: 1
+    - _OutSRGB: 1
+    - _Page: 0
+    - _Peaking: 0
+    - _SceneEV: 0.6667
+    - _SceneFar: 1999.5
+    - _SceneNear: 0.05
+    - _Selfie: 0
+    - _Shutter: 0.6667
+    - _Trail: 1
+    - _TurnLock: 0
+    - _VRCOut: 0
+    - _Zoom: 0.4511
+    m_Colors:
+    - _VRCamSensor: {r: 3840, g: 2560, b: 0.00026041668, a: 0.000390625}
+  m_BuildTextureStacks: []

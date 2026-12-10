@@ -1,0 +1,99 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: MAT-VRCam-LCD-Standby
+  m_Shader: {fileID: 4800000, guid: e948dce03d47e524fb52239964f7eeb4, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _VRCamDepth:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _VRCamDof:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _VRCamIcons:
+        m_Texture: {fileID: 2800000, guid: 96dc83362d1864e26f1df6e661a15a5a, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _VRCamLabels:
+        m_Texture: {fileID: 2800000, guid: 8d3d8328d1bc91a4f9c24094f051f3cd, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _VRCamRaw:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _VRCamScene:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _VRCamStateA:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _Aperture: 0.375
+    - _Brightness: 1
+    - _EVComp: 0.5
+    - _Flip: 0
+    - _Focus: 0.5
+    - _GripFree: 1
+    - _GripHold: 1
+    - _GripOn: 0
+    - _ISO: 0.0909
+    - _Lang: 0
+    - _Left: 0
+    - _Monitor: 0
+    - _SceneEV: 0.6667
+    - _SceneFar: 1999.5
+    - _SceneNear: 0.05
+    - _Selfie: 0
+    - _SensorPick: 0
+    - _Shutter: 0.6667
+    - _Silent: 0
+    - _Timer: 0
+    - _TimerLeft: 0
+    - _TrigPull: 0
+    - _Tripod: 0
+    - _TurnLock: 0
+    - _UiDisp: 1
+    - _UiFrame: 1
+    - _UiGrid: 0
+    - _UiInfo: 1
+    - _UiMenu: 0
+    - _UiModeBtn: 1
+    - _UiPress: 0
+    - _UiQuick: 1
+    - _UiShutter: 1
+    - _UiSlider: 1
+    - _UiTarget: 0
+    - _UiTouch: 1
+    - _VRCOut: 0
+    - _VRCamCorner: 9.5
+    - _Zoom: 0.4511
+    m_Colors:
+    - _VRCamPanel: {r: 11.5, g: 34.5, b: 15, a: 73}
+    - _VRCamScreen: {r: 204, g: 88, b: 46, a: 132}
+    - _VRCamSensor: {r: 2160, g: 1440, b: 0.000462963, a: 0.000694444}
+  m_BuildTextureStacks: []

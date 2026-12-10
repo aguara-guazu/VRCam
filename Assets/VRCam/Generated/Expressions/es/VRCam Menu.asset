@@ -1,0 +1,97 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: -340790334, guid: 67cc4cb7839cd3741b63733d5adf0442, type: 3}
+  m_Name: VRCam Menu
+  m_EditorClassIdentifier: 
+  Parameters: {fileID: 0}
+  controls:
+  - name: Encender
+    icon: {fileID: 2800000, guid: 4cb20bff97642fd690fb8f3788d34346, type: 3}
+    type: 102
+    parameter:
+      name: VRCam/On
+    value: 1
+    style: 0
+    subMenu: {fileID: 0}
+    subParameters: []
+    labels: []
+  - name: Disparar
+    icon: {fileID: 2800000, guid: bf9bddd70222fb3fdb2be80ae79f4232, type: 3}
+    type: 101
+    parameter:
+      name: VRCam/Shoot
+    value: 1
+    style: 0
+    subMenu: {fileID: 0}
+    subParameters: []
+    labels: []
+  - name: Zoom
+    icon: {fileID: 2800000, guid: 8f9c82be91c173c699361bda81e8cd57, type: 3}
+    type: 203
+    parameter:
+      name: 
+    value: 1
+    style: 0
+    subMenu: {fileID: 0}
+    subParameters:
+    - name: VRCam/Zoom
+    labels: []
+  - name: Modo
+    icon: {fileID: 2800000, guid: d3c61d83a06056e113626120c953aa98, type: 3}
+    type: 103
+    parameter:
+      name: 
+    value: 1
+    style: 0
+    subMenu: {fileID: 11400000, guid: 05c7a2ca3fd819348aa5a2d0014c7756, type: 2}
+    subParameters: []
+    labels: []
+  - name: "Exposici\xF3n"
+    icon: {fileID: 2800000, guid: 996d4938af7650c9959a250a6207e915, type: 3}
+    type: 103
+    parameter:
+      name: 
+    value: 1
+    style: 0
+    subMenu: {fileID: 11400000, guid: 84c1c93b007ec1948b796ca25c3cbd45, type: 2}
+    subParameters: []
+    labels: []
+  - name: Enfoque
+    icon: {fileID: 2800000, guid: 198a235536bcfede68c4a906de72532a, type: 3}
+    type: 103
+    parameter:
+      name: 
+    value: 1
+    style: 0
+    subMenu: {fileID: 11400000, guid: b1ee6252373c9e6498ed1742bf20636a, type: 2}
+    subParameters: []
+    labels: []
+  - name: "Tr\xEDpode"
+    icon: {fileID: 2800000, guid: cfcb0b3e425dc93f20d6c18b43ae4026, type: 3}
+    type: 103
+    parameter:
+      name: 
+    value: 1
+    style: 0
+    subMenu: {fileID: 11400000, guid: 0753609c20cc89746b2a808909c13f88, type: 2}
+    subParameters: []
+    labels: []
+  - name: Ajustes
+    icon: {fileID: 2800000, guid: 44ce2784ebe38ed2a9b033d4b3885e6b, type: 3}
+    type: 103
+    parameter:
+      name: 
+    value: 1
+    style: 0
+    subMenu: {fileID: 11400000, guid: 7cafd1f1cd6b21b4a963d45afca78131, type: 2}
+    subParameters: []
+    labels: []

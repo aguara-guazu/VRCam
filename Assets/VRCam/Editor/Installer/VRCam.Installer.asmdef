@@ -1,0 +1,27 @@
+{
+  "name": "VRCam.Installer",
+  "rootNamespace": "VRCam.EditorTools",
+  "references": [],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": false,
+  "defineConstraints": [],
+  "versionDefines": [
+    {
+      "name": "com.vrcfury.vrcfury",
+      "expression": "",
+      "define": "VRCAM_HAS_VRCFURY"
+    },
+    {
+      "name": "com.vrchat.avatars",
+      "expression": "",
+      "define": "VRCAM_HAS_VRCSDK"
+    }
+  ],
+  "noEngineReferences": false
+}

@@ -1,0 +1,76 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: -340790334, guid: 67cc4cb7839cd3741b63733d5adf0442, type: 3}
+  m_Name: VRCam Menu Sensor
+  m_EditorClassIdentifier: 
+  Parameters: {fileID: 0}
+  controls:
+  - name: "Autom\xE1tico"
+    icon: {fileID: 2800000, guid: f2bf47cea10f334cedc5f0a0a4532019, type: 3}
+    type: 102
+    parameter:
+      name: VRCam/Sensor
+    value: 0
+    style: 0
+    subMenu: {fileID: 0}
+    subParameters: []
+    labels: []
+  - name: "1620 \xD7 1080"
+    icon: {fileID: 2800000, guid: 4d66cdbbef5aeaef07350dde22d21377, type: 3}
+    type: 102
+    parameter:
+      name: VRCam/Sensor
+    value: 1
+    style: 0
+    subMenu: {fileID: 0}
+    subParameters: []
+    labels: []
+  - name: "2160 \xD7 1440"
+    icon: {fileID: 2800000, guid: a012b3174a39f269098086b00881f46d, type: 3}
+    type: 102
+    parameter:
+      name: VRCam/Sensor
+    value: 2
+    style: 0
+    subMenu: {fileID: 0}
+    subParameters: []
+    labels: []
+  - name: "2700 \xD7 1800"
+    icon: {fileID: 2800000, guid: ea76e263130a2e9dc103820f459b63e0, type: 3}
+    type: 102
+    parameter:
+      name: VRCam/Sensor
+    value: 3
+    style: 0
+    subMenu: {fileID: 0}
+    subParameters: []
+    labels: []
+  - name: "3240 \xD7 2160"
+    icon: {fileID: 2800000, guid: a22f357843f038cf13f54d4cae350249, type: 3}
+    type: 102
+    parameter:
+      name: VRCam/Sensor
+    value: 4
+    style: 0
+    subMenu: {fileID: 0}
+    subParameters: []
+    labels: []
+  - name: "3840 \xD7 2560"
+    icon: {fileID: 2800000, guid: f8667d43101d069b6fba6d7630d10357, type: 3}
+    type: 102
+    parameter:
+      name: VRCam/Sensor
+    value: 5
+    style: 0
+    subMenu: {fileID: 0}
+    subParameters: []
+    labels: []

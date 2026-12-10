@@ -1,0 +1,96 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: -340790334, guid: 67cc4cb7839cd3741b63733d5adf0442, type: 3}
+  m_Name: VRCam Menu Settings
+  m_EditorClassIdentifier: 
+  Parameters: {fileID: 0}
+  controls:
+  - name: "\u5DE6\u5229\u304D\u30E2\u30FC\u30C9"
+    icon: {fileID: 2800000, guid: e3add6291dbb3cbdc4c6646ad5a27af6, type: 3}
+    type: 102
+    parameter:
+      name: VRCam/Left
+    value: 1
+    style: 0
+    subMenu: {fileID: 0}
+    subParameters: []
+    labels: []
+  - name: "\u30B5\u30A4\u30EC\u30F3\u30C8"
+    icon: {fileID: 2800000, guid: 8ef383f589595072b1950f13d6b0298b, type: 3}
+    type: 102
+    parameter:
+      name: VRCam/Silent
+    value: 1
+    style: 0
+    subMenu: {fileID: 0}
+    subParameters: []
+    labels: []
+  - name: "\u5411\u304D\u3092\u30ED\u30C3\u30AF"
+    icon: {fileID: 2800000, guid: e0e045c52f0a3aa7a54eec7ecc53e6f0, type: 3}
+    type: 102
+    parameter:
+      name: VRCam/TurnLock
+    value: 1
+    style: 0
+    subMenu: {fileID: 0}
+    subParameters: []
+    labels: []
+  - name: "\u30C7\u30B9\u30AF\u30C8\u30C3\u30D7\u8868\u793A"
+    icon: {fileID: 2800000, guid: 24bbe4e0d566a71d1a793833ff6c51e2, type: 3}
+    type: 102
+    parameter:
+      name: VRCam/Monitor
+    value: 1
+    style: 0
+    subMenu: {fileID: 0}
+    subParameters: []
+    labels: []
+  - name: "VRChat\u30AB\u30E1\u30E9"
+    icon: {fileID: 2800000, guid: 43daca105808552cd40cc0e3e022785b, type: 3}
+    type: 102
+    parameter:
+      name: VRCam/VRCOut
+    value: 1
+    style: 0
+    subMenu: {fileID: 0}
+    subParameters: []
+    labels: []
+  - name: "\u30B9\u30DA\u30A4\u30F3\u8A9E\u8868\u793A"
+    icon: {fileID: 2800000, guid: 9b994546574bd1fccbf4a115b1c113f7, type: 3}
+    type: 102
+    parameter:
+      name: VRCam/Lang
+    value: 1
+    style: 0
+    subMenu: {fileID: 0}
+    subParameters: []
+    labels: []
+  - name: "\u30BB\u30F3\u30B5\u30FC"
+    icon: {fileID: 2800000, guid: ebcae6610179df9fd67f8ae82c3274c1, type: 3}
+    type: 103
+    parameter:
+      name: 
+    value: 1
+    style: 0
+    subMenu: {fileID: 11400000, guid: 28a3d6ef1d79a4045b4d585cb52450ad, type: 2}
+    subParameters: []
+    labels: []
+  - name: "\u30A4\u30F3\u30BF\u30FC\u30D5\u30A7\u30FC\u30B9"
+    icon: {fileID: 2800000, guid: fef4e72107e43c2f5f211d0124f63b90, type: 3}
+    type: 103
+    parameter:
+      name: 
+    value: 1
+    style: 0
+    subMenu: {fileID: 11400000, guid: 80db2f0b5efa1d743b664102f14a2e13, type: 2}
+    subParameters: []
+    labels: []

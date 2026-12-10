@@ -1,0 +1,56 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: -340790334, guid: 67cc4cb7839cd3741b63733d5adf0442, type: 3}
+  m_Name: VRCam Menu Mode
+  m_EditorClassIdentifier: 
+  Parameters: {fileID: 0}
+  controls:
+  - name: "P \xB7 Program"
+    icon: {fileID: 2800000, guid: a6848c0f4bda441abf6a6bbdbaa76abb, type: 3}
+    type: 102
+    parameter:
+      name: VRCam/Mode
+    value: 0
+    style: 0
+    subMenu: {fileID: 0}
+    subParameters: []
+    labels: []
+  - name: "A \xB7 Aperture"
+    icon: {fileID: 2800000, guid: 58b4532471f2f09a83e2b35004761a5f, type: 3}
+    type: 102
+    parameter:
+      name: VRCam/Mode
+    value: 1
+    style: 0
+    subMenu: {fileID: 0}
+    subParameters: []
+    labels: []
+  - name: "S \xB7 Shutter"
+    icon: {fileID: 2800000, guid: a60e90a012fef84bee2beb734249e8b8, type: 3}
+    type: 102
+    parameter:
+      name: VRCam/Mode
+    value: 2
+    style: 0
+    subMenu: {fileID: 0}
+    subParameters: []
+    labels: []
+  - name: "M \xB7 Manual"
+    icon: {fileID: 2800000, guid: 3ab59531e3ef2bc5a9a7ad611783611b, type: 3}
+    type: 102
+    parameter:
+      name: VRCam/Mode
+    value: 3
+    style: 0
+    subMenu: {fileID: 0}
+    subParameters: []
+    labels: []

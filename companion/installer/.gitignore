@@ -1,0 +1,3 @@
+# NSIS downloaded to build the installer, and the installers that were built.
+.tools/
+dist/

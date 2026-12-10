@@ -1,0 +1,81 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: -340790334, guid: 67cc4cb7839cd3741b63733d5adf0442, type: 3}
+  m_Name: VRCam Menu Exposure
+  m_EditorClassIdentifier: 
+  Parameters: {fileID: 0}
+  controls:
+  - name: "\u30B7\u30E3\u30C3\u30BF\u30FC\u901F\u5EA6"
+    icon: {fileID: 2800000, guid: 50103a29d9b1517c59119f541cc59833, type: 3}
+    type: 203
+    parameter:
+      name: 
+    value: 1
+    style: 0
+    subMenu: {fileID: 0}
+    subParameters:
+    - name: VRCam/Shutter
+    labels: []
+  - name: "\u7D5E\u308A"
+    icon: {fileID: 2800000, guid: 9e45e3a35b0fa4c1645fd2551dfc5ddf, type: 3}
+    type: 203
+    parameter:
+      name: 
+    value: 1
+    style: 0
+    subMenu: {fileID: 0}
+    subParameters:
+    - name: VRCam/Aperture
+    labels: []
+  - name: ISO
+    icon: {fileID: 2800000, guid: 25e2ce5f22aeb489656f245e14970f1f, type: 3}
+    type: 203
+    parameter:
+      name: 
+    value: 1
+    style: 0
+    subMenu: {fileID: 0}
+    subParameters:
+    - name: VRCam/ISO
+    labels: []
+  - name: "ISO\u30AA\u30FC\u30C8"
+    icon: {fileID: 2800000, guid: 7cf22403ad437cec2cbb6e9a91916584, type: 3}
+    type: 102
+    parameter:
+      name: VRCam/AutoISO
+    value: 1
+    style: 0
+    subMenu: {fileID: 0}
+    subParameters: []
+    labels: []
+  - name: "\u9732\u51FA\u88DC\u6B63"
+    icon: {fileID: 2800000, guid: 996d4938af7650c9959a250a6207e915, type: 3}
+    type: 203
+    parameter:
+      name: 
+    value: 1
+    style: 0
+    subMenu: {fileID: 0}
+    subParameters:
+    - name: VRCam/EVComp
+    labels: []
+  - name: "\u30B7\u30FC\u30F3\u306E\u660E\u308B\u3055"
+    icon: {fileID: 2800000, guid: 373264a2bc12243dd15a150329133bfe, type: 3}
+    type: 203
+    parameter:
+      name: 
+    value: 1
+    style: 0
+    subMenu: {fileID: 0}
+    subParameters:
+    - name: VRCam/SceneEV
+    labels: []

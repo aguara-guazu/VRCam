@@ -1,0 +1,27 @@
+{
+  "name": "VRCam.Editor",
+  "rootNamespace": "VRCam.EditorTools",
+  "references": [
+    "com.vrcfury.api",
+    "VRCam.Installer"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "VRCAM_HAS_VRCFURY"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.vrcfury.vrcfury",
+      "expression": "",
+      "define": "VRCAM_HAS_VRCFURY"
+    }
+  ],
+  "noEngineReferences": false
+}
