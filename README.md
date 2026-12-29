@@ -37,8 +37,6 @@ Each part looks for its new versions in the releases of this repository, checks 
 | Android | Once a day | *Settings → About*. Android asks before installing |
 | Unity | Once a day, with the project open | A dialog, or *Tools → VRCam → Install…*. Then the avatar has to be uploaded again |
 
-> **While this repository is private, the updates do not reach anybody**: GitHub hides the releases from whoever has no access. They start working by themselves when the repository is made public. See [tools/release/README.md](tools/release/README.md#while-the-repository-is-private).
-
 ## Developing
 
 | Folder | What is in it |

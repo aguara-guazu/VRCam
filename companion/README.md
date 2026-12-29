@@ -197,7 +197,7 @@ The app looks for new versions of itself on starting and every six hours, in the
 
 *Check for updates*, in the same menu, looks at once. `[updates] check = false` turns off looking by itself. The app sends nothing but the request to GitHub.
 
-While the repository is private GitHub answers 404 to whoever does not identify themselves. To try it then, start the app with `VRCAM_GITHUB_TOKEN` in its environment: a token that can read the repository. It is only sent to `api.github.com`.
+GitHub is asked without identifying anybody, which is enough with a public repository. To try it with a private copy, start the app with `VRCAM_GITHUB_TOKEN` in its environment: a token that can read the repository. It is only sent to `api.github.com`.
 
 ### Inside virtual reality
 

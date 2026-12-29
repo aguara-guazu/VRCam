@@ -20,9 +20,7 @@ The three parts are published on their own. A tag starts the workflow, which bui
 - The names of the tags and of the files are what the apps look for: changing them leaves the versions that are already installed without updates.
 - Before a version of the camera, run `python tools/release/release.py --prop` and `tools/release/check-package.sh` with the package and the manifest it leaves in `dist/`: the workflow does not open Unity.
 
-### While the repository is private
-
-GitHub answers 404 to whoever does not identify themselves, so the apps find nothing and say nothing. No token goes inside the apps: anybody could take it out. When the repository is public they work without changing anything. If the code should stay private, the releases can go to another repository, public and without code; then the address in `update.rs`, `Updates.kt` and `VRCamUpdates.cs` changes **before** giving the apps to anybody.
+The apps look for the versions without identifying themselves, so this only works while the repository is public: in a private one GitHub answers 404 and they find nothing.
 
 ### The key of the app for Android
 
