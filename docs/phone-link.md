@@ -232,6 +232,7 @@ Commands, `{"do": …}`:
 | --- | --- | --- |
 | `hello` | `model` | the first one |
 | `clock` | `offset` | nanoseconds from the clock of the phone to the one of the computer |
+| `delay` | `ms` | from when an image leaves the computer until it is seen, twice a second |
 | `camera`, `video` | `on` | take or give back the camera; send the image or not |
 | `key` | | a key frame is needed |
 | `space` | `id` | the number of the space of the poses that follow |
@@ -257,6 +258,20 @@ Events, `{"is": …}`:
 | `released` | the camera was taken back from the menu of the prop |
 | `photo` | `number`, `name`, `caption`, `width`, `height`, `whole` |
 | `reading` | `progress` of the photo that is being read from the window, or `null` if it was lost. Until it ends there are no images of the game, and the phone keeps the last one |
+
+### The two screens
+
+What is changed on the phone is seen on the screen of the prop, and the other way round:
+the settings, the focus and also what only has to do with the screen.
+
+| On the phone | On the prop |
+| --- | --- |
+| the dial that is open | `UiTarget`: what the slider moves |
+| self-timer | `Timer`. The prop counts and shoots, whoever starts it; the phone shows `TimerLeft`, and `Count` stops it |
+| grid | `UiGrid` |
+| level | `UiDisp`: 1, the detailed view, has the level, and always the grid and the histogram too |
+
+When the phone takes the camera, what was chosen on the phone counts.
 
 ### Pace
 
@@ -343,13 +358,17 @@ in a quarter of a second.
 
 The companion captures the window of the game with Windows.Graphics.Capture and
 encodes it without leaving the graphics card: H.264 Constrained Baseline,
-1152×768, up to 72 images a second, no image that depends on a later one, and
+1152×768, up to 120 images a second, no image that depends on a later one, and
 key frames only when the phone asks for one.
 
 Phone → OSC → frame of the game → capture of the window → encoder → network →
-decoder → screen. The companion predicts the pose to the frame that will use it.
+decoder → screen. The companion predicts the pose to the moment the image will be seen,
+up to 120 ms ahead: it measures how long a command takes to be drawn, and the phone
+says the rest (`delay`). Until it does, the pose is the one of the frame that will use it.
 The image carries the rotation it was drawn with, and the phone turns it by what
-it has turned since: turning does not wait for the network.
+it has turned since: turning does not wait for the network. That is only what the
+prediction missed; what is then beyond the edge of the image is filled with what is near
+it, mirrored and blurred.
 
 The window of the game may be covered by others, but not minimized: then
 Windows gives no image of it.

@@ -23,6 +23,14 @@ const CLOCKS: f64 = 0.35;
 const SIZES: (f64, f64) = (0.85, 1.18);
 /// Part of the movement that has to match.
 const LEAST_KEPT: f64 = 0.65;
+/// A device that goes this far, in meters, from where it was going was not being
+/// seen: the headset had been guessing for a while, and it is still settling after.
+const JUMP: f64 = 0.007;
+const GUESSING: (f64, f64) = (0.3, 0.12);
+/// How well the phone knows the size of things.
+const SIZE_SURE: f64 = 0.03;
+/// Samples in a row with the same error count as one.
+const ALIKE: f64 = 10.0;
 
 /// Turns the movement has to cover around at least two axes, in radians
 /// (typical deviation): with less, the joint of the two is not decided.
@@ -95,6 +103,38 @@ fn turns_from_the_middle(track: &Track, from: f64, to: f64) -> Vec<V3> {
     turns.iter().map(|q| (middle.inverse() * *q).vector()).collect()
 }
 
+/// When the device was suddenly elsewhere: what is covered by the phone does that.
+pub fn jumps(track: &Track, from: f64, to: f64) -> Vec<f64> {
+    let samples: Vec<(f64, V3)> = track.since(from).take_while(|(t, _)| *t <= to).map(|(t, p)| (t, p.at)).collect();
+    let mut found: Vec<f64> = Vec::new();
+    let mut before = 0;
+    for i in 2..samples.len() {
+        while samples[i - 1].0 - samples[before].0 > 0.03 {
+            before += 1;
+        }
+        let ((t0, a), (t1, b), (t2, c)) = (samples[before], samples[i - 1], samples[i]);
+        if t1 <= t0 || t2 - t1 > 0.05 {
+            continue;
+        }
+        let going = scale(sub(b, a), (t2 - t1) / (t1 - t0));
+        // The step after a jump looks like another one.
+        if length(sub(sub(c, b), going)) > JUMP && found.last().is_none_or(|last| t2 - last > 0.04) {
+            found.push(t2);
+        }
+    }
+    found
+}
+
+/// Seconds in which the device was being seen.
+pub fn seen_for(track: &Track, from: f64, to: f64) -> f64 {
+    let jumps = jumps(track, from, to);
+    moments(from, to, STEP).filter(|t| !guessed(&jumps, *t)).count() as f64 * STEP
+}
+
+fn guessed(jumps: &[f64], t: f64) -> bool {
+    jumps.iter().any(|j| t > j - GUESSING.0 && t < j + GUESSING.1)
+}
+
 fn moments(from: f64, to: f64, step: f64) -> impl Iterator<Item = f64> {
     (0..((to - from) / step).max(0.0) as usize).map(move |i| from + step * i as f64)
 }
@@ -136,14 +176,17 @@ pub fn fit(phone: &Track, device: &Track, from: f64, to: f64) -> Option<Fit> {
 /// The two paths, given the time between their clocks. What does not match the
 /// rest is left out: a controller covered by the phone jumps for a moment.
 fn join(phone: &Track, device: &Track, from: f64, to: f64, clock: f64) -> Option<Fit> {
-    let pairs: Vec<(Pose, Pose)> = moments(from, to, STEP).filter_map(|t| Some((device.at(t)?, phone.at(t - clock)?))).collect();
-    if pairs.len() < 60 {
+    let jumps = jumps(device, from, to);
+    let (pairs, seen): (Vec<(Pose, Pose)>, Vec<bool>) = moments(from, to, STEP).filter_map(|t| Some(((device.at(t)?, phone.at(t - clock)?), !guessed(&jumps, t)))).unzip();
+    let whole = seen.iter().filter(|s| **s).count();
+    if whole < 60 {
         return None;
     }
-    let mut kept = vec![true; pairs.len()];
+    let mut kept = seen.clone();
+    let mut error = 0.0;
     let mut found = None;
-    for _ in 0..4 {
-        let (room, grip) = join_kept(&pairs, &kept)?;
+    for _ in 0..6 {
+        let (room, grip) = join_kept(&pairs, &kept, error)?;
         let off: Vec<(f64, f64)> = pairs
             .iter()
             .map(|(d, p)| {
@@ -152,20 +195,22 @@ fn join(phone: &Track, device: &Track, from: f64, to: f64, clock: f64) -> Option
             })
             .collect();
         let usual = |part: fn(&(f64, f64)) -> f64| {
-            let mut all: Vec<f64> = off.iter().map(part).collect();
+            let mut all: Vec<f64> = off.iter().zip(&seen).filter(|(_, s)| **s).map(|(o, _)| part(o)).collect();
             all.sort_by(f64::total_cmp);
             all[all.len() / 2]
         };
         let limits = ((3.0 * usual(|o| o.0)).max(0.006), (3.0 * usual(|o| o.1)).max(0.02));
-        let next: Vec<bool> = off.iter().map(|o| o.0 <= limits.0 && o.1 <= limits.1).collect();
+        let next: Vec<bool> = off.iter().zip(&seen).map(|(o, s)| *s && o.0 <= limits.0 && o.1 <= limits.1).collect();
         let count = next.iter().filter(|k| **k).count();
         // With less than that it is not the same movement.
-        if (count as f64) < pairs.len() as f64 * LEAST_KEPT {
+        if (count as f64) < whole as f64 * LEAST_KEPT {
             return None;
         }
         let typical = |part: fn(&(f64, f64)) -> f64| (off.iter().zip(&next).filter(|(_, k)| **k).map(|(o, _)| part(o).powi(2)).sum::<f64>() / count as f64).sqrt();
-        found = Some(Fit { room, grip, clock, place_error: typical(|o| o.0), turn_error: typical(|o| o.1) });
-        if next == kept {
+        let same = next == kept && (typical(|o| o.0) - error).abs() < 1.0e-4;
+        error = typical(|o| o.0);
+        found = Some(Fit { room, grip, clock, place_error: error, turn_error: typical(|o| o.1) });
+        if same {
             break;
         }
         kept = next;
@@ -174,8 +219,8 @@ fn join(phone: &Track, device: &Track, from: f64, to: f64, clock: f64) -> Option
 }
 
 /// The space of the phone in the room and how the phone sits on the device,
-/// from the pairs that are kept.
-fn join_kept(pairs: &[(Pose, Pose)], kept: &[bool]) -> Option<(Placement, Pose)> {
+/// from the pairs that are kept. `error` is what they were off by before.
+fn join_kept(pairs: &[(Pose, Pose)], kept: &[bool], error: f64) -> Option<(Placement, Pose)> {
     let good = || pairs.iter().zip(kept).filter(|(_, k)| **k).map(|(p, _)| p);
     // The same turn, seen from each of the two, gives how one sits on the other.
     let steps = (STRIDE..pairs.len()).filter(|&i| kept[i] && kept[i - STRIDE]).filter_map(|i| {
@@ -216,8 +261,10 @@ fn join_kept(pairs: &[(Pose, Pose)], kept: &[bool]) -> Option<(Placement, Pose)>
                 system.add(row, -d.at[axis], 1.0);
             }
         }
-        // It is some 1, or exactly what is said.
-        system.add([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0], size.unwrap_or(1.0), if size.is_some() { 1.0e9 } else { 0.1 });
+        // It is some 1, or exactly what is said. A short movement measured badly
+        // says nothing of the size, and the phone does know it.
+        let sure = (ALIKE * (error / SIZE_SURE).powi(2)).max(0.1);
+        system.add([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0], size.unwrap_or(1.0), if size.is_some() { 1.0e9 } else { sure });
         // A phone held together with a controller is near it: it settles what the
         // movement does not decide, and nothing else.
         for axis in 0..3 {
@@ -632,5 +679,53 @@ pub mod tests {
         check("a hand that gives", 0.0, 1.0, 0.05, false, 0.015);
         check("a controller that jumps", 0.0, 1.0, 0.0, true, 0.004);
         check("all of it", 0.12, 1.05, 0.03, true, 0.025);
+    }
+
+    /// As a real one did: covered by the phone, where it is said to be drifts
+    /// away for a while, and then it comes back at once.
+    #[test]
+    fn what_was_guessed_does_not_change_the_size() {
+        let (room, grip) = (Placement::new(1.0, [1.5, 0.3, -0.8], Quat::yaw(2.1)), Pose::new([0.1, 0.0, -0.03], Quat::from_unity_angles(20.0, -70.0, 100.0)));
+        let (mut phone, mut device, mut dice) = (Track::new(60.0), Track::new(60.0), Dice(0x1234_5678_9ABC_DEF1));
+        for i in 0..2600 {
+            let t = i as f64 * 0.004;
+            let held = wave(t * 0.6);
+            let lost = ((t % 2.0) - 1.75).max(0.0) / 0.25;
+            device.push(t, Pose::new(add(add(held.at, scale([0.03, -0.01, 0.02], lost)), dice.vector(0.0005)), held.turn));
+            let seen = room.locate(held * grip);
+            phone.push(t, Pose::new(add(seen.at, dice.vector(0.0005)), seen.turn));
+        }
+        assert_eq!(jumps(&device, 0.0, 10.2).len(), 5);
+        let seen = seen_for(&device, 0.0, 10.2);
+        assert!((7.5..8.7).contains(&seen), "{seen}");
+        let found = fit(&phone, &device, 0.0, 10.2).unwrap();
+        assert!(found.acceptable() && (found.room.scale - 1.0).abs() < 0.01, "{found:?}");
+        // Nothing jumps in a clean one.
+        assert!(jumps(&phone, 0.0, 10.2).is_empty());
+    }
+
+    /// An attempt that was kept (`vrcam-calibration-1.txt`), again:
+    /// `VRCAM_ATTEMPT=file cargo test an_attempt -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "needs a file"]
+    fn an_attempt_that_was_kept() {
+        let text = std::fs::read_to_string(std::env::var("VRCAM_ATTEMPT").unwrap()).unwrap();
+        let mut tracks: std::collections::BTreeMap<String, Track> = Default::default();
+        for line in text.lines().skip_while(|l| !l.starts_with('#')).skip(1) {
+            let (who, rest) = line.split_once(' ').unwrap();
+            let v: Vec<f64> = rest.split(' ').map(|v| v.parse().unwrap()).collect();
+            tracks.entry(who.into()).or_insert_with(|| Track::new(60.0)).push(v[0], Pose::new([v[1], v[2], v[3]], Quat { x: v[4], y: v[5], z: v[6], w: v[7] }));
+        }
+        let phone = tracks.remove("phone").unwrap();
+        let end = phone.last().unwrap().0 - 0.3;
+        for (who, device) in &tracks {
+            println!("device {who}: {} jumps, seen {:.1} s of {end:.1}", jumps(device, 0.0, end).len(), seen_for(device, 0.0, end));
+            for (from, to) in [(0.0, end), (0.0, end / 2.0), (end / 2.0, end), (0.0, 5.0f64.min(end)), (0.0, 7.0f64.min(end))] {
+                match fit(&phone, device, from, to) {
+                    Some(f) => println!("  {from:4.1} to {to:4.1}: {:5.1} mm {:5.2} deg, clock {:.3}, size {:.3}, grip {:?}, phone at {:?}", f.place_error * 1e3, f.turn_error.to_degrees(), f.clock, f.room.scale, f.grip.at.map(|v| (v * 1e3).round()), f.room.apply(phone.at(2.0).unwrap().at).map(|v| (v * 1e3).round())),
+                    None => println!("  {from:4.1} to {to:4.1}: it does not match"),
+                }
+            }
+        }
     }
 }

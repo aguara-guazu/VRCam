@@ -61,6 +61,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import app.vrcam.phone.Phone
 import app.vrcam.phone.R
+import app.vrcam.phone.Settings.Companion.TIMERS
 import kotlin.math.roundToInt
 
 /** Degrees the signs are turned to be read upright, by the shortest way. */
@@ -90,6 +91,11 @@ fun CameraScreen(phone: Phone, act: Act, onSettings: () -> Unit, onPhotos: () ->
     val sticky = loose && stick ?: (status?.headset == false)
     val attention = attention(phone, act)
     BackHandler(knob != null) { knob = null }
+    // What is open here is what the slider moves in the game, and the other way round.
+    val on = status?.on == true
+    LaunchedEffect(knob, on) { if (on) knob?.target?.let { phone.show("UiTarget", it) } }
+    val target = (phone.values.collectAsState().value["UiTarget"] as? Number)?.toInt()
+    LaunchedEffect(target) { if (on && knob?.target != null) Knob.entries.firstOrNull { it.target == target }?.let { knob = it } }
 
     Row(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)).padding(horizontal = 6.dp)) {
         val less = @Composable { SettingsRail(phone, knob, turn, onSettings, { knob = it }) }
@@ -138,7 +144,7 @@ private fun SettingsRail(phone: Phone, knob: Knob?, turn: Float, onSettings: () 
         }
         RoundButton(
             stringResource(R.string.self_timer), turn = turn, on = choices.timer > 0,
-            onClick = { phone.settings.change { copy(timer = TIMERS[(TIMERS.indexOf(timer) + 1) % TIMERS.size]) } },
+            onClick = { phone.prefer { copy(timer = TIMERS[(TIMERS.indexOf(timer) + 1) % TIMERS.size]) } },
         ) {
             if (choices.timer == 0) Sign(R.drawable.ic_timer_off, color = it) else Words("${choices.timer}\"", style = Type.Head, color = it)
         }
@@ -146,8 +152,6 @@ private fun SettingsRail(phone: Phone, knob: Knob?, turn: Float, onSettings: () 
         RoundButton(R.drawable.ic_peaking, stringResource(R.string.peaking), turn = turn, on = now.flag("Peaking")) { phone.set("Peaking", !now.flag("Peaking")) }
     }
 }
-
-private val TIMERS = listOf(0, 3, 5, 10)
 
 @Composable
 private fun ShutterRail(phone: Phone, turn: Float, loose: Boolean, sticky: Boolean, onStick: () -> Unit, onPhotos: () -> Unit) {

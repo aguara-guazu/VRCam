@@ -27,6 +27,15 @@ const GONE: f64 = 3.0;
 const AHEAD: f64 = 0.012;
 /// Farther than this the prediction would invent.
 const FARTHEST_AHEAD: f64 = 0.045;
+/// The same when the phone says how long an image takes to be seen. The turn that is
+/// missed is corrected by the phone; without going ahead, all of it would be missing at
+/// the edge of the image.
+const FARTHEST_SEEN: f64 = 0.12;
+/// The place is not corrected by the phone and a hand stops at once: it goes ahead less,
+/// so that the camera does not overshoot in the game either.
+const FARTHEST_PLACE: f64 = 0.06;
+/// From the capture of an image until it leaves.
+const ENCODING: f64 = 0.004;
 /// Between two commands: the game reads them once per frame.
 const COMMAND_GAP: f64 = 0.0075;
 /// Part of the reach of the parameters from which the stage is brought closer.
@@ -42,6 +51,8 @@ const SLIDE: f64 = 0.25;
 const LONGEST_CALIBRATION: f64 = 40.0;
 /// From here on what is good enough to be used is taken.
 const PATIENCE: f64 = 9.0;
+/// As long as the controller was really being seen for this time.
+const LEAST_SEEN: f64 = 6.0;
 /// Readings of SteamVR farther apart than this, in seconds, say nothing of how
 /// fast something moved.
 const AT_ONCE: f64 = 0.03;
@@ -151,6 +162,8 @@ struct Guest {
     /// Where it was in its own space, by this clock.
     track: Track,
     space: i64,
+    /// Seconds from when an image leaves until it is seen on the phone.
+    shows_after: Option<f64>,
     /// Its middle when the place was last known: without it, what turns is the phone and not its lens.
     middle: Option<V3>,
     gone: Option<f64>,
@@ -213,7 +226,7 @@ pub struct Engine {
 
 /// The parameters the phone may change, and between what values.
 fn allowed(name: &str) -> Option<(&'static str, Kind)> {
-    const LIST: [(&str, Kind); 24] = [
+    const LIST: [(&str, Kind); 27] = [
         ("On", Kind::Bool),
         ("Silent", Kind::Bool),
         ("Peaking", Kind::Bool),
@@ -238,6 +251,11 @@ fn allowed(name: &str) -> Option<(&'static str, Kind)> {
         ("Focus", Kind::Real),
         ("SceneEV", Kind::Real),
         ("TimerOn", Kind::Bool),
+        // To stop the self-timer.
+        ("Count", Kind::Bool),
+        // What its own screen shows.
+        ("UiTarget", Kind::Int(6)),
+        ("UiDisp", Kind::Int(3)),
     ];
     LIST.into_iter().find(|(n, _)| *n == name)
 }
@@ -433,7 +451,7 @@ impl Engine {
             Some(g) => (g.track, g.space, g.model, g.wants_camera, g.wants_video),
             None => (Track::new(30.0), 0, String::new(), false, false),
         };
-        self.guest = Some(Guest { number, model, wants_camera, wants_video, offset: None, guessed: i64::MAX, pose: None, track, space, middle: None, gone: None });
+        self.guest = Some(Guest { number, model, wants_camera, wants_video, offset: None, guessed: i64::MAX, pose: None, track, space, shows_after: None, middle: None, gone: None });
         self.told = None;
         self.changed = self.params.keys().cloned().collect();
         self.values_at = 0.0;
@@ -456,6 +474,11 @@ impl Engine {
             "clock" => {
                 if let (Some(guest), Some(offset)) = (&mut self.guest, c["offset"].as_i64()) {
                     guest.offset = Some(offset);
+                }
+            }
+            "delay" => {
+                if let Some(guest) = &mut self.guest {
+                    guest.shows_after = real("ms").map(|ms| (ms / 1000.0).clamp(0.0, 0.2));
                 }
             }
             "camera" => {
@@ -594,14 +617,24 @@ impl Engine {
         }
     }
 
-    /// The phone at this moment, in its own space.
+    /// How long from now the image is seen that is drawn with what is said now, and how
+    /// far ahead it can be said where the phone will be.
+    fn lead(&self) -> (f64, f64) {
+        match (self.latency, self.guest.as_ref().and_then(|g| g.shows_after)) {
+            (Some(drawn), Some(shown)) => (drawn + ENCODING + shown, FARTHEST_SEEN),
+            _ => (AHEAD, FARTHEST_AHEAD),
+        }
+    }
+
+    /// The phone when what is said now will be seen, in its own space.
     fn phone_now(&self, now: f64) -> Option<Pose> {
         let (moment, pose) = self.guest.as_ref()?.pose?;
         if now - moment > 0.5 {
             return None;
         }
-        let ahead = (now - moment + AHEAD).clamp(0.0, FARTHEST_AHEAD);
-        let at = add(pose.pose.at, scale(pose.velocity, ahead));
+        let (lead, farthest) = self.lead();
+        let ahead = (now - moment + lead).clamp(0.0, farthest);
+        let at = add(pose.pose.at, scale(pose.velocity, ahead.min(FARTHEST_PLACE)));
         Some(Pose::new(at, (pose.pose.turn * Quat::from_vector(scale(pose.turning, ahead))).normalized()))
     }
 
@@ -903,7 +936,8 @@ impl Engine {
         let turned = |track: &Track| calibrate::covered(track, from, to).map(|v| v.to_degrees().round());
         let _ = writeln!(text, "phone turned {:?}", turned(&guest.track));
         for (index, device) in &self.devices {
-            let _ = write!(text, "device {index} {} turned {:?}: ", device.class.name(), turned(&device.track));
+            let (jumps, seen) = (calibrate::jumps(&device.track, from, to).len(), calibrate::seen_for(&device.track, from, to));
+            let _ = write!(text, "device {index} {} turned {:?}, {jumps} jumps, seen {seen:.1} s: ", device.class.name(), turned(&device.track));
             let _ = match calibrate::fit(&guest.track, &device.track, from, to) {
                 Some(f) => writeln!(text, "{:.1} mm, {:.2} degrees, clock {:.3} s, size {:.3}", f.place_error * 1e3, f.turn_error.to_degrees(), f.clock, f.room.scale),
                 None => writeln!(text, "it does not match"),
@@ -965,9 +999,10 @@ impl Engine {
             let best = std::iter::once(from).chain(late).find_map(|from| {
                 moving
                     .iter()
-                    .filter_map(|d| calibrate::fit(&guest.track, &d.track, from, to).map(|f| (d.class, f)))
+                    .filter_map(|d| calibrate::fit(&guest.track, &d.track, from, to).map(|f| (d, f)))
                     .min_by(|a, b| a.1.error().total_cmp(&b.1.error()))
-                    .filter(|(_, f)| f.acceptable() || now - since > PATIENCE && f.usable())
+                    .filter(|(d, f)| f.acceptable() || now - since > PATIENCE && f.usable() && calibrate::seen_for(&d.track, from, to) >= LEAST_SEEN)
+                    .map(|(d, f)| (d.class, f))
             });
             if let Some((class, fit)) = best {
                 self.keep_attempt("done", since, now);
@@ -1220,7 +1255,7 @@ impl Engine {
             self.values_at = now;
             let mut values = serde_json::Map::new();
             for name in std::mem::take(&mut self.changed) {
-                if allowed(&name).is_some() || name == "Left" {
+                if allowed(&name).is_some() || name == "Left" || name == "TimerLeft" {
                     if let Some(value) = self.params.get(&name) {
                         values.insert(name, to_json(value));
                     }
@@ -1512,6 +1547,41 @@ mod tests {
             self.say(json!({ "do": "camera", "on": true }));
             self.run(1.0);
         }
+    }
+
+    /// How far the phone is turned, when an image is seen, from how it was drawn. That is
+    /// what is missing at its edge.
+    #[test]
+    fn images_are_drawn_for_when_they_are_seen() {
+        let missing = |delay: Option<f64>| {
+            let mut play = Play::new();
+            play.take_camera();
+            // Someone who films: up to 45 degrees a second.
+            play.phone = Box::new(|t| Pose::new([0.1, 1.3, 0.4], Quat::from_unity_angles(25.0 * (t * 1.8).sin(), 8.0 * (t * 2.3).cos(), 0.0)));
+            if let Some(ms) = delay {
+                play.say(json!({ "do": "delay", "ms": ms }));
+            }
+            play.run(3.0);
+            let (mut sum, mut count) = (0.0, 0);
+            for _ in 0..300 {
+                play.run(0.0125);
+                let Some(command) = play.engine.commands.lock().unwrap().find(&play.params) else { continue };
+                // The parameters of the last frame: captured 31 ms after, and 40 ms more until it is seen.
+                let seen = play.next_frame - 1.0 / 80.0 + 0.031 + ENCODING + 0.040;
+                sum += command.turn.angle_to(play.space.locate((play.phone)(seen)).turn).to_degrees();
+                count += 1;
+            }
+            assert!(count > 250, "{count}");
+            sum / count as f64
+        };
+        let (before, after) = (missing(None), missing(Some(40.0)));
+        println!("missing at the edge: {before:.2} degrees, and {after:.2} knowing the delay");
+        assert!(before > 1.5 && after < before * 0.3, "{before} {after}");
+        // What the phone says is not taken beyond what makes sense.
+        let mut play = Play::new();
+        play.take_camera();
+        play.say(json!({ "do": "delay", "ms": 9.0e9 }));
+        assert_eq!(play.engine.guest.as_ref().unwrap().shows_after, Some(0.2));
     }
 
     #[test]
@@ -1943,7 +2013,8 @@ mod tests {
         };
         assert_eq!(sent(&mut play, json!({ "do": "set", "name": "Zoom", "value": 1.7 })), Some(vec![("Zoom", Arg::Float(1.0))]));
         assert_eq!(sent(&mut play, json!({ "do": "set", "name": "Mode", "value": 3 })), Some(vec![("Mode", Arg::Int(3))]));
-        for bad in [json!({ "name": "Mode", "value": 9 }), json!({ "name": "Page", "value": 1 }), json!({ "name": "Zoom", "value": "x" }), json!({ "name": "../On", "value": true }), json!({})] {
+        assert_eq!(sent(&mut play, json!({ "do": "set", "name": "UiTarget", "value": 6 })), Some(vec![("UiTarget", Arg::Int(6))]));
+        for bad in [json!({ "name": "Mode", "value": 9 }), json!({ "name": "UiTarget", "value": 7 }), json!({ "name": "TimerLeft", "value": 3 }), json!({ "name": "Page", "value": 1 }), json!({ "name": "Zoom", "value": "x" }), json!({ "name": "../On", "value": true }), json!({})] {
             let mut command = bad;
             command["do"] = json!("set");
             assert_eq!(sent(&mut play, command.clone()), None, "{command}");
@@ -1958,5 +2029,9 @@ mod tests {
         play.engine.handle(Input::Param("PhX".into(), Arg::Float(0.5)), play.now);
         play.run(0.2);
         assert_eq!(play.last("values")["values"], json!({ "Zoom": 0.5 }));
+        // The seconds that are left are only told.
+        play.engine.handle(Input::Param("TimerLeft".into(), Arg::Int(3)), play.now);
+        play.run(0.2);
+        assert_eq!(play.last("values")["values"], json!({ "TimerLeft": 3 }));
     }
 }

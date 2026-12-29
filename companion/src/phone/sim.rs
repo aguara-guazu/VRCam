@@ -702,6 +702,7 @@ pub fn seen_at(camera: Pose, focal_mm: f64, point: V3) -> [f64; 2] {
 
 #[cfg(test)]
 mod tests {
+    use super::super::align;
     use super::super::calibrate::tests::wave;
     use super::super::encoder::decode::Decoder;
     use super::super::math::length;
@@ -879,12 +880,16 @@ mod tests {
         let until = |what: &str, seconds: f64, done: &dyn Fn() -> bool| {
             let end = clock::now() + seconds;
             while !done() {
-                assert!(clock::now() < end, "{what} did not happen. Status: {}", last("status"));
+                assert!(clock::now() < end, "{what} did not happen. Status: {}. Calibration: {}", last("status"), last("calibration"));
                 std::thread::sleep(Duration::from_millis(20));
             }
         };
         until("the camera on the phone", 6.0, &|| last("status")["mode"] == "on" && last("status")["place"] == "near");
         until("the video", 4.0, &|| images.lock().unwrap().len() > 30);
+
+        // What this one would take to decode an image and show it.
+        const SHOWN_AFTER: f64 = 0.025;
+        say(json!({ "do": "delay", "ms": SHOWN_AFTER * 1000.0 }));
 
         // The calibration, with the controller next to the phone.
         together.store(true, Ordering::Relaxed);
@@ -902,7 +907,7 @@ mod tests {
         let mut off: Vec<(f64, f64)> = drawn
             .iter()
             .filter_map(|f| {
-                let (camera, truth) = (f.camera?, room.place(hand(f.at, false)));
+                let (camera, truth) = (f.camera?, align::camera_for(room.place(hand(f.at, false)), room.scale, 0.8, false));
                 Some((length(sub(camera.at, truth.at)) / room.scale * 1000.0, camera.turn.angle_to(truth.turn).to_degrees()))
             })
             .collect();
@@ -927,11 +932,16 @@ mod tests {
             .iter()
             .filter_map(|(arrival, info, _)| {
                 let turn_at = |ago: f64| space().locate(hand(arrival - ago, false)).turn.angle_to(info.turn);
-                (0..200).map(|i| i as f64 * 0.001).min_by(|a, b| turn_at(*a).total_cmp(&turn_at(*b)))
+                (-120..200).map(|i| i as f64 * 0.001).min_by(|a, b| turn_at(*a).total_cmp(&turn_at(*b)))
             })
             .collect();
         delays.sort_by(f64::total_cmp);
         println!("delay of the image, from the movement to the network of the phone: {:.0} ms as usual, {:.0} ms at most (95 %)", delays[delays.len() / 2] * 1000.0, delays[delays.len() * 95 / 100] * 1000.0);
+
+        // What it is turned from there when it is seen is what is missing at the edge.
+        let mut missing: Vec<f64> = shown.iter().map(|(arrival, info, _)| space().locate(hand(arrival + SHOWN_AFTER, false)).turn.angle_to(info.turn).to_degrees()).collect();
+        missing.sort_by(f64::total_cmp);
+        println!("missing at the edge when it is seen: {:.2} degrees as usual, {:.2} at most (95 %)", missing[missing.len() / 2], missing[missing.len() * 95 / 100]);
 
         // And they can be decoded from a key frame on.
         images.lock().unwrap().clear();

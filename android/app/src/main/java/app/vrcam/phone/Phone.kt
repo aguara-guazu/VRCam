@@ -354,6 +354,7 @@ class Phone(private val context: Context) {
                 if (state != LinkState.Connected) {
                     statusNow.value = null
                     liveNow.value = null
+                    countingNow.value = null
                     calibrationNow.update { it?.takeIf { c -> c.state != Calibration.State.Moving } }
                     read(null)
                 }
@@ -396,7 +397,10 @@ class Phone(private val context: Context) {
                     if (screenNow.value == Screen.Connect) next()
                 }
                 "status" -> Status.of(e).let {
+                    val before = statusNow.value?.on == true
                     statusNow.value = it
+                    // What was chosen here counts from the start.
+                    if (it.on && !before) mirror()
                     if (!it.again) heardNow.value = false
                 }
                 "values" -> e.optJSONObject("values")?.let { new ->
@@ -406,6 +410,7 @@ class Phone(private val context: Context) {
                 "live" -> {
                     liveNow.value = Live.of(e)
                     peak()
+                    tellDelay()
                 }
                 "buzz" -> if (e.optString("kind") == "shot") buzz.shot() else buzz.focused()
                 "calibration" -> calibrated(Calibration.of(e))
@@ -566,7 +571,7 @@ class Phone(private val context: Context) {
             send(name, value)
         }
         main.removeCallbacksAndMessages(name)
-        main.postDelayed({ late.remove(name)?.let { said -> know { it + (name to said) } } }, name, QUIET / 1_000_000)
+        main.postDelayed({ late.remove(name)?.let { said -> learn(mapOf(name to said)) } }, name, QUIET / 1_000_000)
     }
 
     fun set(name: String, value: Float) = set(name, value.toDouble())
@@ -579,12 +584,45 @@ class Phone(private val context: Context) {
         val now = System.nanoTime()
         val (mine, theirs) = news.entries.partition { (name, _) -> touched[name]?.let { now - it < QUIET } == true }
         mine.forEach { (name, value) -> late[name] = value }
-        know { it + theirs.associate { (name, value) -> name to value } }
+        learn(theirs.associate { (name, value) -> name to value })
+    }
+
+    /** Something changed in the game, from its own screen or its menu. */
+    private fun learn(news: Map<String, Any>) {
+        know { it + news }
+        if (statusNow.value?.on == true) settings.choices.value.with(news).let { if (it != settings.choices.value) settings.change { it } }
+        (news["TimerLeft"] as? Number)?.let { counted(it.toInt()) }
+    }
+
+    /** Changes a preference that the screen of the camera in the game shows too. */
+    fun prefer(how: Settings.Choices.() -> Settings.Choices) {
+        settings.change(how)
+        mirror()
+    }
+
+    private fun mirror() {
+        if (statusNow.value?.on == true) settings.choices.value.inGame(values.value).forEach { (name, value) -> set(name, value) }
+    }
+
+    /** What the screen of the camera in the game shows, if it does not show it yet. */
+    fun show(name: String, value: Int) {
+        if (statusNow.value?.on == true && (values.value[name] as? Number)?.toInt() != value) set(name, value)
     }
 
     private fun know(change: (Map<String, Any>) -> Map<String, Any>) {
         valuesNow.update(change)
         peak()
+    }
+
+    private var delaySaid = 0L
+
+    /** How long an image takes from the computer until it is seen: the next ones are drawn for that moment. */
+    private fun tellDelay() {
+        val now = System.nanoTime()
+        val delay = portal.delay
+        if (delay <= 0f || now - delaySaid < 500_000_000L) return
+        delaySaid = now
+        connection?.tell("delay", "ms" to delay + (trip ?: 0.0) / 2)
     }
 
     /** The edges in focus are drawn here: they are not in the image of the game. */
@@ -628,27 +666,22 @@ class Phone(private val context: Context) {
     /** The button is released, or the self-timer starts; again, it stops. */
     fun shoot() {
         if (countingNow.value != null) return stopCounting()
-        when (val seconds = settings.choices.value.timer) {
-            0 -> {
-                connection?.tell("shoot")
-                half(false)
-            }
-            else -> count(seconds)
-        }
+        connection?.tell("shoot")
+        half(false)
     }
 
-    private fun count(left: Int) {
-        countingNow.value = left.takeIf { it > 0 }
-        if (left == 0) {
-            connection?.tell("shoot")
-            return
-        }
-        if (left <= 3) buzz.press() else buzz.notch()
-        main.postDelayed({ count(left - 1) }, COUNTER, 1000)
+    /** The camera in the game is the one that counts, and shoots: whoever starts it, both show it. */
+    private fun counted(left: Int) {
+        // It starts one above the seconds that were asked for.
+        val now = left.coerceAtMost(settings.choices.value.timer.takeIf { it > 0 } ?: left).takeIf { it > 0 }
+        if (now == countingNow.value) return
+        countingNow.value = now
+        if (now != null) if (now <= 3) buzz.press() else buzz.notch()
     }
 
     private fun stopCounting() {
-        main.removeCallbacksAndMessages(COUNTER)
+        if (countingNow.value == null) return
+        connection?.tell("set", "name" to "Count", "value" to false)
         countingNow.value = null
     }
 
@@ -742,7 +775,6 @@ class Phone(private val context: Context) {
         /** Nanoseconds a setting that was just touched here does not listen to the game. */
         const val QUIET = 500_000_000L
         const val MOST_SHOTS = 30
-        val COUNTER = Any()
 
         /** Whether the device is described standing up, as phones are. */
         fun standsUp(context: Context): Boolean {

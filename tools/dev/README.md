@@ -145,6 +145,21 @@ With the simulated SteamVR, the headset is where `phone-sim` says at every momen
 
 The messages and the keys of the link are checked against `android/app/src/test/resources/`, which `phone-vectors.py` writes: a third implementation, so that both ends cannot be wrong in the same way.
 
+### Timing the decoder
+
+How long the decoder of a phone takes, with images encoded as the companion does. It runs
+from `adb`, without the app and with the screen off:
+
+```
+set VRCAM_STREAM=stream.bin
+cargo test --lib a_stream -- --ignored
+javac --release 11 -cp ANDROID_JAR -d OUT tools/dev/DecoderTimes.java
+java -cp D8_JAR com.android.tools.r8.D8 --min-api 30 --lib ANDROID_JAR --output OUT OUT/*.class
+adb push OUT/classes.dex /data/local/tmp/times.dex
+adb push stream.bin /data/local/tmp/stream.bin
+adb shell CLASSPATH=/data/local/tmp/times.dex app_process / DecoderTimes /data/local/tmp/stream.bin
+```
+
 ### The installer
 
 The real installer asks for administrator rights, copies to "Program Files" and changes the Windows firewall, so it cannot be run in an automatic test. To test its logic there is a variant that does the same steps without asking for rights or changing the machine:

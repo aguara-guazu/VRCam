@@ -228,7 +228,11 @@ impl Poses {
     }
 
     fn set(&self, table: Option<Arc<SystemTable>>) {
-        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = table.map_or(PoseSource::None, PoseSource::SteamVr);
+        let mut source = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        // The simulated ones stay, even if the real SteamVR is open.
+        if !matches!(*source, PoseSource::Simulated(_)) {
+            *source = table.map_or(PoseSource::None, PoseSource::SteamVr);
+        }
     }
 
     /// The devices that are being tracked now, and how the raw space sits on

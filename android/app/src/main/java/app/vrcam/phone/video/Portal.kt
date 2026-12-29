@@ -283,7 +283,7 @@ class Portal(
         /** Nanoseconds without a new image. */
         const val STALE = 1_500_000_000L
         /** Seconds. */
-        const val OPENING = 0.7f
+        const val OPENING = 0.2f
         const val CLOSING = 0.35f
         const val BACK = 0.031f
         val COS = floatArrayOf(1f, 0f, -1f, 0f)
@@ -337,18 +337,30 @@ class Portal(
                     light(at + vec2(reach.x, 0.0)) - light(at - vec2(reach.x, 0.0)),
                     light(at + vec2(0.0, reach.y)) - light(at - vec2(0.0, reach.y))));
             }
+            vec3 blurred(vec2 at, float reach) {
+                vec3 sum = vec3(0.0);
+                for (int i = 0; i < 12; i++) {
+                    float turn = float(i) * 2.399963;
+                    vec2 to = vec2(cos(turn), sin(turn)) * sqrt((float(i) + 0.5) / 12.0) * vec2(reach, reach * 1.5);
+                    sum += texture2D(image, (place * vec4(clamp(at + to, 0.002, 0.998), 0.0, 1.0)).xy).rgb;
+                }
+                return sum / 12.0;
+            }
             void main() {
                 vec3 seen = since * vec3(ray, side);
                 float depth = seen.z * side;
                 vec2 at = seen.xy / (max(depth, 0.001) * reach);
-                // Turning fast, one looks beyond the last image: what was at its edge fades away.
+                // Turning fast, one looks beyond the last image: what is near its edge goes
+                // on there, as in a mirror and out of focus, until the next one comes.
                 float far = max(abs(at.x), abs(at.y));
-                float inside = depth > 0.0 ? (1.0 - 0.45 * smoothstep(0.99, 1.0, far)) * (1.0 - smoothstep(1.0, 1.6, far)) : 0.0;
-                at = clamp(at, -0.997, 0.997);
+                float inside = depth > 0.0 ? 1.0 - 0.6 * smoothstep(1.2, 3.0, far) : 0.4;
+                float soft = smoothstep(1.0, 1.15, far);
+                at = clamp(1.0 - abs(mod(at + 1.0, 4.0) - 2.0), -0.997, 0.997);
                 if (iris.x < 2.0) inside *= 1.0 - smoothstep(iris.x - 0.012, iris.x, blades(spot));
                 vec2 uv = vec2(0.5 + 0.5 * at.x * side, 0.5 + 0.5 * at.y);
                 vec3 color = texture2D(image, (place * vec4(uv, 0.0, 1.0)).xy).rgb;
-                if (peaking > 0.5) {
+                if (soft > 0.0) color = mix(color, blurred(uv, 0.035 * soft), soft);
+                if (peaking > 0.5 && far < 1.0) {
                     // Sharp is what changes at once: out of focus it takes several pixels.
                     float close = edge(uv, pixel);
                     float sharp = smoothstep(0.5, 0.75, close / max(edge(uv, 3.0 * pixel), 0.001));

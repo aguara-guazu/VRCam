@@ -36,22 +36,25 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-/** What can be changed under the image, one at a time. */
-enum class Knob(@param:StringRes val title: Int, val param: String, val scale: Scale) {
-    Mode(R.string.mode, "Mode", Scale(3, emptyList())),
+/**
+ * What can be changed under the image, one at a time. `target` is its number in what
+ * the slider of the camera in the game moves (`UiTarget`, VRCamSpec.SliderTargets).
+ */
+enum class Knob(@param:StringRes val title: Int, val param: String, val target: Int?, val scale: Scale) {
+    Mode(R.string.mode, "Mode", null, Scale(3, emptyList())),
     // "1/1000" and the next ones need more room.
-    Shutter(R.string.shutter_speed, "Shutter", every(Notation.shutters, 16.dp)),
-    Aperture(R.string.aperture, "Aperture", every(Notation.apertures)),
-    Iso(R.string.iso, "ISO", every(Notation.isos)),
-    Bias(R.string.compensation, "EVComp", every(List(19) { Notation.stops((it - 9) / 3f) })),
-    Zoom(R.string.zoom, "Zoom", Scale(
+    Shutter(R.string.shutter_speed, "Shutter", 1, every(Notation.shutters, 16.dp)),
+    Aperture(R.string.aperture, "Aperture", 2, every(Notation.apertures)),
+    Iso(R.string.iso, "ISO", 3, every(Notation.isos)),
+    Bias(R.string.compensation, "EVComp", 4, every(List(19) { Notation.stops((it - 9) / 3f) })),
+    Zoom(R.string.zoom, "Zoom", 0, Scale(
         60, listOf(16, 20, 24, 28, 35, 50, 70, 85, 105, 135, 200).map { Notation.zoom(it.toFloat()) * 60 to "$it" }, stops = false,
     )),
-    Focus(R.string.focus, "Focus", Scale(
+    Focus(R.string.focus, "Focus", 5, Scale(
         100, listOf(0.25f to "0.25 m", 0.3f to "0.3", 0.4f to "0.4", 0.5f to "0.5", 0.7f to "0.7", 1f to "1 m", 1.5f to "1.5", 2f to "2", 4f to "4", 10f to "10")
             .map { (meters, text) -> (1 - 1 / (4 * meters)) * 100 to text } + (100f to "∞"), stops = false,
     )),
-    Light(R.string.scene_light, "SceneEV", every(List(37) { "${4 + it / 3}" })),
+    Light(R.string.scene_light, "SceneEV", 6, every(List(37) { "${4 + it / 3}" })),
 }
 
 /** A notch for each value, with the whole stops written. */

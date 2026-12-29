@@ -109,8 +109,8 @@ private fun Options(phone: Phone, onClose: () -> Unit, onLicenses: () -> Unit) {
     fun InGame(text: Int, name: String) = SwitchRow(stringResource(text), now.flag(name)) { phone.set(name, it) }
 
     Part(R.string.settings_image) {
-        SwitchRow(stringResource(R.string.grid), choices.grid) { phone.settings.change { copy(grid = it) } }
-        SwitchRow(stringResource(R.string.level), choices.level) { phone.settings.change { copy(level = it) } }
+        SwitchRow(stringResource(R.string.grid), choices.grid) { phone.prefer { copy(grid = it) } }
+        SwitchRow(stringResource(R.string.level), choices.level) { phone.prefer { copy(level = it) } }
         InGame(R.string.peaking, "Peaking")
     }
     Part(R.string.settings_camera) {
@@ -125,7 +125,10 @@ private fun Options(phone: Phone, onClose: () -> Unit, onLicenses: () -> Unit) {
             Words(stringResource(R.string.scene_light))
             Words(now.text(Knob.Light), style = Type.Value, color = Ink.Muted)
         }
-        Dial(Knob.Light.scale, now.at(Knob.Light), stringResource(R.string.scene_light), now.text(Knob.Light), phone.buzz::notch, { phone.set("SceneEV", it / Knob.Light.scale.steps) })
+        Dial(Knob.Light.scale, now.at(Knob.Light), stringResource(R.string.scene_light), now.text(Knob.Light), phone.buzz::notch, {
+            Knob.Light.target?.let { target -> phone.show("UiTarget", target) }
+            phone.set("SceneEV", it / Knob.Light.scale.steps)
+        })
     }
     Part(R.string.settings_phone) {
         SwitchRow(stringResource(R.string.volume_shoots), choices.buttons) { phone.settings.change { copy(buttons = it) } }

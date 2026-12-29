@@ -61,7 +61,7 @@ $makensis = Find-MakeNsis
 
 if (-not $SkipBuild) {
     Write-Host "Building VRCam Companion $version..."
-    & cargo build --release --manifest-path $manifest
+    & cargo build --release --manifest-path $manifest --target-dir (Join-Path $companion "target")
     if ($LASTEXITCODE -ne 0) { throw "The build failed." }
 }
 

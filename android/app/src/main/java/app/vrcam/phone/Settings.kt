@@ -32,7 +32,25 @@ class Settings(context: Context) {
         /** The first steps were already taken. */
         val prepared: Boolean = false,
         val placed: Boolean = false,
-    )
+    ) {
+        /**
+         * The same on the screen of the camera in the game, where `values` is how it is
+         * now. The level is part of its detailed view (`UiDisp` 1).
+         */
+        fun inGame(values: Map<String, Any>): Map<String, Any> = buildMap {
+            put("Timer", TIMERS.indexOf(timer).coerceAtLeast(0))
+            put("UiGrid", grid)
+            val shown = (values["UiDisp"] as? Number)?.toInt()
+            put("UiDisp", if (shown != null && (shown == 1) == level) shown else if (level) 1 else 0)
+        }.filter { (name, value) -> values[name] != value }
+
+        /** What somebody changed on that screen, here too. */
+        fun with(news: Map<String, Any>) = copy(
+            timer = (news["Timer"] as? Number)?.let { TIMERS.getOrNull(it.toInt()) } ?: timer,
+            grid = news["UiGrid"] as? Boolean ?: grid,
+            level = (news["UiDisp"] as? Number)?.let { it.toInt() == 1 } ?: level,
+        )
+    }
 
     private val now = MutableStateFlow(
         Choices().run {
@@ -85,4 +103,9 @@ class Settings(context: Context) {
             putFloat("still_y", value.still.y.toFloat())
             putFloat("still_z", value.still.z.toFloat())
         }
+
+    companion object {
+        /** Seconds of the self-timer, by the value of `Timer` (VRCamSpec.TimerSeconds). */
+        val TIMERS = listOf(0, 3, 5, 10, 20, 30)
+    }
 }

@@ -40,9 +40,9 @@ use windows::core::{Interface, Result, factory};
 pub const WIDTH: u32 = 1152;
 pub const HEIGHT: u32 = 768;
 const FPS: u32 = 60;
-/// Between two images: a little less than their period, because they do not
-/// come at an even pace.
-const LEAST_GAP: f64 = 0.013;
+/// Between two images: a little less than their period at 120 a second, because they do
+/// not come at an even pace. How many the way can take is up to `flow.rs`.
+const LEAST_GAP: f64 = 0.007;
 /// How far from its place the strip is looked for.
 const REACH: u32 = 8;
 const LOOK_WIDTH: u32 = strip::PIXELS as u32 + 2 * REACH;
@@ -178,6 +178,8 @@ pub struct Converter {
     ring: Vec<(ID3D11Texture2D, ID3D11VideoProcessorOutputView)>,
     next: usize,
     size: (u32, u32),
+    /// Where the last one was in the capture.
+    area: Option<Area>,
 }
 
 impl Converter {
@@ -227,7 +229,7 @@ impl Converter {
                     video.VideoProcessorSetOutputColorSpace(&processor, &D3D11_VIDEO_PROCESSOR_COLOR_SPACE { _bitfield: 1 << 2 | 1 << 4 });
                 }
             }
-            Ok(Converter { context: context.clone(), video, processor, source, input: input.expect("a view without an error"), ring, next: 0, size })
+            Ok(Converter { context: context.clone(), video, processor, source, input: input.expect("a view without an error"), ring, next: 0, size, area: None })
         }
     }
 
@@ -242,8 +244,18 @@ impl Converter {
             let result = self.video.VideoProcessorBlt(&self.processor, output, 0, &streams);
             ManuallyDrop::drop(&mut streams[0].pInputSurface);
             result?;
-            Ok(to.clone())
+            let to = to.clone();
+            self.area = Some(area);
+            Ok(to)
         }
+    }
+}
+
+impl Area {
+    fn fits(&self, frame: &ID3D11Texture2D) -> bool {
+        let mut whole = D3D11_TEXTURE2D_DESC::default();
+        unsafe { frame.GetDesc(&mut whole) };
+        self.x + self.width <= whole.Width && self.y + self.height <= whole.Height
     }
 }
 
@@ -529,18 +541,26 @@ impl Worker {
         let context = context.clone();
         let Some((frame, texture)) = source.newest()? else { return Ok(()) };
         let arrival = frame.SystemRelativeTime().map(|t| clock::from_system(t.duration)).unwrap_or_else(|_| clock::now());
+        // Reading the strip waits for the card, which is busy with the game. The image is
+        // almost always where the last one was: it is asked for first, and one wait does for both.
+        let early = match &mut self.converter {
+            Some(converter) if self.wanted.video && arrival - self.last_image >= LEAST_GAP && self.encoder.as_ref().is_some_and(Encoder::ready) => {
+                converter.area.filter(|a| a.fits(&texture)).and_then(|area| Some((area, converter.convert(&texture, area).ok()?)))
+            }
+            _ => None,
+        };
         let found = source.strip(&context, &texture);
         let result = found.and_then(|found| {
             let Some((x, y, strip)) = found else { return Ok(()) };
             self.strip_at = Some(Instant::now());
             let _ = self.setup.events.send(Input::Strip(Box::new(strip.clone()), arrival));
-            self.image(&texture, x, y, &strip, arrival)
+            self.image(&texture, x, y, &strip, arrival, early)
         });
         let _ = frame.Close();
         result
     }
 
-    fn image(&mut self, frame: &ID3D11Texture2D, x: u32, y: u32, strip: &Strip, arrival: f64) -> Result<()> {
+    fn image(&mut self, frame: &ID3D11Texture2D, x: u32, y: u32, strip: &Strip, arrival: f64, early: Option<(Area, ID3D11Texture2D)>) -> Result<()> {
         if !self.wanted.video || strip.image.width < 60 || arrival - self.last_image < LEAST_GAP {
             return Ok(());
         }
@@ -567,9 +587,7 @@ impl Worker {
             return Ok(());
         }
         let area = Area { x: x + strip.image.x, y: y + strip.image.y, ..strip.image };
-        let mut whole = D3D11_TEXTURE2D_DESC::default();
-        unsafe { frame.GetDesc(&mut whole) };
-        if area.x + area.width > whole.Width || area.y + area.height > whole.Height {
+        if !area.fits(frame) {
             return Ok(());
         }
         if self.converter.as_ref().is_none_or(|c| c.size != (area.width, area.height)) {
@@ -581,7 +599,10 @@ impl Worker {
                 }
             }
         }
-        let ready = self.converter.as_mut().expect("just created").convert(frame, area)?;
+        let ready = match early {
+            Some((at, ready)) if at == area => ready,
+            _ => self.converter.as_mut().expect("just created").convert(frame, area)?,
+        };
         // The image belongs to the command that placed the camera for it.
         if let Some(command) = self.setup.commands.lock().unwrap_or_else(|e| e.into_inner()).find(&strip.place) {
             self.turn = Some(command.turn);
@@ -800,5 +821,40 @@ mod tests {
         check("the preferred one", encoder, &device, &context, &rx);
         let (_tx, rx) = channel();
         check("the one of Windows", Encoder::of_windows(&device, settings).unwrap(), &device, &context, &rx);
+    }
+
+    /// Images as the companion sends them, to time the decoder of a phone with
+    /// `tools/dev/DecoderTimes.java`: `VRCAM_STREAM=file cargo test a_stream -- --ignored`.
+    #[test]
+    #[ignore = "writes a file"]
+    fn a_stream_for_a_decoder() {
+        capture::init_thread();
+        let (device, context) = create_device().unwrap();
+        let area = Area { x: 38, y: 24, width: 996, height: 664 };
+        let mut converter = Converter::new(&device, &context, (area.width, area.height)).unwrap();
+        let (tx, rx) = channel();
+        let settings = Settings { width: WIDTH, height: HEIGHT, fps: FPS, bitrate: 20_000_000 };
+        let mut encoder = Encoder::new(&device, settings, move |s| {
+            let _ = tx.send(s);
+        })
+        .unwrap();
+        let mut out = Vec::new();
+        for i in 0..240i64 {
+            while !encoder.ready() {
+                encoder.signal(rx.recv_timeout(Duration::from_secs(3)).unwrap()).unwrap();
+            }
+            let image = converter.convert(&window(&device, area, i as u32), area).unwrap();
+            encoder.feed(&image, i * 166_667, i == 0).unwrap();
+            let done = loop {
+                if let Some(done) = encoder.take() {
+                    break done;
+                }
+                encoder.signal(rx.recv_timeout(Duration::from_secs(3)).unwrap()).unwrap();
+            };
+            // Each one with its length in front.
+            out.extend((done.data.len() as u32).to_be_bytes());
+            out.extend(&done.data);
+        }
+        std::fs::write(std::env::var("VRCAM_STREAM").unwrap(), out).unwrap();
     }
 }
