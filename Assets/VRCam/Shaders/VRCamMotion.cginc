@@ -54,7 +54,6 @@
 #define VRCAM_FLOW_CAP 0.75       // the most the color or the depth of one texel can say against a match
 #define VRCAM_FLOW_DEPTH 4.0      // what a doubling of the distance weighs
 #define VRCAM_FLOW_LAYER 0.12     // two distances this far apart (in doublings) are two different things: someone 20 cm in front of a wall, seen from 2 m
-#define VRCAM_FLOW_CHANGED 0.25   // a texel whose color differs by more than this is not the same as before
 #define VRCAM_FLOW_SAME 0.2       // a color or a distance that differs less than this is the same: the light on a thing changes a little as it moves
 #define VRCAM_FLOW_MATCH 0.5      // per texel: above this, two blocks are not the same thing
 #define VRCAM_FLOW_CLEAR 1.0      // a block moves by itself only if the camera explains it this much worse: one whole texel
@@ -155,11 +154,15 @@ float VRCamUnlike(float4 a, float4 b)
 // Only the texels that are that thing are compared. What is behind it is not
 // the same in both frames, because the thing moved in front of it: there it
 // only counts that the thing was not on that texel either, which is what
-// keeps its outline in place. What is in front of it says nothing.
+// keeps its outline in place. What is in front of it says nothing, in the
+// block or in the place it is compared with: whatever is nearer there hides
+// whether the thing was on that texel. Counted against the match, the edge
+// of a thing beside something nearer would slide along itself as far as that
+// nearer thing ends.
 float VRCamUnlikeOn(float4 a, float4 b, float mover)
 {
     float side = a.a - mover;
-    float outline = b.a - mover < VRCAM_FLOW_LAYER ? VRCAM_FLOW_CAP : 0.0;
+    float outline = abs(b.a - mover) < VRCAM_FLOW_LAYER ? VRCAM_FLOW_CAP : 0.0;
     return side > VRCAM_FLOW_LAYER ? outline : (side < -VRCAM_FLOW_LAYER ? 0.0 : VRCamUnlike(a, b));
 }
 
@@ -184,14 +187,20 @@ float4 VRCamSmall(bool thisFrame, float2 uv, float lod)
 //   the same        nothing to say
 //   nearer now      something arrived here: it moves
 //   farther now     something left and uncovered what is behind, which does not move
-//   another color   something moves along itself
-// A block where something arrived or moves along itself is looked for in the
-// frame before: where it came from. So is the back edge of what moves, where
-// part is as it was and the rest uncovers what was behind, as far as what
-// stays. A block that something only left is where that thing was: it is
-// looked for in this frame, where it went. Both are needed: the blocks where
-// the thing is now reach back to where its front was, and the blocks where it
-// was reach forward to where its back is now.
+//   another color   nothing to say either
+// Only the distance says that something moved. A color that changes where
+// nothing arrived and nothing left is a screen that plays, a light that
+// blinks or a material that changes: a search would find its like somewhere
+// and take the whole of what is at that distance along. What moves in front
+// of something as far as itself is therefore not followed, and is added as
+// the game draws it.
+// A block where something arrived is looked for in the frame before: where
+// it came from. So is the back edge of what moves, where part is as it was
+// and the rest uncovers what was behind, as far as what stays. A block that
+// something only left is where that thing was: it is looked for in this
+// frame, where it went. Both are needed: the blocks where the thing is now
+// reach back to where its front was, and the blocks where it was reach
+// forward to where its back is now.
 float4 VRCamFindFlow(float2 uv)
 {
     float2 centre = (floor(uv / VRCAM_FLOW_BLOCK) + 0.5) * VRCAM_FLOW_BLOCK;
@@ -206,11 +215,9 @@ float4 VRCamFindFlow(float2 uv)
     float4 was[16];
     float arrived = 0.0;
     float gone = 0.0;
-    float changed = 0.0;
     float same = 0.0;
     float arrivedZ = 1.0e9;
     float goneZ = 1.0e9;
-    float changedZ = 1.0e9;
     float sameZ = 1.0e9;
     for (int t = 0; t < 16; t++)
     {
@@ -222,7 +229,6 @@ float4 VRCamFindFlow(float2 uv)
         seen[t] = codeA;
         was[t] = codeB;
         float ratio = codeA.a - codeB.a;
-        float color = dot(abs(codeA.rgb - codeB.rgb), 1.0);
         float zA = exp2(codeA.a);
         float zB = exp2(codeB.a);
         if (ratio < -VRCAM_FLOW_LAYER)
@@ -235,19 +241,14 @@ float4 VRCamFindFlow(float2 uv)
             gone += 1.0;
             goneZ = min(goneZ, zB);
         }
-        else if (color > VRCAM_FLOW_CHANGED)
-        {
-            changed += 1.0;
-            changedZ = min(changedZ, zA);
-        }
         else
         {
             same += 1.0;
             sameZ = min(sameZ, zA);
         }
     }
-    bool moved = arrived + changed > 0.5;
-    float moverZ = arrived > 0.5 ? arrivedZ : changedZ;
+    bool moved = arrived > 0.5;
+    float moverZ = arrivedZ;
     if (!moved && gone > 0.5 && same > 0.5 && abs(log2(sameZ / goneZ)) < VRCAM_FLOW_LAYER * 1.5)
     {
         moved = true;
@@ -336,6 +337,21 @@ float4 VRCamFindFlow(float2 uv)
             pick = n;
         }
     }
+    // Something that moved is no longer where it came from, and was not yet
+    // where it went. Whatever only appears (a light that comes on, a thing
+    // that is switched on) finds its like somewhere else just as well, but
+    // its like was there before and still is: nothing came from it. So the
+    // place of the match is compared with itself in the other frame, where
+    // the camera leaves it.
+    float2 place = left ? mine + found * VRCAM_SMALL_TEXEL : mine - found * VRCAM_SMALL_TEXEL;
+    float2 held = left ? -still : still;
+    float stayed = 0.0;
+    for (int m = 0; m < 16; m++)
+    {
+        float2 o = (VRCamCell(m, 4.0) - 1.5) * VRCAM_SMALL_TEXEL;
+        stayed += VRCamUnlikeOn(VRCamCode(VRCamSmall(left, place + o, 0.0), grey), VRCamCode(VRCamSmall(!left, place + o + held, 0.0), grey), mover);
+    }
+
     // And between texels, where the match is best along each side.
     if (pick == 4)
     {
@@ -356,7 +372,8 @@ float4 VRCamFindFlow(float2 uv)
     // An edge that falls between two texels never matches itself exactly,
     // so a little better than the camera, or a little way off, says nothing.
     float2 apart = found - stillT;
-    bool known = dot(apart, apart) > VRCAM_FLOW_APART && best < VRCAM_FLOW_MATCH * 16.0 && best < 0.7 * unlike && unlike - best > VRCAM_FLOW_CLEAR;
+    bool known = dot(apart, apart) > VRCAM_FLOW_APART && best < VRCAM_FLOW_MATCH * 16.0 && best < 0.7 * unlike && unlike - best > VRCAM_FLOW_CLEAR
+        && best < 0.7 * stayed && stayed - best > VRCAM_FLOW_CLEAR;
     return known ? float4(found * 0.25, left ? 2.0 : 1.0, moverZ) : float4(0.0, 0.0, 0.0, 0.0);
 }
 

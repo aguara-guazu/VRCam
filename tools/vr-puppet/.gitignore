@@ -1,0 +1,11 @@
+# What the build of the driver leaves
+/driver/build/
+/dist/
+
+# The Python environment of the server
+/server/.venv/
+__pycache__/
+*.egg-info/
+
+# Backups of steamvr.vrsettings and the state of the switch
+/state/

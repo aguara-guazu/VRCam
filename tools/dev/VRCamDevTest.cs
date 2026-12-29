@@ -43,6 +43,7 @@ namespace VRCam.EditorTools.Dev
                 ShaderTest();
                 RenderTest();
                 TrailTest();
+                PatchTest();
                 AnimatorTest();
                 HoldTest();
                 StatsTest();
@@ -3957,6 +3958,261 @@ namespace VRCam.EditorTools.Dev
             }
 
             Log("trails: " + failures + " failures");
+        }
+
+        // ---- Trails: what must not show in a short exposure ------------------
+        // A photo of one frame, at full aperture and with a long lens, of a
+        // scene like a club: a dancer who sways a little behind a booth whose
+        // screens change their picture and whose lights blink, and someone
+        // much nearer, out of focus, in front of them. Nothing here moves far
+        // enough to leave a trail that is seen, so with the trail or without
+        // it the photo must be the same but for the few pixels the dancer
+        // moved. What changes without moving is not something that moves.
+        static void PatchTest()
+        {
+            Log("---- patches ----");
+            int failures = 0;
+            Action<string, bool> check = (what, ok) =>
+            {
+                Log((ok ? "ok    " : "WRONG ") + what);
+                if (!ok)
+                {
+                    failures++;
+                }
+            };
+
+            GameObject root;
+            NewSceneWithProp(out root);
+            foreach (string hidden in new[] { "Near", "Subject" })
+            {
+                GameObject.Find(hidden).SetActive(false);
+            }
+            Find(root, Spec.Rig).gameObject.SetActive(true);
+            Find(root, Spec.Local).gameObject.SetActive(true);
+            var pipeline = Find(root, Spec.Pipeline).GetComponent<MeshRenderer>().sharedMaterial;
+            var stateA = (RenderTexture)pipeline.GetTexture("_VRCamStateA");
+            var stateB = (RenderTexture)pipeline.GetTexture("_VRCamStateB");
+            var raw = (RenderTexture)pipeline.GetTexture("_VRCamRaw");
+            var flowTexture = (RenderTexture)pipeline.GetTexture("_VRCamFlow");
+            var pathTexture = (RenderTexture)pipeline.GetTexture("_VRCamPath");
+            foreach (var texture in new[] { stateA, stateB })
+            {
+                var previous = RenderTexture.active;
+                RenderTexture.active = texture;
+                GL.Clear(true, true, Color.clear);
+                RenderTexture.active = previous;
+            }
+            var cameras = SensorCameras(root, Spec.DefaultSensor);
+            var eye = Find(root, Spec.ViewScene).GetComponent<Camera>();
+            // 120 mm.
+            float zoom = Mathf.Log(120f / Spec.FocalMin) / Mathf.Log(Spec.FocalRatio);
+            foreach (string looking in Spec.LookingPaths())
+            {
+                Find(root, looking).GetComponent<Camera>().fieldOfView = Spec.FieldOfView(zoom);
+            }
+
+            // Manual, 1/50 s at f/1.4 and ISO 100, with the scene at the EV of
+            // those settings (gain 1), and the focus on the dancer by hand.
+            const float dancerAway = 6.3f;
+            pipeline.SetFloat("_Zoom", zoom);
+            pipeline.SetFloat("_Mode", 3f);
+            pipeline.SetFloat("_AutoISO", 0f);
+            pipeline.SetFloat("_Shutter", 32f / 54f);
+            pipeline.SetFloat("_Aperture", 0f);
+            pipeline.SetFloat("_ISO", 3f / 33f);
+            pipeline.SetFloat("_SceneEV", (20f / 3f - 4f) / 12f);
+            pipeline.SetFloat("_EVComp", 0.5f);
+            pipeline.SetFloat("_AFMode", 2f);
+            // The control goes from 0.25 m (4 diopters) to infinity.
+            pipeline.SetFloat("_Focus", 1f - (1f / dancerAway) / 4f);
+            pipeline.SetFloat("_AFArea", 0f);
+            pipeline.SetFloat("_Peaking", 0f);
+            pipeline.SetFloat("_Link", 1f);
+            pipeline.SetFloat("_Half", 0f);
+            pipeline.SetFloat("_Full", 0f);
+            pipeline.SetFloat("_Page", 0f);
+            pipeline.SetFloat("_Trail", 1f);
+
+            // Places are given as the lens sees them: across, up and away.
+            Func<string, Vector3, Vector3, Color, Color, GameObject> thing = (name, at, size, color, glow) =>
+            {
+                Box(name, PrimitiveType.Cube, eye.transform.TransformPoint(at), size, color);
+                var made = GameObject.Find(name);
+                if (glow.maxColorComponent > 0f)
+                {
+                    var material = made.GetComponent<MeshRenderer>().sharedMaterial;
+                    material.EnableKeyword("_EMISSION");
+                    material.SetColor("_EmissionColor", glow);
+                }
+                return made;
+            };
+            var cyan = new Color(0.05f, 0.75f, 1f);
+            thing("Backdrop", new Vector3(0f, 0f, 8.5f), new Vector3(6f, 4f, 0.1f), new Color(0.12f, 0.13f, 0.16f), Color.black);
+            thing("Booth", new Vector3(0f, -0.38f, 6f), new Vector3(1.5f, 0.42f, 0.3f), new Color(0.03f, 0.03f, 0.03f), Color.black);
+            var panels = new[]
+            {
+                thing("Screen L", new Vector3(-0.4f, -0.38f, 5.84f), new Vector3(0.5f, 0.28f, 0.01f), Color.black, cyan),
+                thing("Screen R", new Vector3(0.4f, -0.38f, 5.84f), new Vector3(0.5f, 0.28f, 0.01f), Color.black, cyan),
+            };
+            var lights = new GameObject[10];
+            for (int n = 0; n < lights.Length; n++)
+            {
+                lights[n] = thing("Light " + n, new Vector3(-0.63f + n * 0.14f, -0.13f, 5.84f), new Vector3(0.03f, 0.03f, 0.01f), Color.black, Color.HSVToRGB(n / 10f, 0.8f, 1f));
+            }
+            // The dancer has bands of two colors, so that a slide along its
+            // edge shows as much as one across it.
+            var dancer = new GameObject("Dancer").transform;
+            dancer.position = eye.transform.TransformPoint(new Vector3(0.05f, 0.08f, dancerAway));
+            for (int n = 0; n < 10; n++)
+            {
+                thing("Dancer " + n, new Vector3(0.05f, 0.08f - 0.3375f + n * 0.075f, dancerAway), new Vector3(0.3f, 0.075f, 0.2f), n % 2 == 0 ? new Color(0.45f, 0.26f, 0.16f) : new Color(0.08f, 0.3f, 0.4f), Color.black).transform.SetParent(dancer, true);
+            }
+            Vector3 dancerPlace = dancer.position;
+            // A metre from the lens, over the left screen and part of the dancer.
+            thing("Onlooker", new Vector3(-0.07f, -0.06f, 1f), new Vector3(0.1f, 0.16f, 0.05f), new Color(0.02f, 0.02f, 0.02f), Color.black);
+
+            const float dt = 1f / 45f;
+            Action<int> pose = frame =>
+            {
+                // 12 mm a frame, half a metre a second: ten pixels of the sensor.
+                dancer.position = dancerPlace + eye.transform.right * 0.012f * (frame - 15);
+                foreach (var panel in panels)
+                {
+                    panel.GetComponent<MeshRenderer>().sharedMaterial.SetColor("_EmissionColor", cyan * (frame % 2 == 0 ? 1f : 0.55f));
+                }
+                // One light is switched off and on, and another one goes dark
+                // and lights up, each among others like it that stay on.
+                lights[6].SetActive(frame % 2 == 1);
+                lights[8].GetComponent<MeshRenderer>().sharedMaterial.SetColor("_EmissionColor", frame % 2 == 1 ? Color.black : Color.HSVToRGB(0.8f, 0.8f, 1f));
+            };
+            for (int i = 0; i < 30; i++)
+            {
+                pose(0);
+                Frame(cameras, dt);
+            }
+
+            Color[] flows = null, paths = null;
+            int frames = 0;
+            Func<bool, Color[]> shoot = trail =>
+            {
+                pipeline.SetFloat("_Trail", trail ? 1f : 0f);
+                int frame = 0;
+                for (; frame < 14; frame++)
+                {
+                    pose(frame);
+                    Frame(cameras, dt);
+                }
+                pipeline.SetFloat("_Full", 1f);
+                for (; frame < 50; frame++)
+                {
+                    pose(frame);
+                    Frame(cameras, dt);
+                    var expo = ReadState(stateA)[1];
+                    if (trail && flows == null && expo.r > 0.5f && expo.r < 1.5f)
+                    {
+                        flows = ReadState(flowTexture);
+                        paths = ReadState(pathTexture);
+                    }
+                    if (expo.r > 1.5f)
+                    {
+                        break;
+                    }
+                }
+                pipeline.SetFloat("_Full", 0f);
+                frames = (int)Mathf.Round(ReadState(stateA)[12].a);
+                var held = ReadState(raw);
+                for (int i = 0; i < 6; i++)
+                {
+                    pose(frame);
+                    Frame(cameras, dt);
+                }
+                return held;
+            };
+            Action<Color[], string, float> save = (pixels, file, gain) =>
+            {
+                var shown = new Color[pixels.Length];
+                for (int i = 0; i < pixels.Length; i++)
+                {
+                    shown[i] = new Color(Mathf.LinearToGammaSpace(Mathf.Clamp01(pixels[i].r * gain)), Mathf.LinearToGammaSpace(Mathf.Clamp01(pixels[i].g * gain)), Mathf.LinearToGammaSpace(Mathf.Clamp01(pixels[i].b * gain)), 1f);
+                }
+                var picture = new Texture2D(raw.width, raw.height, TextureFormat.RGBA32, false, false);
+                picture.SetPixels(shown);
+                picture.Apply();
+                File.WriteAllBytes(Path.Combine(OutDir, file), picture.EncodeToPNG());
+                UnityEngine.Object.DestroyImmediate(picture);
+            };
+
+            var off = shoot(false);
+            int framesOff = frames;
+            var on = shoot(true);
+            int framesOn = frames;
+            pipeline.SetFloat("_Trail", 1f);
+            save(off, "patch_off.png", 1f);
+            save(on, "patch_on.png", 1f);
+
+            // How much each block of the search differs between the two, and
+            // where the dancer is: the blocks it touches, and two more around.
+            var differs = new Color[on.Length];
+            var sums = new float[Spec.FlowWidth * Spec.FlowHeight];
+            var counted = new int[sums.Length];
+            for (int y = 0; y < raw.height; y++)
+            {
+                for (int x = 0; x < raw.width; x++)
+                {
+                    int i = y * raw.width + x;
+                    var d = new Color(Mathf.Abs(on[i].r - off[i].r), Mathf.Abs(on[i].g - off[i].g), Mathf.Abs(on[i].b - off[i].b), 1f);
+                    differs[i] = d;
+                    int block = (y * Spec.FlowHeight / raw.height) * Spec.FlowWidth + x * Spec.FlowWidth / raw.width;
+                    sums[block] += (d.r + d.g + d.b) / 3f;
+                    counted[block]++;
+                }
+            }
+            save(differs, "patch_differs.png", 8f);
+            Vector3 low = eye.WorldToViewportPoint(dancerPlace - eye.transform.right * 0.17f - Vector3.up * 0.375f);
+            Vector3 high = eye.WorldToViewportPoint(dancerPlace + eye.transform.right * 0.17f + Vector3.up * 0.375f);
+            float worstAway = 0f, worstOn = 0f, sumAway = 0f;
+            int away = 0, badAway = 0, worstAt = 0;
+            for (int block = 0; block < sums.Length; block++)
+            {
+                int bx = block % Spec.FlowWidth, by = block / Spec.FlowWidth;
+                float differ = sums[block] / Mathf.Max(counted[block], 1);
+                bool near = bx >= Mathf.FloorToInt(low.x * Spec.FlowWidth) - 2 && bx <= Mathf.FloorToInt(high.x * Spec.FlowWidth) + 2
+                    && by >= Mathf.FloorToInt(low.y * Spec.FlowHeight) - 2 && by <= Mathf.FloorToInt(high.y * Spec.FlowHeight) + 2;
+                if (near)
+                {
+                    worstOn = Mathf.Max(worstOn, differ);
+                }
+                else
+                {
+                    if (differ > worstAway)
+                    {
+                        worstAt = block;
+                    }
+                    worstAway = Mathf.Max(worstAway, differ);
+                    sumAway += differ;
+                    away++;
+                    if (differ > 0.01f)
+                    {
+                        badAway++;
+                    }
+                }
+            }
+            int moving = flows == null ? -1 : flows.Count(f => f.b > 0.5f);
+            int crossed = paths == null ? -1 : paths.Count(p => p.b > 0.5f);
+            string some = flows == null ? string.Empty : string.Join(" ", flows.Select((f, n) => new { f, n }).Where(e => e.f.b > 0.5f).Take(16).Select(e => "[" + (e.n % Spec.FlowWidth) + "," + (e.n / Spec.FlowWidth) + ": " + F(e.f.r) + "," + F(e.f.g) + " kind " + F(e.f.b) + " z " + F(e.f.a) + "]").ToArray());
+            Log("one frame of 1/50 s at f/1.4 and 120 mm: " + framesOff + " and " + framesOn + " frames added; the dancer is on blocks " + Mathf.FloorToInt(low.x * Spec.FlowWidth) + " to " + Mathf.FloorToInt(high.x * Spec.FlowWidth) + " across and " + Mathf.FloorToInt(low.y * Spec.FlowHeight) + " to " + Mathf.FloorToInt(high.y * Spec.FlowHeight) + " up; blocks the search says move " + moving + ", blocks with a path " + crossed + ": " + some);
+            check("away from the dancer the trail changes nothing: the block that differs most " + F(worstAway) + " at " + (worstAt % Spec.FlowWidth) + "," + (worstAt / Spec.FlowWidth) + ", mean " + F(sumAway / Mathf.Max(away, 1)) + ", blocks above 0.01: " + badAway + " of " + away,
+                framesOn == framesOff && worstAway < 0.01f);
+            check("on the dancer it changes little: the block that differs most " + F(worstOn), worstOn < 0.05f);
+            // The dancer goes across, 12 mm a frame: no block may say it
+            // went another way, least of all along its own edge where the
+            // onlooker is beside it.
+            float came = (eye.WorldToViewportPoint(dancerPlace).x - eye.WorldToViewportPoint(dancerPlace - eye.transform.right * 0.012f).x) * Spec.FlowWidth;
+            var astray = flows == null ? null : flows.Select((f, n) => new { f, n }).Where(e => e.f.b > 0.5f && (Mathf.Abs(e.f.r - came) > 1f || Mathf.Abs(e.f.g) > 1f)).ToArray();
+            check("the dancer came " + F(came) + " blocks across and every block that moves says so: " + (astray == null ? "no search" : astray.Length + " say something else " + string.Join(" ", astray.Take(8).Select(e => "[" + (e.n % Spec.FlowWidth) + "," + (e.n / Spec.FlowWidth) + ": " + F(e.f.r) + "," + F(e.f.g) + "]").ToArray())),
+                astray != null && moving > 20 && astray.Length == 0);
+
+            Log("patches: " + failures + " failures");
         }
 
         // ---- The body: a phone, all screen at the front, pressed only by the pen --

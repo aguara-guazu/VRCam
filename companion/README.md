@@ -15,7 +15,7 @@ It does not modify the game or read its memory. It uses five paths: OSC, OSCQuer
 
 This file is the reference for whoever builds or maintains the app, in English. The guide for whoever uses it is in [English](../Assets/VRCam/README.md), [Spanish](../Assets/VRCam/README.es.md) and [Japanese](../Assets/VRCam/README.ja.md).
 
-> Status: it builds without warnings and passes its tests on this computer: 80 unit tests, an end-to-end self-test without VRChat, the window reading photos from a simulated prop, the OSCQuery connection against a simulated VRChat, the tab against a simulated SteamVR and the installer in its test variant. **It has not been tested inside VRChat or with a real SteamVR yet, and the real installer has not been run yet** (it asks for administrator rights). The "Unverified" section lists what is left to check.
+> Status: it builds without warnings and passes its tests on this computer: 83 unit tests, an end-to-end self-test without VRChat, the window reading photos from a simulated prop, the OSCQuery connection against a simulated VRChat, the tab against a simulated SteamVR and the installer in its test variant. The real installer has been run on the author's computer, and the app has been used with VRChat since. The "Unverified" section was written before that and has not been gone through entry by entry: an entry there may already be settled.
 
 ## Requirements
 
@@ -255,7 +255,7 @@ The prop brings five sensor sizes, all with a 3:2 ratio: 1620 × 1080, 2160 × 1
 
 - The app asks SteamVR how many pixels it renders each eye with (`GetRecommendedRenderTargetSize`, [`openvr.h`](https://github.com/ValveSoftware/openvr/blob/v1.23.7/headers/openvr.h)) and proposes the size with the closest number of pixels. For example, with 2016 × 2240 per eye it proposes 2700 × 1800. It checks it every 5 seconds and tells the prop with `VRCam/SensorAuto`.
 - The menu of the prop (*Settings → Sensor*) rules: on *Auto*, what the app proposes applies; any other value fixes that size.
-- Without SteamVR (desktop mode) or without the app, the prop uses 2160 × 1440.
+- Without SteamVR (desktop mode) or without the app, the prop uses 1620 × 1080.
 - `[sensor] max` sets a ceiling. Large sensors ask for more video memory and more pages per photo, that is, longer readouts.
 
 ### The connection to SteamVR

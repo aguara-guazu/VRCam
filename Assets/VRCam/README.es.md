@@ -11,8 +11,6 @@ VRCam tiene dos partes:
 
 Las dos están en inglés, español y japonés.
 
-> Estado: generada y verificada en el editor de Unity, incluida una pasada en modo Play con los contactos y las restricciones del SDK. La versión anterior a esta (cuerpo de teléfono, lápiz, pantalla táctil, soltar el teléfono) se usó dentro de VRChat, y de esa prueba salieron los cambios de esta. **Lo nuevo de esta versión todavía no se probó dentro de VRChat: la pantalla rediseñada (textos, vistas e idioma), tocar la imagen para enfocar, el disparo con el gatillo en los gestos que no son *Fist* y volver a tomar el teléfono tal como quedó.** El cuerpo es un modelo generado con Meshy.
-
 ## Requisitos
 
 Versiones con las que se verificó; otras pueden funcionar, pero no se probaron:
@@ -217,7 +215,7 @@ Límites:
 - El camino entre dos cuadros se toma como una línea recta.
 - Lo que se mueve más de un octavo del ancho de la imagen en un cuadro, o cambia mucho de aspecto de un cuadro al siguiente (algo que gira, una luz que parpadea), no se encuentra y se suma como lo dibujó el juego. Lo mismo ocurre con lo que se mueve menos de una tricentésima parte del ancho en un cuadro: sus copias quedan así de juntas.
 - Lo que un objeto en movimiento tapaba al empezar el cuadro, y la parte de ese objeto que algo de adelante tapa, salen de la copia pequeña del cuadro anterior, así que tienen menos nitidez.
-- La cámara distingue lo que se mueve de lo que tiene detrás por la distancia: a menos de una décima parte de esa distancia de una pared o del piso, parte de la pared o del piso se arrastra con el objeto.
+- La cámara reconoce lo que se mueve, y lo distingue de lo que tiene detrás, por la distancia. Lo que se mueve a menos de una décima parte de esa distancia de una pared o del piso no se sigue, y donde sí se sigue puede arrastrar consigo parte de la pared o del piso. Lo que cambia sin moverse (una pantalla, una luz que se enciende o se apaga) tampoco se sigue.
 - Donde dos cosas a distancias distintas se mueven sobre el mismo lugar, la estela es la de la más cercana.
 - Lo transparente, que no tiene profundidad, no se sigue.
 - En P y A la cámara dibuja la escena al tamaño del sensor durante poco más de un segundo desde el disparo. Si resuelve una exposición más larga, la foto sale igual de luminosa, pero lo que se mueve deja solo la estela de ese primer segundo. En S y M cuenta todo el tiempo.
@@ -278,7 +276,7 @@ El registro, en la parte de abajo de la ventana, dice el motivo. Los casos más 
 | La aplicación está en otro idioma | Clic derecho en el icono de la bandeja → *Idioma (Language)* |
 | El menú de la cámara está en otro idioma | Repita el paso 2 con el idioma que quiera y vuelva a subir el avatar |
 
-La referencia completa de la aplicación, con su archivo de configuración, está en `companion/README.md` del repositorio (en inglés).
+El archivo de configuración de la aplicación se abre desde el icono de la bandeja: clic derecho → *Abrir configuración*. Cada ajuste viene con un comentario que lo explica.
 
 ## Qué ven los demás
 
@@ -315,7 +313,3 @@ La memoria es la que el editor de Unity contabiliza para las texturas de proceso
 Los textos de la pantalla están dibujados con la tipografía Aileron, publicada con licencia CC0 1.0 ([dotcolon.net/font/aileron](https://dotcolon.net/font/aileron)). El paquete incluye solo la textura ya dibujada, no el archivo de la tipografía.
 
 Los iconos de la pantalla y del menú de expresiones son una sola familia. La mayoría proviene de [Lucide](https://lucide.dev) (licencia ISC; algunos de sus iconos derivan de Feather, con licencia MIT). El trípode, el bloqueo de giro, la compensación de exposición y las vistas de la pantalla están dibujados con el mismo estilo, y la notación de cámara está compuesta en Aileron. La licencia de Lucide está en `Icons/LUCIDE-LICENSE.txt`.
-
----
-
-Las notas para quien quiera modificar la cámara (regenerar el prefab, agregar un idioma, reemplazar el cuerpo) y la lista de lo que falta verificar dentro de VRChat están en la [versión en inglés](README.md), en la sección «For developers».

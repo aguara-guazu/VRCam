@@ -56,6 +56,9 @@ ExportedObj/
 # Unity3D generated file on crash reports
 sysinfo.txt
 
+# What tools/release/release.py puts together for the buyer
+/dist/
+
 # Builds
 *.apk
 *.aab

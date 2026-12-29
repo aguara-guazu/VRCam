@@ -1,6 +1,6 @@
 # Development tools
 
-They are not part of the package that is distributed. They live outside `Assets` so that Unity does not import them.
+They are not part of the package that is distributed. They live outside `Assets` so that Unity does not import them. What builds that package is in [`tools/release`](../release/README.md).
 
 | File | What it is for |
 | --- | --- |

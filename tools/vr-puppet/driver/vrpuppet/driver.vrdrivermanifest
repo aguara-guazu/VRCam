@@ -1,0 +1,9 @@
+{
+	"alwaysActivate": false,
+	"name": "vrpuppet",
+	"directory": "",
+	"resourceOnly": false,
+	"hmd_presence": [
+		"*.*"
+	]
+}

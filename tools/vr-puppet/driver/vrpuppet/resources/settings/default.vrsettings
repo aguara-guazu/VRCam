@@ -1,0 +1,19 @@
+{
+	"driver_vrpuppet": {
+		"enable": false,
+		"blocked_by_safe_mode": false,
+		"command_port": 39570,
+		"joystick_timeout_ms": 2000,
+		"hmd_enable": true,
+		"ipd": 0.063,
+		"display_frequency": 90.0,
+		"window_x": 0,
+		"window_y": 0,
+		"window_width": 1280,
+		"window_height": 720,
+		"render_width": 1440,
+		"render_height": 1600,
+		"fov_horizontal": 90.0,
+		"fov_vertical": 96.7
+	}
+}
