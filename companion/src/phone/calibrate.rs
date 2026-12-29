@@ -16,8 +16,13 @@ use super::wire::CodeSeen;
 const STEP: f64 = 0.03;
 /// Between the two ends of each turn that is compared.
 const STRIDE: usize = 12;
-/// How far apart the two clocks may be, in seconds.
-const CLOCKS: f64 = 0.15;
+/// How far apart the two clocks may be, in seconds: what a wireless headset says of its
+/// controllers may come late.
+const CLOCKS: f64 = 0.35;
+/// How much larger or smaller than it is the phone may take the room to be.
+const SIZES: (f64, f64) = (0.85, 1.18);
+/// Part of the movement that has to match.
+const LEAST_KEPT: f64 = 0.65;
 
 /// Turns the movement has to cover around at least two axes, in radians
 /// (typical deviation): with less, the joint of the two is not decided.
@@ -28,6 +33,10 @@ pub const ENOUGH_SPREAD: f64 = 0.35;
 /// Errors beyond which a calibration is not accepted.
 pub const WORST_PLACE: f64 = 0.015;
 pub const WORST_TURN: f64 = 0.026;
+/// The same once it was moved for long and it does not get better: a hand that
+/// gives a little is enough to use it, and better than nothing.
+pub const USABLE_PLACE: f64 = 0.03;
+pub const USABLE_TURN: f64 = 0.08;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Fit {
@@ -45,6 +54,11 @@ pub struct Fit {
 impl Fit {
     pub fn acceptable(&self) -> bool {
         self.place_error < WORST_PLACE && self.turn_error < WORST_TURN
+    }
+
+    /// Not as good as it could be, but it is the same movement.
+    pub fn usable(&self) -> bool {
+        self.place_error < USABLE_PLACE && self.turn_error < USABLE_TURN
     }
 
     /// One number to compare devices with: millimeters and tenths of a degree weigh alike.
@@ -106,7 +120,7 @@ fn clock_between(phone: &Track, device: &Track, from: f64, to: f64) -> Option<f6
         }
         (count * 10 > speeds.len() * 7).then(|| sum / count as f64)
     })?;
-    (least < spread * 0.35).then_some(clock)
+    (least < spread * 0.5).then_some(clock)
 }
 
 /// Joins the path of the phone with the one of a device held together with it.
@@ -119,14 +133,53 @@ pub fn fit(phone: &Track, device: &Track, from: f64, to: f64) -> Option<Fit> {
     join(phone, device, from, to, clock)
 }
 
-/// The two paths, given the time between their clocks.
+/// The two paths, given the time between their clocks. What does not match the
+/// rest is left out: a controller covered by the phone jumps for a moment.
 fn join(phone: &Track, device: &Track, from: f64, to: f64, clock: f64) -> Option<Fit> {
     let pairs: Vec<(Pose, Pose)> = moments(from, to, STEP).filter_map(|t| Some((device.at(t)?, phone.at(t - clock)?))).collect();
     if pairs.len() < 60 {
         return None;
     }
+    let mut kept = vec![true; pairs.len()];
+    let mut found = None;
+    for _ in 0..4 {
+        let (room, grip) = join_kept(&pairs, &kept)?;
+        let off: Vec<(f64, f64)> = pairs
+            .iter()
+            .map(|(d, p)| {
+                let (ours, theirs) = (*d * grip, room.place(*p));
+                (length(sub(ours.at, theirs.at)), ours.turn.angle_to(theirs.turn))
+            })
+            .collect();
+        let usual = |part: fn(&(f64, f64)) -> f64| {
+            let mut all: Vec<f64> = off.iter().map(part).collect();
+            all.sort_by(f64::total_cmp);
+            all[all.len() / 2]
+        };
+        let limits = ((3.0 * usual(|o| o.0)).max(0.006), (3.0 * usual(|o| o.1)).max(0.02));
+        let next: Vec<bool> = off.iter().map(|o| o.0 <= limits.0 && o.1 <= limits.1).collect();
+        let count = next.iter().filter(|k| **k).count();
+        // With less than that it is not the same movement.
+        if (count as f64) < pairs.len() as f64 * LEAST_KEPT {
+            return None;
+        }
+        let typical = |part: fn(&(f64, f64)) -> f64| (off.iter().zip(&next).filter(|(_, k)| **k).map(|(o, _)| part(o).powi(2)).sum::<f64>() / count as f64).sqrt();
+        found = Some(Fit { room, grip, clock, place_error: typical(|o| o.0), turn_error: typical(|o| o.1) });
+        if next == kept {
+            break;
+        }
+        kept = next;
+    }
+    found
+}
+
+/// The space of the phone in the room and how the phone sits on the device,
+/// from the pairs that are kept.
+fn join_kept(pairs: &[(Pose, Pose)], kept: &[bool]) -> Option<(Placement, Pose)> {
+    let good = || pairs.iter().zip(kept).filter(|(_, k)| **k).map(|(p, _)| p);
     // The same turn, seen from each of the two, gives how one sits on the other.
-    let steps = pairs.iter().zip(pairs.iter().skip(STRIDE)).filter_map(|(a, b)| {
+    let steps = (STRIDE..pairs.len()).filter(|&i| kept[i] && kept[i - STRIDE]).filter_map(|i| {
+        let (a, b) = (&pairs[i - STRIDE], &pairs[i]);
         let ours = (a.0.turn.inverse() * b.0.turn).vector();
         let theirs = (a.1.turn.inverse() * b.1.turn).vector();
         // Turns of almost half a turn could go either way.
@@ -136,53 +189,51 @@ fn join(phone: &Track, device: &Track, from: f64, to: f64, clock: f64) -> Option
     // The rest is a turn around the vertical: both know which way is down.
     let mut heading = 0.0;
     for _ in 0..4 {
-        let turn = math::average(pairs.iter().map(|(d, p)| d.turn * grip * p.turn.inverse()))?;
+        let turn = math::average(good().map(|(d, p)| d.turn * grip * p.turn.inverse()))?;
         let (yaw, tilt) = turn.heading();
         if tilt > 0.12 {
             return None;
         }
         heading = yaw;
-        grip = math::average(pairs.iter().map(|(d, p)| d.turn.inverse() * Quat::yaw(heading) * p.turn))?;
+        grip = math::average(good().map(|(d, p)| d.turn.inverse() * Quat::yaw(heading) * p.turn))?;
     }
     let turn = Quat::yaw(heading);
 
     // device · grip = room · phone, with the places unknown: a linear system of
     // where the phone is on the device, where the space of the phone starts and
     // its size, which should be 1.
-    let mut system = Normal::<7>::default();
-    for (d, p) in &pairs {
-        let seen = turn.rotate(p.at);
+    let solve = |size: Option<f64>| {
+        let mut system = Normal::<7>::default();
+        for (d, p) in good() {
+            let seen = turn.rotate(p.at);
+            for axis in 0..3 {
+                let mut row = [0.0; 7];
+                for (column, unit) in [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]].into_iter().enumerate() {
+                    row[column] = d.turn.rotate(unit)[axis];
+                }
+                row[3 + axis] = -1.0;
+                row[6] = -seen[axis];
+                system.add(row, -d.at[axis], 1.0);
+            }
+        }
+        // It is some 1, or exactly what is said.
+        system.add([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0], size.unwrap_or(1.0), if size.is_some() { 1.0e9 } else { 0.1 });
+        // A phone held together with a controller is near it: it settles what the
+        // movement does not decide, and nothing else.
         for axis in 0..3 {
             let mut row = [0.0; 7];
-            for (column, unit) in [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]].into_iter().enumerate() {
-                row[column] = d.turn.rotate(unit)[axis];
-            }
-            row[3 + axis] = -1.0;
-            row[6] = -seen[axis];
-            system.add(row, -d.at[axis], 1.0);
+            row[axis] = 1.0;
+            system.add(row, 0.0, 1.0e-3);
         }
+        system.solve()
+    };
+    let mut x = solve(None)?;
+    // Cut to its limits it changes where everything else is.
+    let size = x[6].clamp(SIZES.0, SIZES.1);
+    if size != x[6] {
+        x = solve(Some(size))?;
     }
-    system.add([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0], 1.0, 1.0);
-    // A phone held together with a controller is near it: it settles what the
-    // movement does not decide, and nothing else.
-    for axis in 0..3 {
-        let mut row = [0.0; 7];
-        row[axis] = 1.0;
-        system.add(row, 0.0, 1.0e-3);
-    }
-    let x = system.solve()?;
-    let size = x[6].clamp(0.95, 1.05);
-    let grip = Pose::new([x[0], x[1], x[2]], grip);
-    let room = Placement::new(size, [x[3], x[4], x[5]], turn);
-
-    let (mut place, mut turned) = (0.0, 0.0);
-    for (d, p) in &pairs {
-        let (ours, theirs) = (*d * grip, room.place(*p));
-        place += dot(sub(ours.at, theirs.at), sub(ours.at, theirs.at));
-        turned += ours.turn.angle_to(theirs.turn).powi(2);
-    }
-    let count = pairs.len() as f64;
-    Some(Fit { room, grip, clock, place_error: (place / count).sqrt(), turn_error: (turned / count).sqrt() })
+    Some((Placement::new(size, [x[3], x[4], x[5]], turn), Pose::new([x[0], x[1], x[2]], grip)))
 }
 
 /// The code on the monitor: how it is made and what its size should be.
@@ -547,5 +598,39 @@ pub mod tests {
         // The code now lies on the table: it is not where it was learned.
         let moved = CodeFit { pose: Pose::new(seen.pose.at, seen.pose.turn * Quat::from_vector([1.2, 0.0, 0.0])), ..seen };
         assert!(room_from_code(&learned, &moved).is_none());
+    }
+
+    /// What a real hand and a real headset do: each of these was turned down once.
+    #[test]
+    fn what_is_not_perfect_is_enough() {
+        let room = |size: f64| Placement::new(size, [1.5, 0.3, -0.8], Quat::yaw(2.1));
+        let check = |name: &str, clock: f64, size: f64, loose: f64, jumps: bool, most: f64| {
+            let (room, grip) = (room(size), Pose::new([0.03, 0.05, -0.08], Quat::from_unity_angles(20.0, -70.0, 100.0)));
+            let (mut phone, mut device, mut dice) = (Track::new(60.0), Track::new(60.0), Dice(0x1234_5678_9ABC_DEF1));
+            for i in 0..3500 {
+                let t = i as f64 * 0.004;
+                let held = wave(t * 0.6);
+                // Covered by the phone, the controller is lost and comes back elsewhere.
+                if !(jumps && t % 2.0 > 1.7) {
+                    let off = if jumps && t % 3.0 > 2.7 { [0.08, 0.03, 0.0] } else { [0.0; 3] };
+                    device.push(t, Pose::new(add(add(held.at, off), dice.vector(0.0008)), held.turn));
+                }
+                if i % 2 == 0 {
+                    let w = [loose * (t * 2.7).sin(), loose * (t * 1.9).cos(), loose * (t * 3.3).sin()];
+                    let seen = room.locate(held * Pose::new(add(grip.at, scale(w, 0.08)), grip.turn * Quat::from_vector(w)));
+                    phone.push(t - clock, Pose::new(add(seen.at, dice.vector(0.0008)), seen.turn));
+                }
+            }
+            let found = fit(&phone, &device, 1.0, 13.0).unwrap_or_else(|| panic!("{name}"));
+            assert!(found.usable(), "{name}: {found:?}");
+            let off = length(sub(found.room.apply([0.3, 0.2, 0.3]), room.apply([0.3, 0.2, 0.3])));
+            assert!(off < most, "{name}: {off} m");
+        };
+        check("a late headset", 0.25, 1.0, 0.0, false, 0.004);
+        check("a room taken for smaller", 0.0, 1.1, 0.0, false, 0.006);
+        check("a room taken for larger", 0.0, 0.9, 0.0, false, 0.006);
+        check("a hand that gives", 0.0, 1.0, 0.05, false, 0.015);
+        check("a controller that jumps", 0.0, 1.0, 0.0, true, 0.004);
+        check("all of it", 0.12, 1.05, 0.03, true, 0.025);
     }
 }

@@ -106,6 +106,11 @@ fn protect(data: &[u8], back: bool) -> Option<Vec<u8>> {
 }
 
 impl Store {
+    /// Where it is kept, for what goes next to it.
+    pub fn folder(&self) -> Option<&Path> {
+        self.path.as_deref()?.parent()
+    }
+
     /// Reads what was kept next to that configuration file. Without it, or if
     /// it belongs to another user or computer, a new key is made.
     pub fn open(config: Option<&Path>) -> Store {

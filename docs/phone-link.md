@@ -48,6 +48,13 @@ Each space `A` has a number, that the phone chooses. It is the same as long as
 its places mean the same: a room that was learned keeps its number from one day
 to the next. A change of number tells the companion to forget where it was.
 
+The body of the prop goes where the phone is, middle with middle, and not lens with
+lens: the prop is 21 cm long and does not shrink with the avatar as the movement does,
+so it would turn around one of its ends. No phone says where its lens is; it is taken
+to be 58 mm from the middle (`PHONE_LENS`). The view is therefore some centimeters
+from the one of the real lens. While the phone only knows how it turns, it turns around
+its middle too.
+
 Without a headset, or without a calibration, `W_T_A` is set directly
 (**free mode**): the camera starts a little below the eyes and 0.35 m in front
 of them, and the movement of the phone is added to that. A stick on the screen
@@ -278,12 +285,18 @@ see `slam/README.md`). Then it has to know where that is for the headset.
 or the headset, and both are moved for five seconds or more, turning around two
 axes at least. Two rigid paths of the same movement: the turns of each give how
 one sits in the other, and then a linear system gives the displacements
-(`P_T_ctrl · X = P_T_A · A_T_C`), with both spaces upright and a scale from 0.95
-to 1.05. The device is chosen by itself: the one whose path fits. The time
-between the two clocks is the one with the least error, up to 0.15 s. More than
-15 mm or 1.5 degrees of error is rejected. What counts is the last twelve seconds
+(`P_T_ctrl · X = P_T_A · A_T_C`), with both spaces upright and a scale from 0.85
+to 1.18. The device is chosen by itself: the one whose path fits. The time
+between the two clocks is the one with the least error, up to 0.35 s: a wireless
+headset may say late where its controllers are. What does not match the rest is left
+out, up to a third of it: the phone covers the controller and it jumps. Up to 15 mm and
+1.5 degrees of error it is taken at once; after nine seconds, up to 30 mm and 4.6
+degrees, because a hand gives a little and that is enough to use it. What counts is the last twelve seconds
 or, if they do not match, the last five and a half: a hand that slipped only
 costs the time to do it again.
+
+**When it does not work**, the last eight attempts are next to the configuration of the
+companion, `vrcam-calibration-1.txt` the newest: what each device gave, and both paths.
 
 **The next day** nothing has to be done: the phone recognizes the room, its
 space has the number it had, and the companion kept where that is

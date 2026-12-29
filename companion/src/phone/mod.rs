@@ -43,6 +43,8 @@ use windows::Win32::Media::{timeBeginPeriod, timeEndPeriod};
 use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_HIGHEST};
 
 /// Photos the phone can still ask for whole.
+/// Attempts to calibrate that are kept.
+const ATTEMPTS: usize = 8;
 const PHOTOS: usize = 30;
 /// Between two readings of the devices of SteamVR.
 const POSE_GAP: f64 = 0.0035;
@@ -409,12 +411,24 @@ impl Worker {
                     }
                     Effect::Fetch(number) => self.fetch(number),
                     Effect::Log(text) => app::log(&text),
+                    Effect::Attempt(text) => self.keep_attempt(&text),
                 }
             }
         }
         if self.shared && !self.engine.summary().moving {
             self.tell_share(None);
         }
+    }
+
+    /// The last attempts to calibrate are kept next to the configuration.
+    fn keep_attempt(&mut self, text: &str) {
+        app::log(text.lines().take_while(|l| !l.starts_with('#')).collect::<Vec<_>>().join("; ").as_str());
+        let Some(folder) = self.engine.folder() else { return };
+        let name = |n: usize| folder.join(format!("vrcam-calibration-{n}.txt"));
+        for n in (1..ATTEMPTS).rev() {
+            let _ = std::fs::rename(name(n), name(n + 1));
+        }
+        let _ = std::fs::write(name(1), text);
     }
 
     /// Parameters for the prop. The ones that go together arrive together.

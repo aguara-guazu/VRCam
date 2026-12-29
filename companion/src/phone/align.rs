@@ -18,6 +18,9 @@ use std::collections::VecDeque;
 pub const RANGE: f64 = 100.0;
 /// Where the lens is in the prop: `Spec.LensFront` in `VRCamSpec.cs`.
 pub const LENS: V3 = [-0.076, 0.018, 0.009_15];
+/// Where the lens is in a real phone, from its middle, in landscape with its top
+/// at the left. No phone says it: it is about there in all of them.
+pub const PHONE_LENS: V3 = [-0.058, 0.018, 0.004];
 
 /// Longest hole between two samples that is filled in.
 const LONGEST_GAP: f64 = 0.12;
@@ -55,6 +58,10 @@ impl Track {
 
     pub fn span(&self) -> Option<(f64, f64)> {
         Some((self.samples.front()?.0, self.samples.back()?.0))
+    }
+
+    pub fn since(&self, time: f64) -> impl Iterator<Item = (f64, Pose)> + '_ {
+        self.samples.iter().copied().filter(move |(t, _)| *t >= time)
     }
 
     pub fn last(&self) -> Option<(f64, Pose)> {
@@ -116,6 +123,17 @@ pub fn place_for(stage: &Placement, camera: Pose, left_handed: bool) -> Option<[
     let at = scale(inner.at, 1.0 / RANGE);
     let place = [at[0] as f32, at[1] as f32, at[2] as f32, part(yaw), part(pitch), part(roll)];
     (at.iter().all(|v| v.abs() < 0.99) && place.iter().all(|v| v.is_finite())).then_some(place)
+}
+
+/// Where the camera of the prop goes for its body to be where the real phone is,
+/// middle with middle. The prop is larger than a phone, and more so for a small
+/// avatar: with the lenses together it would turn around one of its ends, and
+/// not around the hand that holds it. `phone` is the real lens in the world and
+/// `size` how much a meter of the user is there.
+pub fn camera_for(phone: Pose, size: f64, prop: f64, left_handed: bool) -> Pose {
+    let middle = sub(phone.at, phone.turn.rotate(scale(PHONE_LENS, size)));
+    let body = phone.turn * inside(left_handed).inverse();
+    Pose::new(add(middle, body.rotate(scale(LENS, prop))), phone.turn)
 }
 
 /// What the animator of the prop makes of one of the three parameters of the

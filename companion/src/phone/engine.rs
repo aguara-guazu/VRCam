@@ -40,6 +40,8 @@ const STICK_SPEED: f64 = 1.6;
 /// A new place is reached in this time.
 const SLIDE: f64 = 0.25;
 const LONGEST_CALIBRATION: f64 = 40.0;
+/// From here on what is good enough to be used is taken.
+const PATIENCE: f64 = 9.0;
 /// Readings of SteamVR farther apart than this, in seconds, say nothing of how
 /// fast something moved.
 const AT_ONCE: f64 = 0.03;
@@ -76,6 +78,8 @@ pub enum Effect {
     /// The whole photo with that number was asked for.
     Fetch(u32),
     Log(String),
+    /// How an attempt to calibrate went, whole, to look at it afterwards.
+    Attempt(String),
 }
 
 /// How well it is known where the phone is.
@@ -147,6 +151,8 @@ struct Guest {
     /// Where it was in its own space, by this clock.
     track: Track,
     space: i64,
+    /// Its middle when the place was last known: without it, what turns is the phone and not its lens.
+    middle: Option<V3>,
     gone: Option<f64>,
 }
 
@@ -322,6 +328,11 @@ impl Engine {
         self.store.forget();
     }
 
+    /// Where its things are kept.
+    pub fn folder(&self) -> Option<&std::path::Path> {
+        self.store.folder()
+    }
+
     pub fn summary(&self) -> Summary {
         Summary {
             phone: self.guest.as_ref().filter(|g| g.gone.is_none()).map(|g| g.model.clone()),
@@ -422,7 +433,7 @@ impl Engine {
             Some(g) => (g.track, g.space, g.model, g.wants_camera, g.wants_video),
             None => (Track::new(30.0), 0, String::new(), false, false),
         };
-        self.guest = Some(Guest { number, model, wants_camera, wants_video, offset: None, guessed: i64::MAX, pose: None, track, space, gone: None });
+        self.guest = Some(Guest { number, model, wants_camera, wants_video, offset: None, guessed: i64::MAX, pose: None, track, space, middle: None, gone: None });
         self.told = None;
         self.changed = self.params.keys().cloned().collect();
         self.values_at = 0.0;
@@ -467,10 +478,16 @@ impl Engine {
                     guest.space = id;
                     guest.track.clear();
                     guest.pose = None;
+                    guest.middle = None;
                     if !first || !matches!(self.anchor, Anchor::None) {
                         self.anchor = Anchor::None;
                         self.moved = math::ZERO;
-                        self.drop_calibration();
+                        // Whoever is moving it goes on: it only starts counting again.
+                        if let Some(Calibration::Device { since, .. }) = &mut self.calibration {
+                            *since = now;
+                        } else {
+                            self.drop_calibration();
+                        }
                     }
                     self.as_last_time(now);
                 }
@@ -553,11 +570,17 @@ impl Engine {
         ((pose.time_ns as i64 + offset) as f64 * 1.0e-9).min(now)
     }
 
-    fn pose(&mut self, pose: PhonePose, now: f64) {
+    fn pose(&mut self, mut pose: PhonePose, now: f64) {
         let Some(guest) = &mut self.guest else { return };
         let moment = Engine::moment(guest, &pose, now);
         if guest.pose.is_some_and(|(last, _)| moment < last - 0.5) {
             guest.track.clear();
+        }
+        let lens = pose.pose.turn.rotate(align::PHONE_LENS);
+        match (pose.tracking, guest.middle) {
+            // While it only knows how it turns, it turns in the hand.
+            (Tracking::Turning, Some(middle)) => (pose.pose.at, pose.velocity) = (add(middle, lens), math::ZERO),
+            _ => guest.middle = Some(sub(pose.pose.at, lens)),
         }
         if pose.tracking == Tracking::Full {
             guest.track.push(moment, pose.pose);
@@ -601,7 +624,8 @@ impl Engine {
     fn send_camera(&mut self, now: f64) {
         let (Some(phone), Some(space), Some((stage, _)), Some((strip, _))) = (self.phone_now(now), self.phone_space(now), self.stage, &self.strip) else { return };
         let left_handed = strip.flags & flag::LEFT_HANDED != 0;
-        let place = align::place_for(&stage, space.place(phone), left_handed);
+        let camera = align::camera_for(space.place(phone), space.scale, stage.scale, left_handed);
+        let place = align::place_for(&stage, camera, left_handed);
         // Too far for the parameters: the stage is frozen again, closer.
         if place.is_none_or(|p| align::reach(&p) > FAR) && now - self.renewed_at > 4.0 {
             self.renewed_at = now;
@@ -837,6 +861,9 @@ impl Engine {
     }
 
     fn calibrate(&mut self, how: &str, now: f64) {
+        if let Some(Calibration::Device { since, .. }) = self.calibration {
+            self.keep_attempt("cancelled", since, now);
+        }
         self.drop_calibration();
         self.calibration = match how {
             "device" => Some(Calibration::Device { since: now, tried: now }),
@@ -865,6 +892,31 @@ impl Engine {
     fn end_calibration(&mut self, event: Value) {
         self.drop_calibration();
         self.tell(event);
+    }
+
+    /// Everything there was to calibrate with, so that when it does not work it can be known why.
+    fn keep_attempt(&mut self, verdict: &str, since: f64, now: f64) {
+        use std::fmt::Write;
+        let Some(guest) = &self.guest else { return };
+        let (from, to) = ((since + 0.3).max(now - 12.0), now - 0.25);
+        let mut text = format!("{verdict} after {:.1} s\nphone {} space {}\n", now - since, guest.model, guest.space);
+        let turned = |track: &Track| calibrate::covered(track, from, to).map(|v| v.to_degrees().round());
+        let _ = writeln!(text, "phone turned {:?}", turned(&guest.track));
+        for (index, device) in &self.devices {
+            let _ = write!(text, "device {index} {} turned {:?}: ", device.class.name(), turned(&device.track));
+            let _ = match calibrate::fit(&guest.track, &device.track, from, to) {
+                Some(f) => writeln!(text, "{:.1} mm, {:.2} degrees, clock {:.3} s, size {:.3}", f.place_error * 1e3, f.turn_error.to_degrees(), f.clock, f.room.scale),
+                None => writeln!(text, "it does not match"),
+            };
+        }
+        text.push_str("# who time x y z qx qy qz qw\n");
+        for (who, track) in std::iter::once(("phone".to_owned(), &guest.track)).chain(self.devices.iter().map(|(i, d)| (i.to_string(), &d.track))) {
+            for (time, pose) in track.since(from - 0.5) {
+                let ([x, y, z], [a, b, c, d]) = (pose.at, [pose.turn.x, pose.turn.y, pose.turn.z, pose.turn.w]);
+                let _ = writeln!(text, "{who} {:.4} {x:.5} {y:.5} {z:.5} {a:.6} {b:.6} {c:.6} {d:.6}", time - from);
+            }
+        }
+        self.out.push(Effect::Attempt(text));
     }
 
     /// Looks at how the calibration is going, a few times a second.
@@ -915,9 +967,11 @@ impl Engine {
                     .iter()
                     .filter_map(|d| calibrate::fit(&guest.track, &d.track, from, to).map(|f| (d.class, f)))
                     .min_by(|a, b| a.1.error().total_cmp(&b.1.error()))
-                    .filter(|(_, f)| f.acceptable())
+                    .filter(|(_, f)| f.acceptable() || now - since > PATIENCE && f.usable())
             });
             if let Some((class, fit)) = best {
+                self.keep_attempt("done", since, now);
+                let Some(guest) = &self.guest else { return };
                 let (mm, degrees) = (fit.place_error * 1000.0, fit.turn_error.to_degrees());
                 let space = guest.space;
                 self.settle(fit.room, now);
@@ -938,6 +992,7 @@ impl Engine {
         }
         if now - since > LONGEST_CALIBRATION {
             let why = event["hint"].take();
+            self.keep_attempt("failed", since, now);
             self.end_calibration(json!({ "is": "calibration", "how": "device", "state": "failed", "why": why }));
             return;
         }
@@ -1225,6 +1280,7 @@ mod tests {
         params: [f32; 6],
         stage: Option<Placement>,
         left_handed: bool,
+        tracking: Tracking,
         avatar: f64,
         /// Orders on their way to the game, and frames on their way back.
         orders: Vec<(f64, Vec<(&'static str, Arg)>)>,
@@ -1267,6 +1323,7 @@ mod tests {
                 params: [0.0, 0.0, 0.0, 0.5, 0.5, 0.5],
                 stage: None,
                 left_handed: false,
+                tracking: Tracking::Full,
                 avatar: 1.1,
                 orders: Vec::new(),
                 frames: Vec::new(),
@@ -1297,7 +1354,7 @@ mod tests {
 
         /// Where the camera should be: where the phone is.
         fn truth(&self, t: f64) -> Pose {
-            self.world.place(self.center * (self.phone)(t))
+            align::camera_for(self.world.place(self.center * (self.phone)(t)), self.world.scale, self.avatar, self.left_handed)
         }
 
         /// Where the game puts it.
@@ -1402,9 +1459,10 @@ mod tests {
                     let shake = self.dice.vector(0.0003);
                     let seen = PhonePose {
                         time_ns: ((taken - OFFSET) * 1.0e9) as u64,
-                        tracking: Tracking::Full,
-                        pose: Pose::new(add(pose.at, shake), pose.turn),
-                        velocity: scale(sub(pose.at, before.at), 250.0),
+                        tracking: self.tracking,
+                        // Without the place, the app says always the same one.
+                        pose: Pose::new(if self.tracking == Tracking::Full { add(pose.at, shake) } else { [0.0; 3] }, pose.turn),
+                        velocity: if self.tracking == Tracking::Full { scale(sub(pose.at, before.at), 250.0) } else { [0.0; 3] },
                         turning: scale((before.turn.inverse() * pose.turn).vector(), 250.0),
                     };
                     self.engine.handle(Input::Phone(1, FromPhone::Pose(seen)), t);
@@ -1453,6 +1511,30 @@ mod tests {
             self.engine.handle(Input::Param("On".into(), Arg::Bool(true)), self.now);
             self.say(json!({ "do": "camera", "on": true }));
             self.run(1.0);
+        }
+    }
+
+    #[test]
+    fn prop_turns_around_the_middle_of_the_phone() {
+        // Turned in the hand, with the place known and without it.
+        for tracking in [Tracking::Full, Tracking::Turning] {
+            let mut play = Play::new();
+            play.take_camera();
+            let turned = |t: f64| Quat::from_unity_angles(50.0 * (t * 1.3).sin(), 30.0 * (t * 0.9).cos(), 40.0 * (t * 1.1).sin());
+            play.tracking = tracking;
+            play.phone = Box::new(move |t| Pose::new(add([0.1, 1.3, 0.4], turned(t).rotate(align::PHONE_LENS)), turned(t)));
+            play.run(1.0);
+            let middle = |play: &Play| {
+                let p = play.params.map(|v| v as f64);
+                play.stage.unwrap().place(Pose::new(scale([p[0], p[1], p[2]], align::RANGE), Quat::IDENTITY)).at
+            };
+            let first = middle(&play);
+            let mut worst = 0.0f64;
+            for _ in 0..200 {
+                play.run(0.03);
+                worst = worst.max(length(sub(middle(&play), first)));
+            }
+            assert!(worst < 0.012, "{tracking:?}: the middle went {worst} m away");
         }
     }
 
