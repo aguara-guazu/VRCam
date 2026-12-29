@@ -4,12 +4,13 @@
 
 A working photo camera, shaped like a large phone, to carry in the hand: shutter speed, aperture, ISO, 16 to 200 mm zoom, autofocus with a half press of the trigger or a touch on the image, depth of field, and a touch screen with live view, exposure data and photo review, used with a pen on the index finger of the other hand. It can be let go, to stay in the air like a camera on a tripod, and it has a self-timer. PC only.
 
-VRCam has two parts:
+VRCam has two parts, and a third one for whoever wants it:
 
 - **The camera**, which goes on the avatar. It is this Unity package.
 - **VRCam Companion**, a Windows app that saves the photos as RAW files, makes the controller vibrate and chooses the sensor size from the headset. It has its own installer. The camera also works without it, with fewer features (see "Saving the photos").
+- **VRCam for Android**, an app that turns a real phone into the camera (see "Using a real phone as the camera").
 
-Both are in English, Spanish and Japanese.
+All of them are in English, Spanish and Japanese.
 
 ## Requirements
 
@@ -27,7 +28,7 @@ Run `VRCamCompanion-Setup-<version>.exe`.
 1. **Choose the language**: English, Español or 日本語. The installer continues in that language and the app opens in it.
 2. Accept the request for administrator rights and follow the steps.
 
-The installer copies the app to `C:\Program Files\VRCam Companion`, creates its shortcut in the Start menu and adds a Windows firewall rule, `VRCam Companion (mDNS)`, so that VRChat can find the app on this computer. The rule allows inbound UDP traffic to port 5353, to the app only and from the local network only.
+The installer copies the app to `C:\Program Files\VRCam Companion`, creates its shortcut in the Start menu and adds two Windows firewall rules, to the app only and from the local network only: `VRCam Companion (mDNS)`, inbound UDP traffic to port 5353, so that VRChat can find the app on this computer; and `VRCam Companion (phone)`, inbound traffic to port 29570, for a phone. That port stays closed until you connect one.
 
 The installer is not signed, so Windows shows the request for administrator rights with a yellow background and may show a SmartScreen warning. That is expected for now.
 
@@ -68,7 +69,7 @@ Open **VRCam Companion** from the Start menu (before or after VRChat, it does no
 | Mode | P, A, S or M |
 | Exposure | Shutter speed, aperture, ISO, auto ISO, exposure compensation and scene light |
 | Focus | AF-S, AF-C, MF, manual focus, center spot and focus peaking |
-| Tripod | Leave it here, selfie, self-timer (off, 3, 5, 10, 20 or 30 s), grip to hold and free grip |
+| Tripod | Leave it here, selfie, self-timer (off, 3, 5, 10, 20 or 30 s), grip to hold, free grip and real phone (on while a real phone is the camera; turning it off takes the camera back to the hand) |
 | Settings | Left-handed, silent, lock rotation, desktop view, VRChat camera, Spanish screen, sensor size and interface (what the screen shows) |
 
 ### Trigger
@@ -259,6 +260,7 @@ For levels 1 (photo route) and 2, the prop has to be less than about 60 cm from 
 - **RAW folder**: *Change…* moves the RAW files to another folder, for example on another disk. It applies from the next photo.
 - Closing the window does not close the app: it stays in the system tray and keeps saving photos. *Quit* is in the menu of the tray icon.
 - **Start with Windows**: checkbox in the window. It is off by default.
+- **Phone as camera**: *Connect phone…* shows the code a phone reads to connect. *Forget* closes the way in for the phones that were connected.
 - With SteamVR open, the same interface appears as a **VRCam** tab in the dashboard.
 
 ### If something does not work
@@ -278,9 +280,34 @@ The log, at the bottom of the window, says why. The most common cases:
 
 The configuration file of the app opens from the tray icon: right click → *Open configuration*. Every setting comes with a comment that explains it.
 
+## Using a real phone as the camera
+
+With the app VRCam for Android your phone takes the place of the camera: where the phone is in your room, the camera is in the world. Its screen shows what the camera sees, and from it you change the settings, focus by touching the image, and shoot.
+
+It needs Android 10 or later, VRCam Companion on the computer, and the phone on the same network as the computer. The avatar has to be uploaded with this version of the camera or a later one.
+
+1. **Connect it.** In VRCam Companion, press *Connect phone…* and read the code with the app. Only once.
+2. **Let it learn the room.** Move the phone slowly for some twenty seconds, as if filming the room, with a step to the side. Only the first time in each room. The images of its camera never leave the phone.
+3. **Place it in the game.** Hold the phone and a controller firmly together and move them for five seconds, tilting and turning them, with the headset awake. The next day the phone recognizes the room and this step is not needed. If the camera is not where the phone is, for example after setting up the headset again, repeat it from the settings of the app.
+4. Open VRChat with the avatar and turn the camera on, from the app or from the menu.
+
+After placing it, the app offers to learn where the code of the monitor is. If you accept, when the phone has to learn the room again from the beginning, looking at that code from a few places is enough to place it, without a controller, as long as the monitor stays where it is. If what changed is the setup of the headset, it takes the controller.
+
+Good to know:
+
+- **Do not minimize the window of VRChat.** The image comes from there. It can be behind other windows. Meanwhile, that window shows what the camera sees; the headset shows the game as always.
+- In the headset, the camera is where your phone is, so you can find it with your hand.
+- Hold it lying down or upright: the signs and the photos turn with it, and a photo taken upright is saved upright.
+- **Without a headset**, or without placing it, the camera starts in front of the avatar and follows the movements of the phone from there. The stick on the screen takes it farther.
+- The phone knows where it is by looking at the room. With little light, in front of a plain wall or with its camera covered it loses its place after two or three seconds, and finds it again as soon as it sees something it knows.
+- *Tripod → Real phone*, in the menu, gives the camera back to your hand at any moment.
+- The Wi-Fi decides how late the image arrives. The app shows the delay in its settings.
+
+If the phone does not find the computer: both have to be on the same network, and that network has to let its devices talk to each other, which many guest networks do not. Check also that the rule `VRCam Companion (phone)` is in the Windows firewall.
+
 ## What the others see
 
-The other players see the phone, its screen on standby and the pen, and hear the shutter (except in silent mode). When the phone is let go they see it stay in the air. When it is taken again as it was, each player's client works that grip out from what it sees at that moment, so it may not match exactly what the wearer sees (not checked inside VRChat). During the self-timer they see the lamp blink and hear the tick once a second. The cameras, the processing textures, the live screen and the touch controls exist only for whoever uses it.
+The other players see the phone, its screen on standby and the pen, and hear the shutter (except in silent mode). When the phone is let go they see it stay in the air. When it is taken again as it was, each player's client works that grip out from what it sees at that moment, so it may not match exactly what the wearer sees (not checked inside VRChat). During the self-timer they see the lamp blink and hear the tick once a second. The cameras, the processing textures, the live screen and the touch controls exist only for whoever uses it. While a real phone is the camera, the others see it in your hand and not where the phone is.
 
 ## Impact on performance
 
@@ -292,7 +319,7 @@ Measured with the calculator of SDK 3.10.6 on a test avatar; these are the value
 | Meshes | 3 | 4 |
 | Material slots | 4 | 4 |
 | Audio sources | 1 | 1 |
-| Constraints | 5 | 100 |
+| Constraints | 6 | 100 |
 | Contacts | 0: the 34 of the touch screen, of the grip and of the level are local only, and the calculator does not count them ([contacts](https://creators.vrchat.com/avatars/avatar-dynamics/contacts/)) | 8 |
 | Texture memory | 4.8 MB (the processing textures are not counted) | 40 MB |
 

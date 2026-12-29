@@ -518,6 +518,69 @@ MonoBehaviour:
     useCustomLerpDuration: 0
     customLerpDuration: 0
     flippedRepresentation: 0
+  - name: VRCam/Phone
+    valueType: 2
+    saved: 0
+    defaultValue: 0
+    networkSynced: 0
+    bitWidth: 8
+    useCustomLerpDuration: 0
+    customLerpDuration: 0
+    flippedRepresentation: 0
+  - name: VRCam/PhX
+    valueType: 1
+    saved: 0
+    defaultValue: 0
+    networkSynced: 0
+    bitWidth: 8
+    useCustomLerpDuration: 0
+    customLerpDuration: 0
+    flippedRepresentation: 0
+  - name: VRCam/PhY
+    valueType: 1
+    saved: 0
+    defaultValue: 0
+    networkSynced: 0
+    bitWidth: 8
+    useCustomLerpDuration: 0
+    customLerpDuration: 0
+    flippedRepresentation: 0
+  - name: VRCam/PhZ
+    valueType: 1
+    saved: 0
+    defaultValue: 0
+    networkSynced: 0
+    bitWidth: 8
+    useCustomLerpDuration: 0
+    customLerpDuration: 0
+    flippedRepresentation: 0
+  - name: VRCam/PhYaw
+    valueType: 1
+    saved: 0
+    defaultValue: 0.5
+    networkSynced: 0
+    bitWidth: 8
+    useCustomLerpDuration: 0
+    customLerpDuration: 0
+    flippedRepresentation: 0
+  - name: VRCam/PhPitch
+    valueType: 1
+    saved: 0
+    defaultValue: 0.5
+    networkSynced: 0
+    bitWidth: 8
+    useCustomLerpDuration: 0
+    customLerpDuration: 0
+    flippedRepresentation: 0
+  - name: VRCam/PhRoll
+    valueType: 1
+    saved: 0
+    defaultValue: 0.5
+    networkSynced: 0
+    bitWidth: 8
+    useCustomLerpDuration: 0
+    customLerpDuration: 0
+    flippedRepresentation: 0
   - name: VRCam/Lang
     valueType: 0
     saved: 1

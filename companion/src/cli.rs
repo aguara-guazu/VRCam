@@ -8,7 +8,8 @@ use crate::output::Folders;
 use crate::status::{self, Action, Light, Row, Snapshot, Status};
 use crate::ui::{self, Canvas};
 use crate::vr::{self, Hand};
-use crate::{capture, demo, dng, osc, output, protocol, selftest, t, vrclog, wintime};
+use crate::{capture, demo, dng, osc, output, phone, protocol, selftest, t, vrclog, wintime};
+use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -33,12 +34,20 @@ Commands:
   selftest       End-to-end test with a window of its own, without VRChat.
   prop-sim [S]   Simulates the prop for S seconds (10 by default), to test the
                  app with a window against it.
+  phone-sim [S]  Simulates the game with the prop in phone mode for S seconds
+                 (60 by default), to test the app and a phone without VRChat.
+  phone-code FILE [ADDRESS]  Saves the code that connects a phone as an image,
+                 for the tests: whoever reads it can move the camera. ADDRESS is
+                 where the phone will look for this computer.
+  phone-mark FILE  Saves the mark that is shown on the monitor to place the
+                 phone as an image, for the tests.
   capture-test [N]  Captures the VRChat window and says whether it sees a page
                  from the prop. With N, it first asks the prop to draw page N.
   haptic-test    Buzzes both controllers through SteamVR.
   osc-monitor    Shows the prop's OSC messages (--all: every message).
-  ui-test [FOLDER]  Saves images of the interface in several states and in the
-                 three languages, to review its look without opening the window.
+  ui-test [FOLDER]  Saves images of the interface and of the windows with a code,
+                 in several states and in the three languages, to review their
+                 look without opening them.
   icon PATH      Writes the app's icon to PATH as an .ico file: the one the
                  executables and the installer carry.
   config [PATH]  Prints the default configuration, commented, or writes it to
@@ -80,7 +89,7 @@ fn metadata(header: &protocol::Header) -> dng::Metadata {
 
 fn cmd_run(mut cfg: Config, cfg_path: Option<PathBuf>, read_now: bool) -> Result<(), String> {
     println!("VRCam Companion {}", env!("CARGO_PKG_VERSION"));
-    match cfg_path {
+    match &cfg_path {
         Some(p) => println!("  Configuration: {}", p.display()),
         None => println!("  Configuration: defaults (`config` command to see the template)"),
     }
@@ -93,9 +102,10 @@ fn cmd_run(mut cfg: Config, cfg_path: Option<PathBuf>, read_now: bool) -> Result
     let opts = if read_now {
         // A single reading does not justify putting a tab in SteamVR.
         cfg.steamvr.panel = false;
-        Options { max_captures: Some(1), deadline: Some(Duration::from_secs(90)), read_now: true }
+        cfg.phone.enabled = false;
+        Options { max_captures: Some(1), deadline: Some(Duration::from_secs(90)), read_now: true, config_path: cfg_path }
     } else {
-        Options::default()
+        Options { config_path: cfg_path.or_else(Config::default_path), ..Default::default() }
     };
     // The same state the window uses: that way the SteamVR tab shows the log.
     let status = Status::new(&folders);
@@ -321,7 +331,7 @@ fn ui_states() -> [(&'static str, Snapshot, Option<Action>); 5] {
     busy.vrchat = Row::new(Light::Bad, t!("Open · OSC port 9001 busy", "Abierto · puerto OSC 9001 ocupado", "起動中 · OSCポート 9001 は使用中"));
     [
         ("sample", ui::sample_snapshot(), Some(Action::OpenFolder)),
-        ("idle", idle, Some(Action::ToggleAutostart)),
+        ("idle", idle, Some(Action::ConnectPhone)),
         ("starting", starting, Some(Action::ChooseRaws)),
         ("busy", busy, None),
         ("error", failed, None),
@@ -355,12 +365,41 @@ fn cmd_ui_test(target: Option<&String>) -> Result<(), String> {
                 println!("{}", path.display());
             }
         }
+        for (name, purpose) in [("connect", phone::qr::Purpose::Connect), ("mark", phone::qr::Purpose::Mark)] {
+            let (width, height, rgba) = phone::qr::preview(purpose).ok_or("the window with the code could not be drawn")?;
+            let path = dir.join(format!("vrcam-code-{}-{name}.png", lang.code()));
+            output::write_png(&path, width, height, png::ColorType::Rgba, png::BitDepth::Eight, &rgba).map_err(|e| format!("{}: {e}", path.display()))?;
+            println!("{}", path.display());
+        }
     }
     i18n::set_lang(Lang::En);
     let path = dir.join("vrcam-icon-128.png");
     output::write_png(&path, 128, 128, png::ColorType::Rgba, png::BitDepth::Eight, &ui::icon_rgba(128))
         .map_err(|e| format!("{}: {e}", path.display()))?;
     println!("{}", path.display());
+    Ok(())
+}
+
+fn cmd_phone_code(cfg: &Config, path: Option<&Path>, rest: &[String]) -> Result<(), String> {
+    let file = rest.first().ok_or("phone-code needs the file to write")?;
+    let listen: SocketAddr = cfg.phone.listen.parse().map_err(|e| format!("phone.listen: {e}"))?;
+    let addresses = match rest.get(1) {
+        Some(address) => vec![address.parse().map_err(|_| format!("phone-code: {address} is not an address"))?],
+        None => phone::qr::addresses(listen),
+    };
+    let identity = phone::store::Store::open(path).identity;
+    save_code(file, &phone::qr::pairing(&identity, listen.port(), &addresses))
+}
+
+fn cmd_phone_mark(path: Option<&Path>, rest: &[String]) -> Result<(), String> {
+    let file = rest.first().ok_or("phone-mark needs the file to write")?;
+    save_code(file, &phone::qr::mark(&phone::store::Store::open(path).identity))
+}
+
+fn save_code(file: &str, text: &str) -> Result<(), String> {
+    let (side, gray) = phone::qr::picture(text, 8).ok_or("the code does not fit")?;
+    output::write_png(Path::new(file), side, side, png::ColorType::Grayscale, png::BitDepth::Eight, &gray).map_err(|e| format!("{file}: {e}"))?;
+    println!("Saved {file}.");
     Ok(())
 }
 
@@ -411,6 +450,12 @@ fn real_main() -> Result<(), String> {
             Some(Err(_)) => Err("prop-sim: the duration is a number of seconds".into()),
             seconds => selftest::simulate(seconds.and_then(Result::ok).unwrap_or(10)),
         },
+        "phone-sim" => match rest.first().map(|s| s.parse::<u64>()) {
+            Some(Err(_)) => Err("phone-sim: the duration is a number of seconds".into()),
+            seconds => phone::sim::simulate(seconds.and_then(Result::ok).unwrap_or(60)),
+        },
+        "phone-code" => cmd_phone_code(&cfg, cfg_path.or_else(Config::default_path).as_deref(), rest),
+        "phone-mark" => cmd_phone_mark(cfg_path.or_else(Config::default_path).as_deref(), rest),
         "capture-test" => cmd_capture_test(&cfg, rest.first()),
         "haptic-test" => cmd_haptic_test(&cfg),
         "osc-monitor" => cmd_osc_monitor(&cfg, rest.iter().any(|a| a == "--all")),

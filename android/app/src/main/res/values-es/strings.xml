@@ -1,0 +1,193 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Everywhere -->
+    <string name="close">Cerrar</string>
+    <string name="back">Volver</string>
+    <string name="skip">Omitir</string>
+    <string name="next">Continuar</string>
+    <string name="retry">Intentar de nuevo</string>
+    <string name="cancel">Cancelar</string>
+    <string name="auto">Auto</string>
+
+    <!-- Reading the code of the computer -->
+    <string name="connect_title">Apunte al código de la computadora</string>
+    <string name="connect_text">En VRCam Companion, presione «Conectar celular…». La computadora y el celular deben estar en la misma red.</string>
+    <string name="connect_permission_title">La cámara de este celular</string>
+    <string name="connect_permission">Lee el código de la computadora e indica dónde está el celular en la habitación. Sus imágenes nunca salen del celular.</string>
+    <string name="connect_allow">Permitir la cámara</string>
+    <string name="connect_open_settings">Abrir los ajustes</string>
+    <string name="connect_found">Código leído. Conectando…</string>
+    <string name="connect_waiting">La computadora no responde. Compruebe que VRCam Companion esté abierto y que ambos estén en la misma red.</string>
+    <string name="connect_refused">La computadora no acepta este código. Presione de nuevo «Conectar celular…» y lea el nuevo.</string>
+    <string name="notice_other_code">Ese código no es de VRCam Companion.</string>
+    <string name="notice_no_camera">No se pudo abrir la cámara del celular.</string>
+    <string name="notice_no_arcore">Este celular no tiene ARCore.</string>
+    <string name="notice_arcore_failed">ARCore no funciona en este celular. VRCam sigue por su cuenta.</string>
+
+    <string name="offer_title">¿Conectar con esta computadora?</string>
+    <string name="offer_text">Un enlace pide conectar el celular con la computadora en %1$s. Acepte solo si es suya.</string>
+    <string name="offer_yes">Conectar</string>
+
+    <!-- Learning the room and the sensors -->
+    <string name="prepare_title">Reconocer la habitación</string>
+    <string name="prepare_text">Mueva el celular despacio, como si filmara la habitación.</string>
+    <string name="prepare_around">Mire hacia ambos lados</string>
+    <string name="prepare_moved">Dé un paso hacia un lado</string>
+    <string name="prepare_matched">Inclínelo y gírelo</string>
+    <string name="prepare_sized">Balancéelo hacia los lados y de arriba abajo</string>
+    <string name="prepare_finishing">Siga apuntando a la habitación un momento.</string>
+    <string name="prepare_finished">Afinando el mapa</string>
+    <string name="prepare_done">Listo</string>
+    <string name="prepare_turning_title">Solo sus giros</string>
+    <string name="prepare_turning_text">Este celular no puede saber en qué lugar de la habitación está. Al girarlo gira la cámara; para trasladarse, use la palanca de la pantalla.</string>
+    <string name="prepare_install_title">Servicios de Google Play para RA</string>
+    <string name="prepare_install_text">Indican dónde está el celular en la habitación. Sin ellos, solo sus giros mueven la cámara.</string>
+    <string name="prepare_install">Instalar</string>
+    <string name="prepare_no_sensors">Este celular no tiene giroscopio y no puede mover la cámara. Igual muestra la imagen, cambia los ajustes y dispara.</string>
+
+    <!-- Why the place of the phone is not known -->
+    <string name="trouble_dark">Hay poca luz para ver la habitación</string>
+    <string name="trouble_fast">Demasiado rápido: muévalo despacio</string>
+    <string name="trouble_plain">Apunte a algo con más detalle que una pared lisa</string>
+    <string name="trouble_camera">Otra aplicación está usando la cámara</string>
+    <string name="trouble_starting">Buscando su lugar en la habitación…</string>
+    <string name="trouble_still">Manténgalo quieto un momento</string>
+    <string name="trouble_aside">Ahora muévalo despacio hacia un lado</string>
+    <string name="trouble_searching">Buscando la habitación que conoce: apunte a algo que ya haya visto</string>
+    <string name="trouble_lost">Perdió su lugar: apunte otra vez a algo que ya haya visto</string>
+    <string name="trouble_learn">Volver a aprenderla</string>
+    <string name="trouble_failed">Solo los giros mueven la cámara</string>
+
+    <!-- Joining the room with the game -->
+    <string name="place_title">Ubicar el celular en el juego</string>
+    <string name="place_text">La cámara del juego estará justo donde está el celular, visto desde el visor.</string>
+    <string name="place_device">Con un control</string>
+    <string name="place_device_text">Sostenga el celular y un control bien juntos y muévalos durante cinco segundos.</string>
+    <string name="place_code">Con el código del monitor</string>
+    <string name="place_code_text">Mire el monitor desde varios lugares, a medio metro.</string>
+    <string name="place_awake">Mantenga el visor despierto: puesto o apoyado en la frente.</string>
+    <string name="place_start">Empezar</string>
+    <string name="place_start_button">También empieza con un botón de volumen.</string>
+    <string name="place_later">Más tarde</string>
+    <string name="place_no_headset">SteamVR no detecta un visor. Sin él no hay nada que unir: la cámara empieza frente al avatar y desde ahí sigue al celular.</string>
+    <string name="place_look">Mire el código del monitor desde varios lugares</string>
+    <string name="place_done">En su lugar</string>
+    <string name="place_done_error">En su lugar, con %1$s mm de error</string>
+    <string name="place_same">El celular está donde estaba</string>
+    <string name="place_same_text">El código da el mismo lugar. Si la cámara sigue corrida, el visor ahora mide desde otro punto y solo un control puede volver a unirlos.</string>
+    <string name="place_learned">Lugar del código aprendido</string>
+    <string name="place_learn_title">Para la próxima vez</string>
+    <string name="place_learn_text">Si ahora el celular mira el código del monitor, la próxima vez bastará con mirarlo. El monitor debe quedar donde está.</string>
+    <string name="place_learn">Mostrar el código</string>
+    <string name="hint_no_device">Ningún control se mueve. ¿Está encendido?</string>
+    <string name="hint_tilt">Inclínelos hacia arriba y hacia abajo</string>
+    <string name="hint_turn">Gírelos a la izquierda y a la derecha</string>
+    <string name="hint_roll">Gírelos como un volante</string>
+    <string name="hint_hold_together">Sosténgalos bien juntos</string>
+    <string name="failed_title">No funcionó</string>
+    <string name="failed_no_device">Ningún control ni rastreador se estaba moviendo.</string>
+    <string name="failed_hold_together">No se movieron juntos: sosténgalos firmes uno contra el otro.</string>
+    <string name="failed_more">Faltó movimiento hacia todos los lados.</string>
+    <string name="failed_unknown_code">Primero hay que aprender dónde está el código: ubique el celular con un control.</string>
+    <string name="failed_not_seen">El código no se vio bien desde suficientes lugares.</string>
+    <string name="failed_moved_code">El código no está donde estaba: ubique el celular con un control.</string>
+    <string name="failed_closed">Se cerró la ventana del código en la computadora.</string>
+
+    <!-- What keeps it from being the camera -->
+    <string name="link_searching">Buscando la computadora…</string>
+    <string name="link_help">Abra VRCam Companion y compruebe que ambos estén en la misma red.</string>
+    <string name="link_refused">La computadora ya no reconoce este celular.</string>
+    <string name="link_again">Conectar de nuevo</string>
+    <string name="game_closed">Abra VRChat en la computadora</string>
+    <string name="game_minimized">La ventana de VRChat está minimizada</string>
+    <string name="game_minimized_text">Puede estar detrás de otras, pero no minimizada.</string>
+    <string name="game_hidden">La cámara no está en el avatar</string>
+    <string name="game_hidden_text">Use un avatar con VRCam y encienda la cámara.</string>
+    <string name="camera_off">La cámara está apagada</string>
+    <string name="camera_on">Encenderla</string>
+    <string name="camera_old">La VRCam de este avatar no funciona con celulares</string>
+    <string name="camera_old_text">Actualice el prop y suba el avatar de nuevo.</string>
+    <string name="camera_taking">Tomando la cámara…</string>
+    <string name="camera_released">La cámara está en su mano</string>
+    <string name="camera_take">Volver a tomarla</string>
+    <string name="no_image">No hay imagen: %1$s</string>
+    <string name="not_placed">El celular no está ubicado en la habitación</string>
+    <string name="not_placed_do">Ubicarlo</string>
+    <string name="placed_again">Ubicado como la última vez</string>
+    <string name="placed_again_text">Si la cámara no está donde está el celular, vuelva a ubicarlo.</string>
+    <string name="not_learned">El celular todavía no conoce esta habitación</string>
+    <string name="not_learned_do">Aprenderla</string>
+    <string name="reading">Leyendo la foto…</string>
+
+    <!-- The camera -->
+    <string name="shoot">Disparar</string>
+    <string name="shutter_speed">Velocidad</string>
+    <string name="aperture">Apertura</string>
+    <string name="iso">ISO</string>
+    <string name="compensation">Compensación de exposición</string>
+    <string name="zoom">Zoom</string>
+    <string name="focus">Enfoque</string>
+    <string name="scene_light">Luz de escena</string>
+    <string name="mode">Modo de exposición</string>
+    <string name="mode_p">Programa</string>
+    <string name="mode_a">Prioridad de apertura</string>
+    <string name="mode_s">Prioridad de velocidad</string>
+    <string name="mode_m">Manual</string>
+    <string name="af_single">AF-S · Único</string>
+    <string name="af_continuous">AF-C · Continuo</string>
+    <string name="af_manual">MF · Manual</string>
+    <string name="self_timer">Temporizador</string>
+    <string name="selfie">Selfie</string>
+    <string name="recenter">Frente al avatar</string>
+    <string name="stick">Palanca para desplazarse</string>
+    <string name="up">Subir</string>
+    <string name="down">Bajar</string>
+    <string name="last_photo">Última foto</string>
+    <string name="settings">Ajustes</string>
+
+    <!-- Settings -->
+    <string name="settings_image">Imagen</string>
+    <string name="grid">Cuadrícula</string>
+    <string name="level">Nivel</string>
+    <string name="peaking">Resalte de foco</string>
+    <string name="settings_camera">Cámara</string>
+    <string name="power">Encendida</string>
+    <string name="center_spot">Punto central</string>
+    <string name="photo_size">Tamaño de las fotos</string>
+    <string name="silent">Silencio</string>
+    <string name="desktop_view">Vista en PC</string>
+    <string name="settings_phone">Celular</string>
+    <string name="volume_shoots">Los botones de volumen disparan</string>
+    <string name="shutter_left">Botón de disparo a la izquierda</string>
+    <string name="vibration">Vibración</string>
+    <string name="keep_photos">Guardar las fotos también en el celular</string>
+    <string name="settings_place">Lugar en el juego</string>
+    <string name="place_again">Ubicar el celular</string>
+    <string name="place_exact">Unido al visor</string>
+    <string name="place_near">Cerca del visor, sin unir</string>
+    <string name="place_free">Frente al avatar</string>
+    <string name="place_none">Todavía no</string>
+    <string name="learn_room">Reconocer la habitación de nuevo</string>
+    <string name="room_camera">Cámara que mira la habitación</string>
+    <string name="use_arcore">Usar ARCore de Google</string>
+    <string name="use_arcore_text">VRCam sabe por sí mismo dónde está el celular. Si en este pierde su lugar a menudo, pruebe ARCore.</string>
+    <string name="settings_computer">Computadora</string>
+    <string name="computer_connected">Conectado a %1$s</string>
+    <string name="computer_not_connected">Sin conexión</string>
+    <string name="numbers">Retraso: %1$d ms · Imágenes por segundo: %2$d</string>
+    <string name="forget">Olvidar esta computadora</string>
+    <string name="forget_sure">Para volver a usarla habrá que leer su código.</string>
+    <string name="settings_about">Acerca de</string>
+    <string name="arcore_notice">Esta aplicación funciona con los Servicios de Google Play para RA (ARCore), que Google proporciona y que se rigen por la Política de Privacidad de Google (policies.google.com/privacy).</string>
+    <string name="licenses">Licencias</string>
+
+    <!-- Photos -->
+    <string name="photo_waiting">Revelando en la computadora…</string>
+    <string name="photo_coming">Trayendo la foto completa…</string>
+    <string name="photo_save">Guardar en el celular</string>
+    <string name="photo_saved">Guardada</string>
+    <string name="photo_share">Compartir</string>
+    <string name="notice_photo_lost">No se pudo leer la foto del juego.</string>
+    <string name="notice_photo_kept">Guardada en Pictures/VRCam.</string>
+    <string name="notice_photo_not_kept">No se pudo guardar. ¿Hay espacio en el celular?</string>
+</resources>

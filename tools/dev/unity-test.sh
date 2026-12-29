@@ -1,7 +1,9 @@
 #!/bin/bash
 # Tests the prop in headless Unity (batch mode), on a copy of the project.
 #
-# Usage: tools/dev/unity-test.sh [nographics]
+# Usage: tools/dev/unity-test.sh [nographics | phone]
+#
+# `phone` runs only the test of the phone mode (VRCamPhoneTest.cs).
 #
 # The copy carries the project's packages and settings, but not the
 # MCP for Unity package, which opens a port at startup and is not needed here.
@@ -14,6 +16,8 @@ REAL="$(cd "$HERE/../.." && pwd)"
 T="${VRCAM_TEST_PROJECT:-/tmp/vrcam-unitytest}"
 UNITY="${UNITY_EXE:-/c/Program Files/Unity/Hub/Editor/2022.3.22f1/Editor/Unity.exe}"
 METHOD="VRCam.EditorTools.Dev.VRCamDevTest.Run"
+OUT="testout"
+if [ "${1:-}" = "phone" ]; then METHOD="VRCam.EditorTools.Dev.VRCamPhoneTest.Run"; OUT="testout-phone"; fi
 
 if [ ! -d "$T/Packages" ]; then
   echo "Creating the test copy in $T (the first import takes several minutes)."
@@ -39,7 +43,7 @@ mkdir -p "$T/Assets/VRCam/Editor/Dev"
     mkdir -p "$T/Assets/VRCam/$(dirname "$f")"
     cp -u "$f" "$T/Assets/VRCam/$f"
   done)
-cp -u "$HERE/VRCamDevTest.cs" "$T/Assets/VRCam/Editor/Dev/"
+cp -u "$HERE/VRCamDevTest.cs" "$HERE/VRCamPhoneTest.cs" "$T/Assets/VRCam/Editor/Dev/"
 
 # The identifiers (.meta) of the real project rule in the copy. That way what
 # is generated here can be brought back with apply-generated.py without breaking
@@ -53,5 +57,5 @@ if [ "${1:-}" = "nographics" ]; then EXTRA="-nographics"; fi
 "$UNITY" -batchmode $EXTRA -projectPath "$(cygpath -w "$T")" -executeMethod "$METHOD" -quit -logFile "$(cygpath -w "$LOG")"
 CODE=$?
 grep -n "error CS\|Shader error\|Exception\|VRCAM:" "$LOG" | head -200
-echo "Unity exited with code $CODE. Report and images: $T/testout"
+echo "Unity exited with code $CODE. Report and images: $T/$OUT"
 exit $CODE

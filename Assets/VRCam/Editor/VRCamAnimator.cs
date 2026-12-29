@@ -13,7 +13,8 @@ namespace VRCam.EditorTools
     // FX controller of the prop. Layers:
     //   Inputs   carries each parameter to a material value and computes the trigger
     //   Power    turns the prop on; the processing part only for whoever wears it
-    //   Hand     right or left hand
+    //   Phone    phone mode: a real phone takes the place of the prop (three more layers turn it)
+    //   Hand     right or left hand, or the real phone
     //   Selfie   turns the cameras that look at the world towards whoever holds the phone
     //   Focus    ends the follow focus when the way of focusing changes
     //   Grip     1 while the trigger of the hand that holds the phone is being read
@@ -36,6 +37,8 @@ namespace VRCam.EditorTools
         const string Grip = Spec.Prefix + "Grip";
         // 1 when the slider grows towards the bottom of the body (see LevelLayer).
         const string Flip = Spec.Prefix + "Flip";
+        // 1 while a real phone moves the camera (see PhoneLayer).
+        const string PhoneOn = Spec.Prefix + "PhoneOn";
         // Written by the clips of the touch layers only so that they have a length.
         const string TickTouch = Spec.Prefix + "TickTouch";
         const string TickSlider = Spec.Prefix + "TickSlider";
@@ -90,6 +93,15 @@ namespace VRCam.EditorTools
                 .ToArray();
         }
 
+        // The place of the object at `path`.
+        static Curve[] Placed(string path, Vector3 position)
+        {
+            var names = new[] { "x", "y", "z" };
+            return Enumerable.Range(0, 3)
+                .Select(i => new Curve { Binding = EditorCurveBinding.FloatCurve(path, typeof(Transform), "m_LocalPosition." + names[i]), Value = position[i] })
+                .ToArray();
+        }
+
         // The cameras, upright or turned half a turn around the lens axis.
         static Curve[] Roll(bool turned)
         {
@@ -112,9 +124,17 @@ namespace VRCam.EditorTools
             return new Curve { Binding = EditorCurveBinding.FloatCurve(path, typeof(Camera), "field of view"), Value = degrees };
         }
 
-        static Curve HandWeight(float value)
+        // What the mount follows: nothing (it stays in the right hand), the
+        // left hand or the real phone.
+        static Curve[] MountOn(float left, float phone)
         {
-            return new Curve { Binding = EditorCurveBinding.FloatCurve(Spec.Mount, typeof(VRCParentConstraint), "GlobalWeight"), Value = value };
+            Func<string, float, Curve> value = (property, v) => new Curve { Binding = EditorCurveBinding.FloatCurve(Spec.Mount, typeof(VRCParentConstraint), property), Value = v };
+            return new[]
+            {
+                value("GlobalWeight", Mathf.Max(left, phone)),
+                value("Sources.source" + Spec.MountHand + ".Weight", 1f - phone),
+                value("Sources.source" + Spec.MountPhone + ".Weight", phone),
+            };
         }
 
         // The pen on the left index (0) or taken to the right one (1).
@@ -423,6 +443,10 @@ namespace VRCam.EditorTools
             Parameters();
             Inputs();
             Power();
+            PhoneLayer();
+            PhoneTurn("PhYaw", Spec.PhoneYaw, 1);
+            PhoneTurn("PhPitch", Spec.PhonePitch, 0);
+            PhoneTurn("PhRoll", Spec.PhonePose, 2);
             Hand();
             SelfieLayer();
             FocusLayer();
@@ -454,6 +478,7 @@ namespace VRCam.EditorTools
             Float(Trig);
             Float(Grip);
             Float(Flip);
+            Float(PhoneOn);
             Float(TickTouch);
             Float(TickSlider);
             Float(TickGrab);
@@ -559,6 +584,23 @@ namespace VRCam.EditorTools
                 At(0f, Clip("Grip standard", Frame, Hold("GlobalWeight", 0f))),
                 At(1f, Clip("Grip as taken", Frame, Hold("GlobalWeight", 1f)))));
 
+            // Where a real phone says the camera is: one object per axis. The
+            // same clips tell the shader, which sends it back to the app next
+            // to where the camera was in that frame (see VRCamPhone.cginc).
+            foreach (var axis in new[]
+            {
+                new { Name = "PhX", Path = Spec.PhoneX, Along = Vector3.right },
+                new { Name = "PhY", Path = Spec.PhoneY, Along = Vector3.up },
+                new { Name = "PhZ", Path = Spec.PhoneZ, Along = Vector3.forward },
+            })
+            {
+                Func<float, Motion> end = value => Clip(
+                    axis.Name + " " + value,
+                    Frame,
+                    Placed(axis.Path, axis.Along * Spec.PhoneRange * value).Concat(new[] { Mat("_" + axis.Name, value) }).ToArray());
+                motions.Add(Tree(axis.Name + " > place", Spec.P(axis.Name), At(-1f, end(-1f)), At(1f, end(1f))));
+            }
+
             // How long the cameras of the capture stay on after a shot, as the
             // speed of the state that waits for it (see Spec.Window and the
             // exposure layer). In P and A, one time for all; in S and M, by
@@ -615,9 +657,9 @@ namespace VRCam.EditorTools
         static void Power()
         {
             var machine = Layer("VRCam Power");
-            var off = State(machine, "Off", Clip("Power off", Frame, Active(Spec.Rig, false), Active(Spec.Local, false)), 1, 0);
-            var local = State(machine, "On (local)", Clip("Power on local", Frame, Active(Spec.Rig, true), Active(Spec.Local, true)), 0, 2);
-            var remote = State(machine, "On (remote)", Clip("Power on remote", Frame, Active(Spec.Rig, true), Active(Spec.Local, false)), 2, 2);
+            var off = State(machine, "Off", Clip("Power off", Frame, Active(Spec.Rig, false), Active(Spec.Local, false), Active(Spec.Stage, false)), 1, 0);
+            var local = State(machine, "On (local)", Clip("Power on local", Frame, Active(Spec.Rig, true), Active(Spec.Local, true), Active(Spec.Stage, true)), 0, 2);
+            var remote = State(machine, "On (remote)", Clip("Power on remote", Frame, Active(Spec.Rig, true), Active(Spec.Local, false), Active(Spec.Stage, false)), 2, 2);
             string on = Spec.P("On");
             Go(off, local, Gt(on, 0.5f), If("IsLocal"));
             Go(off, remote, Gt(on, 0.5f), IfNot("IsLocal"));
@@ -625,15 +667,71 @@ namespace VRCam.EditorTools
             Go(remote, off, Lt(on, 0.5f));
         }
 
+        // Phone mode: a real phone, tracked by its app, takes the place of the
+        // prop (see docs/phone-link.md). The stage stops following the avatar
+        // and stays fixed in the world, the mount follows the phone inside it
+        // (see Hand) and the window of the game shows the image and the data
+        // the companion app needs (`_Phone`, see VRCamPhone.cginc).
+        //
+        // Only for whoever carries the prop, and only while the companion app
+        // is there: without it nothing would move the camera.
+        static void PhoneLayer()
+        {
+            string on = Spec.P("On");
+            string phone = Spec.P("Phone");
+            string link = Spec.P("Link");
+            var freeze = EditorCurveBinding.FloatCurve(Spec.Stage, typeof(VRCParentConstraint), "FreezeToWorld");
+            Func<string, float, AnimationClip> clip = (name, value) => Clip(name, Frame, new Curve { Binding = freeze, Value = value }, Mat("_Phone", value), Aap(PhoneOn, value));
+            var machine = Layer("VRCam Phone");
+            var hand = State(machine, "In the hand", clip("Phone off", 0f), 1, 0);
+            var real = State(machine, "Real phone", clip("Phone on", 1f), 1, 2);
+            Go(hand, real, If("IsLocal"), Gt(on, 0.5f), Gt(phone, 0.5f), Gt(link, 0.5f));
+            Go(real, hand, Lt(on, 0.5f));
+            Go(real, hand, Lt(phone, 0.5f));
+            Go(real, hand, Lt(link, 0.5f));
+        }
+
+        // One of the three turns of the real phone. The parameter, 0 to 1, is
+        // the moment of a clip that goes from -180 to 180 degrees at an even
+        // pace. A blend of two clips would not do: what is halfway between
+        // two rotations is not halfway for the parameter.
+        static void PhoneTurn(string name, string path, int axis)
+        {
+            var clip = new AnimationClip { name = name + " turn", frameRate = 60f };
+            var names = new[] { "x", "y", "z" };
+            for (int i = 0; i < 3; i++)
+            {
+                var curve = i == axis ? AnimationCurve.Linear(0f, -180f, 1f, 180f) : AnimationCurve.Constant(0f, 1f, 0f);
+                AnimationUtility.SetEditorCurve(clip, EditorCurveBinding.FloatCurve(path, typeof(Transform), "localEulerAnglesRaw." + names[i]), curve);
+            }
+            AnimationUtility.SetEditorCurve(clip, Mat("_" + name, 0f).Binding, AnimationCurve.Linear(0f, 0f, 1f, 1f));
+            AssetDatabase.AddObjectToAsset(clip, controller);
+            var state = State(Layer("VRCam Phone " + name.Substring(2).ToLowerInvariant()), "Turn", clip, 1, 0);
+            state.timeParameterActive = true;
+            state.timeParameter = Spec.P(name);
+        }
+
         static void Hand()
         {
+            string leftHanded = Spec.P("Left");
             var machine = Layer("VRCam Hand");
             // The left hand holds the phone turned half a turn (see Anchor-L), so
             // the cameras turn back: the photo comes out upright in both hands.
-            var right = State(machine, "Right hand", Clip("Hand right", Frame, new[] { HandWeight(0f) }.Concat(Roll(false)).ToArray()), 1, 0);
-            var left = State(machine, "Left hand", Clip("Hand left", Frame, new[] { HandWeight(1f) }.Concat(Roll(true)).ToArray()), 1, 2);
-            Go(right, left, Gt(Spec.P("Left"), 0.5f));
-            Go(left, right, Lt(Spec.P("Left"), 0.5f));
+            // In phone mode they stay as the hand needs them, because the
+            // screen does too: the companion app turns the whole phone back.
+            foreach (bool phone in new[] { false, true })
+            {
+                foreach (bool left in new[] { false, true })
+                {
+                    string name = (phone ? "Real phone, " : string.Empty) + (left ? "left hand" : "right hand");
+                    var state = State(machine, name, Clip("Hand: " + name, Frame, MountOn(left ? 1f : 0f, phone ? 1f : 0f).Concat(Roll(left)).ToArray()), left ? 2 : 0, phone ? 2 : 0);
+                    FromAny(
+                        machine,
+                        state,
+                        left ? Gt(leftHanded, 0.5f) : Lt(leftHanded, 0.5f),
+                        phone ? Gt(PhoneOn, 0.5f) : Lt(PhoneOn, 0.5f));
+                }
+            }
         }
 
         // A selfie: the cameras that look at the world, the ones of the live
@@ -707,6 +805,7 @@ namespace VRCam.EditorTools
         //    never is. So no reading of the weight shoots by itself.
         //
         // A phone that was let go is not in the hand: its trigger does nothing.
+        // Neither does it while a real phone takes its place.
         static void GripLayer()
         {
             string leftHanded = Spec.P("Left");
@@ -726,8 +825,11 @@ namespace VRCam.EditorTools
             foreach (var state in others)
             {
                 Go(state, open, Gt(loose, 0.5f));
+                Go(state, open, Gt(PhoneOn, 0.5f));
             }
-            var inHand = Lt(loose, 0.5f);
+            // The gesture counts only with the prop in the hand.
+            Action<AnimatorState, AnimatorState, Cond, Cond> inHand = (from, to, whichHand, whichGesture) =>
+                Go(from, to, whichHand, whichGesture, Lt(loose, 0.5f), Lt(PhoneOn, 0.5f));
             foreach (bool left in new[] { false, true })
             {
                 var hand = left ? Gt(leftHanded, 0.5f) : Lt(leftHanded, 0.5f);
@@ -741,20 +843,20 @@ namespace VRCam.EditorTools
                 {
                     foreach (var state in new[] { open, fist, pulled, dwell, waiting })
                     {
-                        Go(state, off, hand, Eq(gesture, lifted), inHand);
+                        inHand(state, off, hand, Eq(gesture, lifted));
                     }
                 }
                 foreach (var state in new[] { open, off, pulled, dwell, waiting })
                 {
-                    Go(state, fist, hand, Eq(gesture, Spec.GestureFist), inHand);
+                    inHand(state, fist, hand, Eq(gesture, Spec.GestureFist));
                 }
                 foreach (int pressed in new[] { Spec.GestureRockNRoll, Spec.GestureThumbsUp })
                 {
                     Go(off, pulled, hand, Eq(gesture, pressed));
                     Go(fist, dwell, hand, Eq(gesture, pressed));
                 }
-                Go(open, pulled, hand, Eq(gesture, Spec.GestureRockNRoll), inHand);
-                Go(open, dwell, hand, Eq(gesture, Spec.GestureThumbsUp), inHand);
+                inHand(open, pulled, hand, Eq(gesture, Spec.GestureRockNRoll));
+                inHand(open, dwell, hand, Eq(gesture, Spec.GestureThumbsUp));
                 Go(waiting, pulled, hand, Lt(weight, Spec.TrigHalfRelease));
             }
             After(dwell, waiting);
@@ -774,6 +876,10 @@ namespace VRCam.EditorTools
         // Only the client of whoever carries the prop decides: it writes
         // `Loose` and `Taken`, which are synced, and everybody's constraint
         // follows them.
+        //
+        // In phone mode the prop sits on its mount, and the mount follows the
+        // real phone: nothing can be taken or let go. The others keep seeing
+        // the prop in the hand.
         static void GrabLayer()
         {
             string on = Spec.P("On");
@@ -794,6 +900,7 @@ namespace VRCam.EditorTools
             // Still frozen, with the weight of the constraint already at 1.
             var taking = State(machine, "Taking it as it is", Clip("Grab taking", Spec.GrabTake, Aap(TickGrab, 0f)), 3, 8);
             var snap = State(machine, "Back to the standard grip", frame, 1, 6);
+            var real = State(machine, "Real phone", frame, 5, 4);
 
             Drivers(off, Set("Loose", 0f), Set("Tripod", 0f), Set("Taken", 0f));
             Drivers(inHand, Set("Loose", 0f), Set("Taken", 0f));
@@ -802,12 +909,18 @@ namespace VRCam.EditorTools
             Drivers(fixedState, Set("Loose", 1f));
             Drivers(taking, Set("Taken", 1f));
             Drivers(snap, Set("Taken", 0f));
+            Drivers(real, Set("Loose", 0f), Set("Tripod", 0f), Set("Taken", 0f));
 
             Go(off, inHand, Gt(on, 0.5f));
-            foreach (var state in new[] { inHand, held, letting, loose, fixedState, taking, snap })
+            foreach (var state in new[] { inHand, held, letting, loose, fixedState, taking, snap, real })
             {
                 Go(state, off, Lt(on, 0.5f));
             }
+            foreach (var state in new[] { inHand, held, letting, loose, fixedState, taking, snap })
+            {
+                Go(state, real, Gt(PhoneOn, 0.5f));
+            }
+            Go(real, inHand, Lt(PhoneOn, 0.5f));
             foreach (var state in new[] { inHand, held, letting, loose, taking, snap })
             {
                 Go(state, fixedState, Gt(tripod, 0.5f));
@@ -1097,7 +1210,8 @@ namespace VRCam.EditorTools
             var on = State(machine, "On", Clip("Output on", Frame, Active(Spec.CamOutput, true)), 1, 2);
             Go(off, on, Gt(page, 0.005f));
             Go(off, on, Gt(monitor, 0.5f));
-            Go(on, off, Lt(page, 0.005f), Lt(monitor, 0.5f));
+            Go(off, on, Gt(PhoneOn, 0.5f));
+            Go(on, off, Lt(page, 0.005f), Lt(monitor, 0.5f), Lt(PhoneOn, 0.5f));
         }
 
         // The prop has one source of sound, and this layer plays on it what

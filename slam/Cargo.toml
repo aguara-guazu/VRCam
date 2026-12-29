@@ -1,0 +1,43 @@
+[package]
+name = "vrcam-slam"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Where a phone is in a room, from its camera and its motion sensors."
+
+[lib]
+name = "vrcam_slam"
+crate-type = ["lib", "cdylib"]
+
+# Runs recordings with a known path through the engine and measures the error.
+[[bin]]
+name = "slam-bench"
+path = "src/bin/bench.rs"
+required-features = ["bench"]
+
+[features]
+bench = ["dep:png"]
+# What the app for Android calls.
+android = ["dep:jni-sys"]
+
+[dependencies]
+jni-sys = { version = "0.4.1", optional = true }
+nalgebra = { version = "0.34.2", default-features = false, features = ["std"] }
+png = { version = "0.18.1", optional = true }
+
+# Tests do a lot of arithmetic.
+[profile.dev]
+opt-level = 2
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+
+
+# For measuring while the engine is being changed: almost as fast to run, and
+# much faster to build.
+[profile.quick]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true

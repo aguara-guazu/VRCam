@@ -15,9 +15,10 @@
 ;     the previous installation or the one of Windows is used;
 ;   - copies the app to "Program Files" and creates the Start menu shortcut;
 ;   - records it in the list of installed programs, with its uninstaller;
-;   - adds the Windows firewall rule the app needs so that VRChat finds it
-;     through OSCQuery (mDNS: UDP 5353, only from the local network). Without
-;     the rule, Windows asks the first time the app is opened.
+;   - adds the Windows firewall rules the app needs, only from the local
+;     network: for VRChat to find it through OSCQuery (mDNS: UDP 5353), and
+;     for a phone to connect when it is used as the camera (TCP and UDP
+;     29570). Without them, Windows asks the first time the app is opened.
 ; The uninstaller removes all of that. Neither of them touches the user's
 ; configuration (%APPDATA%\VRCam Companion) or photos (Pictures\VRCam).
 
@@ -56,10 +57,14 @@ SetCompressor zlib
 !define RUN_VALUE "VRCam Companion"
 !define LANGUAGE_VALUE "Language"
 
-; Firewall rule. The name identifies it: it is removed by that name on
-; uninstalling. Name and description are the same in every language.
+; Firewall rules. The name identifies them: they are removed by that name on
+; uninstalling. Name and description are the same in every language. The port
+; of the phone is the default one in src\config.rs.
 !define RULE_NAME "VRCam Companion (mDNS)"
 !define RULE_TEXT "Lets VRChat find VRCam Companion on this computer (mDNS, UDP 5353, local network only)."
+!define PHONE_RULE_NAME "VRCam Companion (phone)"
+!define PHONE_RULE_TEXT "Lets a phone on the local network connect to VRCam Companion to use it as the camera (TCP and UDP 29570)."
+!define PHONE_PORT 29570
 
 !ifdef DEV_TEST
   ; Test variant (build.ps1 -DevTest), for tools\dev\installer_test.py.
@@ -144,9 +149,9 @@ LangString WelcomeTitle ${LANG_ENGLISH} "${APP_NAME} ${VERSION} Setup"
 LangString WelcomeTitle ${LANG_SPANISHINTERNATIONAL} "Instalación de ${APP_NAME} ${VERSION}"
 LangString WelcomeTitle ${LANG_JAPANESE} "${APP_NAME} ${VERSION} のセットアップ"
 
-LangString WelcomeText ${LANG_ENGLISH} "This wizard installs ${APP_NAME}, the app that goes with the VRCam camera in VRChat: it saves the photos and makes the controllers vibrate.$\r$\n$\r$\nIt also adds a rule to the Windows firewall so that VRChat can find the app on this computer (mDNS: UDP port 5353, local network only). Without that rule, Windows asks the first time the app is opened.$\r$\n$\r$\nIf ${APP_NAME} is open, the wizard closes it before copying the files.$\r$\n$\r$\nClick Next to continue."
-LangString WelcomeText ${LANG_SPANISHINTERNATIONAL} "Este asistente instala ${APP_NAME}, la aplicación que acompaña a la cámara VRCam en VRChat: guarda las fotos y hace vibrar los controles.$\r$\n$\r$\nTambién agrega una regla al cortafuegos de Windows para que VRChat pueda encontrar la aplicación en este equipo (mDNS: puerto UDP 5353, solo desde la red local). Sin esa regla, Windows lo pregunta la primera vez que se abre la aplicación.$\r$\n$\r$\nSi ${APP_NAME} está abierta, el asistente la cierra antes de copiar los archivos.$\r$\n$\r$\nHaga clic en Siguiente para continuar."
-LangString WelcomeText ${LANG_JAPANESE} "このウィザードは ${APP_NAME} をインストールします。VRChat のカメラ「VRCam」と一緒に使うアプリで、写真の保存とコントローラーの振動を行います。$\r$\n$\r$\nあわせて、VRChat がこのパソコン上のアプリを見つけられるように、Windows ファイアウォールに規則を追加します（mDNS: UDP ポート 5353、ローカル ネットワークからのみ）。この規則がない場合は、アプリの初回起動時に Windows が確認を表示します。$\r$\n$\r$\n${APP_NAME} が起動している場合は、ファイルをコピーする前にウィザードが終了させます。$\r$\n$\r$\n続行するには [次へ] をクリックしてください。"
+LangString WelcomeText ${LANG_ENGLISH} "This wizard installs ${APP_NAME}, the app that goes with the VRCam camera in VRChat: it saves the photos and makes the controllers vibrate.$\r$\n$\r$\nIt also adds two rules to the Windows firewall, for the local network only: one so that VRChat can find the app on this computer (mDNS: UDP port 5353), and one so that a phone can connect to use it as the camera (port 29570). Without them, Windows asks the first time the app is opened.$\r$\n$\r$\nIf ${APP_NAME} is open, the wizard closes it before copying the files.$\r$\n$\r$\nClick Next to continue."
+LangString WelcomeText ${LANG_SPANISHINTERNATIONAL} "Este asistente instala ${APP_NAME}, la aplicación que acompaña a la cámara VRCam en VRChat: guarda las fotos y hace vibrar los controles.$\r$\n$\r$\nTambién agrega dos reglas al cortafuegos de Windows, solo para la red local: una para que VRChat pueda encontrar la aplicación en este equipo (mDNS: puerto UDP 5353) y otra para que un celular pueda conectarse y usarse como cámara (puerto 29570). Sin ellas, Windows lo pregunta la primera vez que se abre la aplicación.$\r$\n$\r$\nSi ${APP_NAME} está abierta, el asistente la cierra antes de copiar los archivos.$\r$\n$\r$\nHaga clic en Siguiente para continuar."
+LangString WelcomeText ${LANG_JAPANESE} "このウィザードは ${APP_NAME} をインストールします。VRChat のカメラ「VRCam」と一緒に使うアプリで、写真の保存とコントローラーの振動を行います。$\r$\n$\r$\nあわせて、Windows ファイアウォールに規則を 2 つ追加します（どちらもローカル ネットワークからのみ）。VRChat がこのパソコン上のアプリを見つけるための規則（mDNS: UDP ポート 5353）と、スマホをカメラとして接続するための規則（ポート 29570）です。規則がない場合は、アプリの初回起動時に Windows が確認を表示します。$\r$\n$\r$\n${APP_NAME} が起動している場合は、ファイルをコピーする前にウィザードが終了させます。$\r$\n$\r$\n続行するには [次へ] をクリックしてください。"
 
 LangString FinishTitle ${LANG_ENGLISH} "${APP_NAME} is installed"
 LangString FinishTitle ${LANG_SPANISHINTERNATIONAL} "${APP_NAME} quedó instalada"
@@ -176,9 +181,9 @@ LangString CloseFailed ${LANG_ENGLISH} "Could not close ${APP_NAME}."
 LangString CloseFailed ${LANG_SPANISHINTERNATIONAL} "No se pudo cerrar ${APP_NAME}."
 LangString CloseFailed ${LANG_JAPANESE} "${APP_NAME} を終了できませんでした。"
 
-LangString RuleAdding ${LANG_ENGLISH} "Adding the Windows firewall rule: ${RULE_NAME}"
-LangString RuleAdding ${LANG_SPANISHINTERNATIONAL} "Agregando la regla del cortafuegos de Windows: ${RULE_NAME}"
-LangString RuleAdding ${LANG_JAPANESE} "Windows ファイアウォールの規則を追加しています: ${RULE_NAME}"
+LangString RuleAdding ${LANG_ENGLISH} "Adding the Windows firewall rules"
+LangString RuleAdding ${LANG_SPANISHINTERNATIONAL} "Agregando las reglas del cortafuegos de Windows"
+LangString RuleAdding ${LANG_JAPANESE} "Windows ファイアウォールの規則を追加しています"
 
 ; $0 is the exit code of netsh.
 LangString RuleFailed ${LANG_ENGLISH} "Could not add the firewall rule (netsh returned $0)."
@@ -189,9 +194,9 @@ LangString RuleFailedBox ${LANG_ENGLISH} "The Windows firewall rule could not be
 LangString RuleFailedBox ${LANG_SPANISHINTERNATIONAL} "No se pudo agregar la regla del cortafuegos de Windows.$\r$\n$\r$\nLa aplicación quedó instalada. La primera vez que la abra, Windows puede preguntar si le permite usar la red: acepte para las redes privadas."
 LangString RuleFailedBox ${LANG_JAPANESE} "Windows ファイアウォールの規則を追加できませんでした。$\r$\n$\r$\nアプリはインストールされています。初回起動時に、ネットワークの使用を許可するかどうかを Windows が確認することがあります。プライベート ネットワークについて許可してください。"
 
-LangString RuleRemoving ${LANG_ENGLISH} "Removing the Windows firewall rule: ${RULE_NAME}"
-LangString RuleRemoving ${LANG_SPANISHINTERNATIONAL} "Quitando la regla del cortafuegos de Windows: ${RULE_NAME}"
-LangString RuleRemoving ${LANG_JAPANESE} "Windows ファイアウォールの規則を削除しています: ${RULE_NAME}"
+LangString RuleRemoving ${LANG_ENGLISH} "Removing the Windows firewall rules"
+LangString RuleRemoving ${LANG_SPANISHINTERNATIONAL} "Quitando las reglas del cortafuegos de Windows"
+LangString RuleRemoving ${LANG_JAPANESE} "Windows ファイアウォールの規則を削除しています"
 
 ; Version data of the installer, what Explorer shows.
 VIProductVersion "${VERSION}.0"
@@ -303,16 +308,30 @@ Function .onInit
   ${EndIf}
 FunctionEnd
 
-Function AddFirewallRule
+; Adds one rule and notes in $R2 if it failed. Inbound, only that port, only
+; this program and only from the local network.
+!macro AddRule NAME TEXT PROTOCOL PORT
+  StrCpy $R0 'advfirewall firewall add rule name="${NAME}" description="${TEXT}" dir=in action=allow program="$INSTDIR\${APP_EXE}" protocol=${PROTOCOL} localport=${PORT} remoteip=LocalSubnet profile=any enable=yes'
+  Call RunNetsh
+  ${If} $0 != 0
+    StrCpy $R2 $0
+  ${EndIf}
+!macroend
+
+Function AddFirewallRules
   DetailPrint "$(RuleAdding)"
-  ; First the one a previous installation may have left is removed: netsh
-  ; does not replace, it adds another one with the same name.
+  ; First the ones a previous installation may have left are removed: netsh
+  ; does not replace, it adds others with the same name.
   StrCpy $R0 'advfirewall firewall delete rule name="${RULE_NAME}"'
   Call RunNetsh
-  ; Inbound, only UDP 5353, only this program and only from the local
-  ; network: the same scope as the mDNS rule Windows ships with.
-  StrCpy $R0 'advfirewall firewall add rule name="${RULE_NAME}" description="${RULE_TEXT}" dir=in action=allow program="$INSTDIR\${APP_EXE}" protocol=UDP localport=5353 remoteip=LocalSubnet profile=any enable=yes'
+  StrCpy $R0 'advfirewall firewall delete rule name="${PHONE_RULE_NAME}"'
   Call RunNetsh
+  StrCpy $R2 0
+  ; The same scope as the mDNS rule Windows ships with.
+  !insertmacro AddRule "${RULE_NAME}" "${RULE_TEXT}" UDP 5353
+  !insertmacro AddRule "${PHONE_RULE_NAME}" "${PHONE_RULE_TEXT}" TCP ${PHONE_PORT}
+  !insertmacro AddRule "${PHONE_RULE_NAME}" "${PHONE_RULE_TEXT}" UDP ${PHONE_PORT}
+  StrCpy $0 $R2
   ${If} $0 != 0
     DetailPrint "$(RuleFailed)"
     MessageBox MB_OK|MB_ICONEXCLAMATION "$(RuleFailedBox)" /SD IDOK
@@ -363,7 +382,7 @@ Section "-Application"
   IntFmt $0 "0x%08X" $0
   WriteRegDWORD ${ROOT} "${UNINSTALL_KEY}" "EstimatedSize" "$0"
 
-  Call AddFirewallRule
+  Call AddFirewallRules
 SectionEnd
 
 ; --------------------------------------------------------- Uninstallation
@@ -381,6 +400,8 @@ Section "Uninstall"
 
   DetailPrint "$(RuleRemoving)"
   StrCpy $R0 'advfirewall firewall delete rule name="${RULE_NAME}"'
+  Call un.RunNetsh
+  StrCpy $R0 'advfirewall firewall delete rule name="${PHONE_RULE_NAME}"'
   Call un.RunNetsh
 
   Delete "$INSTDIR\${APP_EXE}"

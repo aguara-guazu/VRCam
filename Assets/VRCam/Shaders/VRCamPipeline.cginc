@@ -8,6 +8,7 @@
 
 #include "VRCamCommon.cginc"
 #include "VRCamProtocol.cginc"
+#include "VRCamPhone.cginc"
 #include "VRCamMotion.cginc"
 
 float _Shutter, _Aperture, _ISO, _EVComp, _Zoom, _Focus, _SceneEV;
@@ -46,6 +47,39 @@ float4 OutputColor(float2 uv)
     else
     {
         color = float4(FitView(uv, _VRCamStateA), 1.0);
+    }
+    return color;
+}
+
+// What goes out while a real phone moves the camera: the strip of data, always,
+// and the image as the phone has it, not turned. A requested page takes the
+// place of the image (see VRCamPhone.cginc).
+float4 PhoneColor(float2 uv)
+{
+    int w = (int)_ScreenParams.x;
+    int h = (int)_ScreenParams.y;
+    int px = (int)floor(uv.x * _ScreenParams.x);
+    int py = (int)floor((1.0 - uv.y) * _ScreenParams.y);
+    int page = (int)round(_Page);
+    int column = px - VRCAM_PHONE_X;
+    int row = py - VRCAM_MARGIN;
+    float4 color = float4(0.0, 0.0, 0.0, 1.0);
+    if (column >= 0 && column < VRCAM_PHONE_PIXELS && row >= 0 && row < VRCAM_HEADER_ROWS)
+    {
+        color = VRCamBytesToColor(VRCamPhoneBytes(column, w, h, page, _Selfie > 0.5, _VRCamStateA));
+    }
+    else if (page >= 1)
+    {
+        color = OutputColor(uv);
+    }
+    else
+    {
+        int4 image = VRCamPhoneImage(w, h);
+        float2 at = (float2(px, py) - image.xy + 0.5) / max(image.zw, 1);
+        if (all(at > 0.0) && all(at < 1.0))
+        {
+            color.rgb = VRCamView(float2(at.x, 1.0 - at.y), _VRCamStateA);
+        }
     }
     return color;
 }

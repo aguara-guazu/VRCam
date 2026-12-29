@@ -258,7 +258,7 @@ pub fn run() -> Result<(), String> {
     let moved_raws = out_dir.join("other folder").join("生データ");
     let cfg_file = out_dir.join("configuración").join(crate::config::FILE_NAME);
     let output_cfg = cfg.output.clone();
-    let opts = Options { max_captures: Some(2), deadline: Some(Duration::from_secs(30)), read_now: false };
+    let opts = Options { max_captures: Some(2), deadline: Some(Duration::from_secs(30)), ..Default::default() };
     let mut app = App::new(cfg, opts, Arc::new(AtomicBool::new(false)))?;
     let status = Status::new(&folders);
     app.attach(status.clone());

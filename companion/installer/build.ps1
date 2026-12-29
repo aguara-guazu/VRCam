@@ -5,7 +5,7 @@ Builds VRCam Companion and its installer.
 .DESCRIPTION
 Builds the release version with cargo and generates with NSIS the installer
 dist\VRCamCompanion-Setup-<version>.exe, which installs the app in English,
-Spanish or Japanese and adds the Windows firewall rule it needs.
+Spanish or Japanese and adds the Windows firewall rules it needs.
 
 Looks for makensis.exe in this order: the MAKENSIS environment variable, the
 PATH, the usual NSIS installation and the .tools folder of this directory.

@@ -44,6 +44,27 @@ namespace VRCam.EditorTools
         public const string StylusR = "Stylus-R";
         public const string Pen = StylusL + "/Pen";
 
+        // ---- Phone mode ----
+        // A real phone takes the place of the prop: the companion app says
+        // where it is with six parameters (see docs/phone-link.md). `Stage`
+        // stays fixed in the world while the mode is on, and inside it there
+        // is one object per parameter, each one moved or turned by its own.
+        // The mount follows the last one instead of the hand.
+        // Only for whoever carries the prop: the others see it in the hand.
+        public const string Stage = "Stage";
+        public const string PhoneX = Stage + "/X";
+        public const string PhoneY = PhoneX + "/Y";
+        public const string PhoneZ = PhoneY + "/Z";
+        public const string PhoneYaw = PhoneZ + "/Yaw";
+        public const string PhonePitch = PhoneYaw + "/Pitch";
+        public const string PhonePose = PhonePitch + "/Roll";
+        // How far from the stage the phone can be, to each side, in units of
+        // the stage. It must match `companion/src/phone/align.rs`.
+        public const float PhoneRange = 100f;
+        // The place of each source in the constraint of the mount.
+        public const int MountHand = 0;
+        public const int MountPhone = 1;
+
         // ---- Sensors ----
         // The avatar cannot change the size of a texture inside the game,
         // so it carries one set of cameras and textures per size and the

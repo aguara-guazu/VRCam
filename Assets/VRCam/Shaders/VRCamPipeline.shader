@@ -71,6 +71,13 @@ Shader "VRCam/Pipeline"
         _Full ("Trigger fully pressed", Float) = 0
         _ShotOn ("The cameras of the capture are drawing", Float) = 0
         _VRCOut ("Image in the VRChat camera", Float) = 0
+        _Phone ("A real phone moves the camera", Float) = 0
+        _PhX ("Real phone: across", Range(-1, 1)) = 0
+        _PhY ("Real phone: up", Range(-1, 1)) = 0
+        _PhZ ("Real phone: along", Range(-1, 1)) = 0
+        _PhYaw ("Real phone: yaw", Range(0, 1)) = 0.5
+        _PhPitch ("Real phone: pitch", Range(0, 1)) = 0.5
+        _PhRoll ("Real phone: roll", Range(0, 1)) = 0.5
         _OutSRGB ("The target stores sRGB", Float) = 1
     }
 
@@ -835,7 +842,7 @@ Shader "VRCam/Pipeline"
 
             float4 frag(VRCamV2F i) : SV_Target
             {
-                return OutputColor(i.uv);
+                return _Phone > 0.5 ? PhoneColor(i.uv) : OutputColor(i.uv);
             }
             ENDCG
         }

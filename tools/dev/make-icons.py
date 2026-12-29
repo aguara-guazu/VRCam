@@ -491,6 +491,8 @@ def icons():
         ("Settings", [L("settings")], [], MENU_ONLY),
         # The screen.
         ("Interface", [L("smartphone")], [], MENU_ONLY),
+        # A real phone in the place of the prop.
+        ("Phone", [R(4, 2, 10, 20, 2), P("M9 18h.01"), P("M17.5 8.8a5 5 0 0 1 0 6.4"), P("M20.2 6.2a9 9 0 0 1 0 11.6")], [], MENU_ONLY),
         ("Data", [L("info")], [], BOTH),
         ("Frame", [L("scan")], [], BOTH),
         ("Slider", [L("sliders-vertical")], [], BOTH),

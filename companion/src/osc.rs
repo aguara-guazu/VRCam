@@ -82,6 +82,18 @@ pub fn encode(msg: &Message) -> Vec<u8> {
     out
 }
 
+/// Several messages in one packet: whoever receives them applies them together.
+pub fn encode_bundle(messages: &[Message]) -> Vec<u8> {
+    // The time 1 means "right away".
+    let mut out = b"#bundle\0\0\0\0\0\0\0\0\x01".to_vec();
+    for message in messages {
+        let body = encode(message);
+        out.extend_from_slice(&(body.len() as u32).to_be_bytes());
+        out.extend_from_slice(&body);
+    }
+    out
+}
+
 fn read_str(buf: &[u8], at: &mut usize) -> Option<String> {
     let rest = buf.get(*at..)?;
     let end = rest.iter().position(|&b| b == 0)?;
@@ -219,18 +231,13 @@ mod tests {
 
     #[test]
     fn bundle() {
-        let a = encode(&Message::new("/x", Arg::Int(1)));
-        let c = encode(&Message::new("/y", Arg::Float(2.0)));
-        let mut b = b"#bundle\0".to_vec();
-        b.extend_from_slice(&[0; 8]);
-        for m in [&a, &c] {
-            b.extend_from_slice(&(m.len() as u32).to_be_bytes());
-            b.extend_from_slice(m);
-        }
+        let messages = vec![Message::new("/x", Arg::Int(1)), Message::new("/y", Arg::Float(2.0))];
+        let b = encode_bundle(&messages);
+        // The mark, the time and the size of the first one, which takes 12 bytes.
+        assert_eq!(b[..20], *b"#bundle\0\0\0\0\0\0\0\0\x01\0\0\0\x0C");
         let mut out = Vec::new();
         decode(&b, &mut out);
-        assert_eq!(out.len(), 2);
-        assert_eq!(out[1].args[0].as_f32(), Some(2.0));
+        assert_eq!(out, messages);
     }
 
     #[test]

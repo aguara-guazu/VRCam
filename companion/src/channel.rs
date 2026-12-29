@@ -93,11 +93,11 @@ pub struct Channel {
     tick_at: Instant,
 }
 
-fn busy(error: &std::io::Error) -> bool {
+pub fn busy(error: &std::io::Error) -> bool {
     matches!(error.kind(), ErrorKind::AddrInUse | ErrorKind::PermissionDenied)
 }
 
-fn in_use() -> String {
+pub fn in_use() -> String {
     ts!("another application is using it", "lo usa otra aplicación", "他のアプリが使用中").into()
 }
 
@@ -216,6 +216,11 @@ impl Channel {
         } else {
             None
         }
+    }
+
+    /// Where VRChat listens, as far as is known.
+    pub fn target(&self) -> SocketAddr {
+        if self.own.is_some() { self.target } else { self.send }
     }
 
     pub fn send(&self, msg: &Message) {

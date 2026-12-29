@@ -14,13 +14,15 @@ use crate::config::{self, Config, OscMode, Route};
 use crate::dng::Metadata;
 use crate::osc::{Arg, Message};
 use crate::output::{self, Folders, Saved};
+use crate::phone::{self, Input, Known, Share};
 use crate::protocol::{self, Assembler, DecodeError, Frame, Header, Page, RawImage, field, flag, phase};
 use crate::status::{self, Action, Activity, LastCapture, Light, Row, Status, Thumb};
 use crate::ui::{self, Canvas};
 use crate::vr::{self, Hand, PanelEvent, Session};
 use crate::vrclog::{self, WorldTracker};
 use crate::{nominal, sensor, t, ts, wintime};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
+use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -44,6 +46,7 @@ const MAX_INEXACT: usize = 8;
 const PUBLISH_PERIOD: Duration = Duration::from_millis(100);
 const WINDOW_CHECK: Duration = Duration::from_secs(2);
 const VR_RETRY: Duration = Duration::from_secs(5);
+const PHONE_RETRY: Duration = Duration::from_secs(3);
 const VR_TICK: Duration = Duration::from_millis(20);
 /// How often SteamVR is asked what size it renders each eye at.
 const EYE_CHECK: Duration = Duration::from_secs(5);
@@ -110,6 +113,9 @@ pub struct Options {
     pub deadline: Option<Duration>,
     /// Reads right away the capture the prop is already holding.
     pub read_now: bool,
+    /// The configuration file, whether it exists or not: what is chosen from
+    /// the interface is remembered there, and the key of the phone next to it.
+    pub config_path: Option<PathBuf>,
 }
 
 enum PhotoStep {
@@ -151,6 +157,7 @@ struct SaveResult {
     /// Only the exposure data, for the interface.
     caption: String,
     thumb: Arc<Thumb>,
+    size: (usize, usize),
     result: Result<Saved, String>,
 }
 
@@ -222,6 +229,16 @@ pub struct App {
     pub failures: u32,
     /// Last image read in full; the self-test compares it with the original.
     pub last_image: Option<RawImage>,
+    /// The link with a real phone, if it may be the camera.
+    phone: Option<phone::Service>,
+    phone_problem: Option<String>,
+    /// When to try again to open the link, if it could not be.
+    phone_retry: Option<Instant>,
+    /// Where the devices of SteamVR are, for that link.
+    poses: vr::Poses,
+    /// What the prop reported, for whoever connects later.
+    params: BTreeMap<String, Arg>,
+    target: Option<SocketAddr>,
 }
 
 fn describe(h: &Header) -> String {
@@ -268,7 +285,7 @@ impl App {
         let osc = Channel::open(&cfg.osc, PARAM_PREFIX)?;
         let (save_tx, save_rx) = channel();
         let now = Instant::now();
-        let uses_vr = cfg.haptics.enabled || cfg.steamvr.panel || cfg.sensor.auto;
+        let uses_vr = cfg.haptics.enabled || cfg.steamvr.panel || cfg.sensor.auto || cfg.phone.enabled;
         Ok(App {
             left_handed: cfg.haptics.hand == "left",
             status: Status::new(&Folders::of(&cfg.output)),
@@ -306,6 +323,12 @@ impl App {
             saved: Vec::new(),
             failures: 0,
             last_image: None,
+            phone: None,
+            phone_problem: None,
+            phone_retry: None,
+            poses: vr::Poses::default(),
+            params: BTreeMap::new(),
+            target: None,
         })
     }
 
@@ -313,6 +336,11 @@ impl App {
     /// shows it and passes on what the user asks for.
     pub fn attach(&mut self, status: Arc<Status>) {
         self.status = status;
+    }
+
+    /// For the tests: the devices come from somewhere else than SteamVR.
+    pub fn use_poses(&mut self, poses: vr::Poses) {
+        self.poses = poses;
     }
 
     fn send(&self, name: &str, arg: Arg) {
@@ -395,8 +423,9 @@ impl App {
 
     fn connect_vr(&mut self, now: Instant) {
         let want_panel = self.cfg.steamvr.panel && !self.panel_off;
-        // The automatic sensor also needs SteamVR: it asks it for the size per eye.
-        if !(self.cfg.haptics.enabled || want_panel || self.cfg.sensor.auto) || now < self.vr_retry {
+        // The automatic sensor also needs SteamVR: it asks it for the size per
+        // eye. And the phone, to know where the headset is.
+        if !(self.cfg.haptics.enabled || want_panel || self.cfg.sensor.auto || self.phone.is_some()) || now < self.vr_retry {
             return;
         }
         self.vr_retry = now + VR_RETRY;
@@ -412,7 +441,8 @@ impl App {
         }
         self.vr_closing = None;
         match Session::connect() {
-            Ok(session) => {
+            Ok(mut session) => {
+                session.share_poses(&self.poses);
                 let mut parts = Vec::new();
                 if self.cfg.haptics.enabled {
                     parts.push(ts!("haptics", "vibración", "振動"));
@@ -604,6 +634,8 @@ impl App {
                     }
                 }
                 Action::HapticTest => self.haptic_test(),
+                Action::ConnectPhone => self.connect_phone(),
+                Action::ForgetPhones => self.forget_phones(),
                 // Opening folders and files, choosing the RAW folder and start
                 // with Windows are handled by the interface.
                 Action::OpenFolder | Action::OpenRaws | Action::ChooseRaws | Action::OpenLast | Action::ToggleAutostart => {}
@@ -615,6 +647,125 @@ impl App {
             let folders = Folders::of(&self.cfg.output);
             log(&t!("RAW files are now saved in {}", "Los RAW se guardan desde ahora en {}", "今後のRAWの保存先: {}", folders.raws.display()));
             self.status.show_folders(&folders);
+        }
+    }
+
+    fn tell_phone(&self, input: Input) {
+        if let Some(phone) = &self.phone {
+            phone.post(input);
+        }
+    }
+
+    /// Opens the link a real phone connects to.
+    fn start_phone(&mut self) {
+        self.phone_retry = None;
+        let (cfg, capture) = (&self.cfg.phone, &self.cfg.capture);
+        // The configuration was checked when it was read.
+        let Ok(listen) = cfg.listen.parse() else { return };
+        let share = cfg.share_to.parse().ok().map(|to| Share { to, tracker: (cfg.share_as == "vmt").then_some(cfg.share_index) });
+        let started = phone::Service::start(phone::Setup {
+            listen,
+            bitrate: cfg.bitrate_mbps * 1_000_000,
+            window_class: capture.window_class.clone(),
+            window_title: capture.window_title.clone(),
+            config: self.opts.config_path.clone(),
+            share,
+            poses: self.poses.clone(),
+            target: self.osc.target(),
+        });
+        match started {
+            Ok(service) => {
+                log(&t!(
+                    "Phone as camera: listening on port {}.",
+                    "Celular como cámara: se escucha en el puerto {}.",
+                    "スマホカメラ: ポート {} で待ち受けています。",
+                    service.port()
+                ));
+                for (name, value) in &self.params {
+                    service.post(Input::Param(name.clone(), value.clone()));
+                }
+                self.phone = Some(service);
+                self.phone_problem = None;
+                if matches!(self.vr_link, VrLink::Unused) {
+                    self.vr_link = VrLink::Closed;
+                }
+            }
+            Err(problem) => {
+                // For example, the previous companion that is still closing.
+                self.phone_retry = Some(Instant::now() + PHONE_RETRY);
+                if self.phone_problem.as_ref() == Some(&problem) {
+                    return;
+                }
+                log(&t!(
+                    "Phone as camera: {problem}. Retrying every {} s.",
+                    "Celular como cámara: {problem}. Se reintenta cada {} s.",
+                    "スマホカメラ: {problem}。{} 秒ごとに再試行します。",
+                    PHONE_RETRY.as_secs()
+                ));
+                self.phone_problem = Some(problem);
+            }
+        }
+    }
+
+    /// The user wants to connect a phone: from here on the link stays open,
+    /// also the next time the app starts.
+    fn connect_phone(&mut self) {
+        if self.phone.is_none() {
+            self.start_phone();
+            if self.phone.is_none() {
+                return;
+            }
+            self.remember_phone(true);
+        }
+        self.tell_phone(Input::AskCode);
+    }
+
+    /// No phone connects any more: the key changes and the link is closed.
+    fn forget_phones(&mut self) {
+        let Some(service) = self.phone.take() else { return };
+        service.post(Input::Forget);
+        drop(service);
+        self.remember_phone(false);
+        log(ts!(
+            "The paired phones were forgotten and the link is off.",
+            "Se olvidaron los celulares conectados y el enlace quedó desactivado.",
+            "登録済みのスマホを解除し、接続を無効にしました。"
+        ));
+    }
+
+    fn remember_phone(&mut self, on: bool) {
+        if self.cfg.phone.enabled == on {
+            return;
+        }
+        self.cfg.phone.enabled = on;
+        let Some(path) = &self.opts.config_path else { return };
+        if let Err(e) = Config::set_phone(path, on) {
+            log(&t!(
+                "The choice about the phone could not be saved ({e}); it applies until the app is closed.",
+                "No se pudo guardar la elección sobre el celular ({e}); vale hasta cerrar la aplicación.",
+                "スマホの設定を保存できませんでした ({e})。アプリを終了するまでの間だけ有効です。"
+            ));
+        }
+    }
+
+    fn phone_row(&self) -> Row {
+        let Some(phone) = &self.phone else {
+            return match &self.phone_problem {
+                Some(problem) => Row::new(Light::Bad, problem.clone()),
+                None => Row::new(Light::Off, ts!("Not in use", "Sin usar", "未使用")),
+            };
+        };
+        let s = phone.summary();
+        let Some(model) = &s.phone else {
+            return Row::new(Light::Off, ts!("Waiting for the phone", "Esperando al celular", "スマホの接続待ち"));
+        };
+        match (s.calibrating, s.moving, s.known) {
+            (true, ..) => Row::new(Light::Warn, t!("{model} · calibrating", "{model} · calibrando", "{model} · キャリブレーション中")),
+            (_, true, Known::Near) => {
+                Row::new(Light::Warn, t!("{model} · is the camera, not calibrated", "{model} · es la cámara, sin calibrar", "{model} · カメラとして動作中（未調整）"))
+            }
+            (_, true, _) => Row::new(Light::Good, t!("{model} · is the camera", "{model} · es la cámara", "{model} · カメラとして動作中")),
+            (_, false, _) => Row::new(Light::Good, t!("{model} · connected", "{model} · conectado", "{model} · 接続済み")),
         }
     }
 
@@ -720,6 +871,10 @@ impl App {
         };
         let haptics_ready = self.haptics().is_some();
         let activity = self.activity();
+        if self.reading.is_some() {
+            self.tell_phone(Input::Reading(Some(activity.as_ref().and_then(|a| a.progress).unwrap_or(0.0) as f64)));
+        }
+        let (phone, phone_on) = (self.phone_row(), self.phone.is_some());
         let sensor = self.sensor_text();
         let (saved, failed) = (self.saved.len() as u32, self.failures);
         self.status.update(|s| {
@@ -731,7 +886,21 @@ impl App {
             s.sensor = sensor;
             s.saved = saved;
             s.failed = failed;
+            s.phone = phone;
+            s.phone_on = phone_on;
         });
+    }
+
+    /// Keeps what the prop reported and passes it on to the phone. The place
+    /// of the camera is left out: it is the phone that sends it.
+    fn note_param(&mut self, m: &Message) {
+        let Some(name) = m.addr.strip_prefix(PARAM_PREFIX) else { return };
+        let Some(value) = m.args.first() else { return };
+        if name.starts_with("Ph") && name != "Phone" {
+            return;
+        }
+        self.tell_phone(Input::Param(name.to_owned(), value.clone()));
+        self.params.insert(name.to_owned(), value.clone());
     }
 
     fn on_message(&mut self, m: &Message) {
@@ -744,6 +913,8 @@ impl App {
             self.camera_seen = false;
             self.camera_on = None;
             self.sensor_menu = None;
+            self.params.clear();
+            self.tell_phone(Input::Avatar);
             self.send_link(true);
             // The new avatar may bring the prop in a different state.
             self.osc.request_values(Instant::now());
@@ -1085,6 +1256,7 @@ impl App {
             software: format!("VRCam Companion {}", env!("CARGO_PKG_VERSION")),
         };
         let caption = describe(&header);
+        let size = (image.width, image.height);
         let summary = t!(
             "{caption}  ({} × {}, {pages} pages in {:.2} s)",
             "{caption}  ({} × {}, {pages} páginas en {:.2} s)",
@@ -1101,7 +1273,7 @@ impl App {
         std::thread::spawn(move || {
             let result = output::save_capture(&out_cfg, &image, &meta).map_err(|e| e.to_string());
             let thumb = Arc::new(Thumb::from_raw(&image, THUMB_WIDTH));
-            let _ = tx.send(SaveResult { id: header.capture_id, summary, caption, thumb, result });
+            let _ = tx.send(SaveResult { id: header.capture_id, summary, caption, thumb, size, result });
         });
     }
 
@@ -1149,6 +1321,7 @@ impl App {
                 }
                 self.send("Page", Arg::Float(0.0));
                 self.failures += 1;
+                self.tell_phone(Input::Reading(None));
                 log(&t!("Could not read the capture: {reason}.", "No se pudo leer la captura: {reason}.", "撮影データを読み込めませんでした: {reason}。"));
                 if let Some(path) = self.dump_debug(&mut r) {
                     log(&t!("  Diagnostic image: {}", "  Imagen de diagnóstico: {}", "  診断用の画像: {}", path.display()));
@@ -1167,6 +1340,9 @@ impl App {
                     if let Some(picture) = &saved.picture {
                         log(&format!("  {}", picture.display()));
                     }
+                    if let Some(phone) = &self.phone {
+                        phone.photo(self.saved.len() as u32 + 1, done.caption.clone(), done.thumb.clone(), done.size, saved.picture.clone());
+                    }
                     let last = LastCapture {
                         summary: done.caption,
                         dng: saved.dng.clone(),
@@ -1178,6 +1354,7 @@ impl App {
                 }
                 Err(e) => {
                     self.failures += 1;
+                    self.tell_phone(Input::Reading(None));
                     log(&t!("Capture {}: could not be saved: {e}", "Captura {}: no se pudo guardar: {e}", "撮影 {}: 保存できませんでした: {e}", done.id));
                 }
             }
@@ -1188,6 +1365,9 @@ impl App {
         let started = Instant::now();
         self.tracker.refresh();
         self.send_link(true);
+        if self.cfg.phone.enabled {
+            self.start_phone();
+        }
         if self.opts.read_now {
             self.start_reading(true);
         }
@@ -1204,10 +1384,17 @@ impl App {
             self.osc_seen |= !inbox.is_empty();
             for m in &inbox {
                 self.on_message(m);
+                self.note_param(m);
             }
             let now = Instant::now();
             self.osc.tick(now, self.window_seen);
+            let target = Some(self.osc.target());
+            if self.target != target {
+                self.target = target;
+                self.tell_phone(Input::Target(self.osc.target()));
+            }
             for m in self.osc.take_values() {
+                self.note_param(&m);
                 // It is the prop's state on connecting, not something that just happened:
                 // only what describes a state is taken. The shutter and the focus
                 // are events and are not repeated from here.
@@ -1222,6 +1409,9 @@ impl App {
             self.tick_vr(now);
             self.tick_sensor(now);
             self.handle_requests();
+            if self.phone_retry.is_some_and(|at| now >= at) {
+                self.start_phone();
+            }
             self.drain_saves();
             if self.reading.is_some() {
                 self.step_reading();
@@ -1238,6 +1428,8 @@ impl App {
                 break Ok(());
             }
         };
+        // The camera goes back to the hand.
+        self.phone = None;
         // Leaves the prop at rest and waits for the saves in progress.
         self.send("Page", Arg::Float(0.0));
         self.send("Link", Arg::Bool(false));

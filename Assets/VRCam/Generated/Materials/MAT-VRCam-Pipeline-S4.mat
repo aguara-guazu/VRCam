@@ -107,6 +107,13 @@ Material:
     - _OutSRGB: 1
     - _Page: 0
     - _Peaking: 0
+    - _PhPitch: 0.5
+    - _PhRoll: 0.5
+    - _PhX: 0
+    - _PhY: 0
+    - _PhYaw: 0.5
+    - _PhZ: 0
+    - _Phone: 0
     - _SceneEV: 0.6667
     - _SceneFar: 1999.5
     - _SceneNear: 0.05

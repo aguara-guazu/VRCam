@@ -4,12 +4,13 @@
 
 Cámara de fotos funcional, con forma de teléfono grande, para llevar en la mano: tiempo de exposición, apertura, ISO, zoom de 16 a 200 mm, autofoco con media pulsación del gatillo o tocando la imagen, profundidad de campo y pantalla táctil con vista en vivo, datos de exposición y revisión de la foto, que se usa con un lápiz en el dedo índice de la otra mano. Se puede soltar para que quede en el aire, como una cámara sobre un trípode, y tiene temporizador. Solo PC.
 
-VRCam tiene dos partes:
+VRCam tiene dos partes, y una tercera para quien la quiera:
 
 - **La cámara**, que va en el avatar. Es este paquete de Unity.
 - **VRCam Companion**, una aplicación de Windows que guarda las fotos como archivos RAW, hace vibrar el control y elige el tamaño del sensor según el visor. Tiene su propio instalador. La cámara también funciona sin ella, con menos funciones (ver «Guardar las fotos»).
+- **VRCam para Android**, una aplicación que convierte un celular real en la cámara (ver «Usar un celular real como cámara»).
 
-Las dos están en inglés, español y japonés.
+Todas están en inglés, español y japonés.
 
 ## Requisitos
 
@@ -27,7 +28,7 @@ Ejecute `VRCamCompanion-Setup-<versión>.exe`.
 1. **Elija el idioma**: English, Español o 日本語. El instalador sigue en ese idioma y la aplicación se abre en él.
 2. Acepte el pedido de permisos de administrador y siga los pasos.
 
-El instalador copia la aplicación a `C:\Program Files\VRCam Companion`, crea su acceso directo en el menú Inicio y agrega una regla al cortafuegos de Windows, `VRCam Companion (mDNS)`, para que VRChat pueda encontrar la aplicación en este equipo. La regla permite tráfico de entrada por UDP al puerto 5353, solo hacia la aplicación y solo desde la red local.
+El instalador copia la aplicación a `C:\Program Files\VRCam Companion`, crea su acceso directo en el menú Inicio y agrega dos reglas al cortafuegos de Windows, solo hacia la aplicación y solo desde la red local: `VRCam Companion (mDNS)`, tráfico de entrada por UDP al puerto 5353, para que VRChat pueda encontrar la aplicación en este equipo; y `VRCam Companion (phone)`, tráfico de entrada al puerto 29570, para un celular. Ese puerto está cerrado hasta que usted conecte uno.
 
 El instalador no está firmado, así que Windows muestra el pedido de permisos de administrador con fondo amarillo y puede mostrar una advertencia de SmartScreen. Por ahora es lo esperable.
 
@@ -68,7 +69,7 @@ Abra **VRCam Companion** desde el menú Inicio (antes o después que VRChat, da 
 | Modo | P, A, S o M |
 | Exposición | Velocidad, apertura, ISO, ISO auto, compensación y luz de escena |
 | Enfoque | AF-S, AF-C, MF, foco manual, punto central y resalte (*peaking*) |
-| Trípode | Dejarla aquí, selfie, temporizador (apagado, 3, 5, 10, 20 o 30 s), agarrar y soltar, y agarre libre |
+| Trípode | Dejarla aquí, selfie, temporizador (apagado, 3, 5, 10, 20 o 30 s), agarrar y soltar, agarre libre y celular real (activado mientras un celular real es la cámara; al desactivarlo, la cámara vuelve a la mano) |
 | Ajustes | Modo zurdo, silencio, bloquear giro, vista en PC, cámara VRChat, texto en español, tamaño del sensor e interfaz (lo que muestra la pantalla) |
 
 ### Gatillo
@@ -259,6 +260,7 @@ Para los niveles 1 (ruta de foto) y 2, la cámara tiene que estar a menos de uno
 - **Carpeta de los RAW**: *Cambiar…* lleva los RAW a otra carpeta, por ejemplo en otro disco. Vale desde la foto siguiente.
 - Cerrar la ventana no cierra la aplicación: queda en la bandeja del sistema y sigue guardando fotos. *Salir* está en el menú del icono de la bandeja.
 - **Iniciar con Windows**: casilla de la ventana. Viene desactivada.
+- **Celular**: *Conectar celular…* muestra el código que un celular lee para conectarse. *Olvidar* les cierra la entrada a los que se habían conectado.
 - Con SteamVR abierto, la misma interfaz aparece como pestaña **VRCam** del tablero.
 
 ### Si algo no funciona
@@ -278,9 +280,34 @@ El registro, en la parte de abajo de la ventana, dice el motivo. Los casos más 
 
 El archivo de configuración de la aplicación se abre desde el icono de la bandeja: clic derecho → *Abrir configuración*. Cada ajuste viene con un comentario que lo explica.
 
+## Usar un celular real como cámara
+
+Con la aplicación VRCam para Android, su celular ocupa el lugar de la cámara: donde está el celular en su habitación, está la cámara en el mundo. Su pantalla muestra lo que ve la cámara, y desde ella se cambian los ajustes, se enfoca tocando la imagen y se dispara.
+
+Hace falta Android 10 o posterior, VRCam Companion en la computadora, y el celular en la misma red que la computadora. El avatar tiene que estar subido con esta versión de la cámara o una posterior.
+
+1. **Conéctelo.** En VRCam Companion, presione *Conectar celular…* y lea el código con la aplicación. Una sola vez.
+2. **Deje que reconozca la habitación.** Mueva el celular despacio durante unos veinte segundos, como si filmara la habitación, y dé un paso hacia un lado. Solo la primera vez en cada habitación. Las imágenes de su cámara nunca salen del celular.
+3. **Ubíquelo en el juego.** Sostenga el celular y un control bien juntos y muévalos durante cinco segundos, inclinándolos y girándolos, con el visor despierto. Al día siguiente el celular reconoce la habitación y este paso no hace falta. Si la cámara no está donde está el celular, por ejemplo después de volver a configurar el visor, repítalo desde los ajustes de la aplicación.
+4. Abra VRChat con el avatar y encienda la cámara, desde la aplicación o desde el menú.
+
+Después de ubicarlo, la aplicación ofrece aprender dónde está el código del monitor. Si acepta, cuando el celular tenga que reconocer la habitación otra vez desde cero bastará con mirar ese código desde algunos lugares para ubicarlo, sin control, mientras el monitor siga donde está. Si lo que cambió es la configuración del visor, hace falta el control.
+
+Conviene saber:
+
+- **No minimice la ventana de VRChat.** La imagen sale de ahí. Puede estar detrás de otras ventanas. Mientras tanto, esa ventana muestra lo que ve la cámara; el visor muestra el juego como siempre.
+- En el visor, la cámara está donde está su celular, así que puede encontrarla con la mano.
+- Puede sostenerlo acostado o de pie: los signos y las fotos giran con él, y una foto tomada de pie se guarda vertical.
+- **Sin visor**, o sin ubicarlo, la cámara empieza frente al avatar y desde ahí sigue los movimientos del celular. La palanca de la pantalla la lleva más lejos.
+- El celular sabe dónde está mirando la habitación. Con poca luz, frente a una pared lisa o con su cámara tapada pierde su lugar después de dos o tres segundos, y lo recupera en cuanto ve algo que conoce.
+- *Trípode → Celular real*, en el menú, le devuelve la cámara a su mano en cualquier momento.
+- El Wi-Fi decide con cuánto retraso llega la imagen. La aplicación muestra el retraso en sus ajustes.
+
+Si el celular no encuentra la computadora: ambos tienen que estar en la misma red, y esa red tiene que dejar que sus equipos se comuniquen entre sí, cosa que muchas redes de invitados no hacen. Revise también que la regla `VRCam Companion (phone)` esté en el cortafuegos de Windows.
+
 ## Qué ven los demás
 
-Los demás jugadores ven el teléfono, su pantalla en espera y el lápiz, y oyen el obturador (salvo en modo silencio). Cuando el teléfono se suelta, lo ven quedarse en el aire. Cuando se vuelve a tomar tal como estaba, el cliente de cada jugador calcula ese agarre con lo que ve en ese momento, así que puede no coincidir del todo con lo que ve quien lo sostiene (no se comprobó dentro de VRChat). Durante el temporizador ven parpadear la luz y oyen el tic una vez por segundo. Las cámaras, las texturas de proceso, la pantalla en vivo y los controles táctiles solo existen para quien la usa.
+Los demás jugadores ven el teléfono, su pantalla en espera y el lápiz, y oyen el obturador (salvo en modo silencio). Cuando el teléfono se suelta, lo ven quedarse en el aire. Cuando se vuelve a tomar tal como estaba, el cliente de cada jugador calcula ese agarre con lo que ve en ese momento, así que puede no coincidir del todo con lo que ve quien lo sostiene (no se comprobó dentro de VRChat). Durante el temporizador ven parpadear la luz y oyen el tic una vez por segundo. Las cámaras, las texturas de proceso, la pantalla en vivo y los controles táctiles solo existen para quien la usa. Mientras un celular real es la cámara, los demás la ven en su mano y no donde está el celular.
 
 ## Impacto en el rendimiento
 
@@ -292,7 +319,7 @@ Medido con la calculadora del SDK 3.10.6 sobre un avatar de prueba; son los valo
 | Mallas | 3 | 4 |
 | Ranuras de material | 4 | 4 |
 | Fuentes de audio | 1 | 1 |
-| Restricciones (*constraints*) | 5 | 100 |
+| Restricciones (*constraints*) | 6 | 100 |
 | Contactos | 0: los 34 de la pantalla táctil, del agarre y del nivel son solo locales y la calculadora no los cuenta ([contactos](https://creators.vrchat.com/avatars/avatar-dynamics/contacts/), en inglés) | 8 |
 | Memoria de texturas | 4,8 MB (las texturas de proceso no se cuentan) | 40 MB |
 

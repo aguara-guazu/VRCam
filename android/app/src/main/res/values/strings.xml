@@ -1,0 +1,196 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">VRCam</string>
+    <string name="project_page" translatable="false">VRCam %1$s</string>
+
+    <!-- Everywhere -->
+    <string name="close">Close</string>
+    <string name="back">Back</string>
+    <string name="skip">Skip</string>
+    <string name="next">Continue</string>
+    <string name="retry">Try again</string>
+    <string name="cancel">Cancel</string>
+    <string name="auto">Auto</string>
+
+    <!-- Reading the code of the computer -->
+    <string name="connect_title">Point at the code on the computer</string>
+    <string name="connect_text">In VRCam Companion, press “Connect phone…”. The computer and the phone have to be on the same network.</string>
+    <string name="connect_permission_title">The camera of this phone</string>
+    <string name="connect_permission">It reads the code of the computer and tells where the phone is in the room. Its images never leave the phone.</string>
+    <string name="connect_allow">Allow the camera</string>
+    <string name="connect_open_settings">Open settings</string>
+    <string name="connect_found">Code read. Connecting…</string>
+    <string name="connect_waiting">The computer does not answer. Check that VRCam Companion is open and that both are on the same network.</string>
+    <string name="connect_refused">The computer does not accept this code. Press “Connect phone…” again and read the new one.</string>
+    <string name="notice_other_code">That code is not from VRCam Companion.</string>
+    <string name="notice_no_camera">The camera of the phone could not be opened.</string>
+    <string name="notice_no_arcore">This phone does not have ARCore.</string>
+    <string name="notice_arcore_failed">ARCore does not work on this phone. VRCam goes on by itself.</string>
+
+    <string name="offer_title">Connect with this computer?</string>
+    <string name="offer_text">A link asks to connect the phone with the computer at %1$s. Accept only if it is yours.</string>
+    <string name="offer_yes">Connect</string>
+
+    <!-- Learning the room and the sensors -->
+    <string name="prepare_title">Getting to know the room</string>
+    <string name="prepare_text">Move the phone slowly, as if you were filming the room.</string>
+    <string name="prepare_around">Look to both sides</string>
+    <string name="prepare_moved">Take a step to a side</string>
+    <string name="prepare_matched">Tilt it and turn it</string>
+    <string name="prepare_sized">Swing it to the sides and up and down</string>
+    <string name="prepare_finishing">Keep pointing at the room for a moment.</string>
+    <string name="prepare_finished">Making the map exact</string>
+    <string name="prepare_done">Ready</string>
+    <string name="prepare_turning_title">Only its turns</string>
+    <string name="prepare_turning_text">This phone cannot tell where it is in the room. Turning it turns the camera; to travel, use the stick on the screen.</string>
+    <string name="prepare_install_title">Google Play Services for AR</string>
+    <string name="prepare_install_text">It tells where the phone is in the room. Without it, only its turns move the camera.</string>
+    <string name="prepare_install">Install</string>
+    <string name="prepare_no_sensors">This phone does not have a gyroscope, so it cannot move the camera. It still shows the image, changes the settings and shoots.</string>
+
+    <!-- Why the place of the phone is not known -->
+    <string name="trouble_dark">There is too little light to see the room</string>
+    <string name="trouble_fast">Too fast: move it slowly</string>
+    <string name="trouble_plain">Point at something with more detail than a bare wall</string>
+    <string name="trouble_camera">Another app is using the camera</string>
+    <string name="trouble_starting">Finding its place in the room…</string>
+    <string name="trouble_still">Hold it still for a moment</string>
+    <string name="trouble_aside">Now move it slowly to a side</string>
+    <string name="trouble_searching">Looking for the room it knows: point at something it already saw</string>
+    <string name="trouble_lost">It lost its place: point again at something it already saw</string>
+    <string name="trouble_learn">Learn it again</string>
+    <string name="trouble_failed">Only the turns move the camera</string>
+
+    <!-- Joining the room with the game -->
+    <string name="place_title">Place the phone in the game</string>
+    <string name="place_text">The camera of the game will be exactly where the phone is, seen from the headset.</string>
+    <string name="place_device">With a controller</string>
+    <string name="place_device_text">Hold the phone and a controller firmly together and move them for five seconds.</string>
+    <string name="place_code">With the code on the monitor</string>
+    <string name="place_code_text">Look at the monitor from several places, about half a meter away.</string>
+    <string name="place_awake">Keep the headset awake: on your head or on your forehead.</string>
+    <string name="place_start">Start</string>
+    <string name="place_start_button">A volume button starts it too.</string>
+    <string name="place_later">Later</string>
+    <string name="place_no_headset">SteamVR does not see a headset. Without one there is nothing to join: the camera starts in front of the avatar and follows the phone from there.</string>
+    <string name="place_look">Look at the code on the monitor from several places</string>
+    <string name="place_done">In place</string>
+    <string name="place_done_error">In place, with %1$s mm of error</string>
+    <string name="place_same">The phone is where it was</string>
+    <string name="place_same_text">The code says the same place. If the camera is still off, the headset now measures from somewhere else, and only a controller can join them again.</string>
+    <string name="place_learned">Place of the code learned</string>
+    <string name="place_learn_title">For the next time</string>
+    <string name="place_learn_text">If the phone looks at the code on the monitor now, next time looking at it will be enough. The monitor has to stay where it is.</string>
+    <string name="place_learn">Show the code</string>
+    <string name="hint_no_device">No controller is moving. Is it on?</string>
+    <string name="hint_tilt">Tilt them up and down</string>
+    <string name="hint_turn">Turn them left and right</string>
+    <string name="hint_roll">Roll them like a steering wheel</string>
+    <string name="hint_hold_together">Hold them firmly together</string>
+    <string name="failed_title">It did not work</string>
+    <string name="failed_no_device">No controller or tracker was moving.</string>
+    <string name="failed_hold_together">They did not move together: hold them firmly against each other.</string>
+    <string name="failed_more">There was not enough movement around every side.</string>
+    <string name="failed_unknown_code">Where the code is has to be learned first: place the phone with a controller.</string>
+    <string name="failed_not_seen">The code was not seen well from enough places.</string>
+    <string name="failed_moved_code">The code is not where it was: place the phone with a controller.</string>
+    <string name="failed_closed">The window of the code was closed on the computer.</string>
+
+    <!-- What keeps it from being the camera -->
+    <string name="link_searching">Looking for the computer…</string>
+    <string name="link_help">Open VRCam Companion and check that both are on the same network.</string>
+    <string name="link_refused">The computer no longer knows this phone.</string>
+    <string name="link_again">Connect again</string>
+    <string name="game_closed">Open VRChat on the computer</string>
+    <string name="game_minimized">The window of VRChat is minimized</string>
+    <string name="game_minimized_text">It can be behind others, but not minimized.</string>
+    <string name="game_hidden">The camera is not on the avatar</string>
+    <string name="game_hidden_text">Use an avatar with VRCam, and turn the camera on.</string>
+    <string name="camera_off">The camera is off</string>
+    <string name="camera_on">Turn it on</string>
+    <string name="camera_old">The VRCam of this avatar does not work with phones</string>
+    <string name="camera_old_text">Update the prop and upload the avatar again.</string>
+    <string name="camera_taking">Taking the camera…</string>
+    <string name="camera_released">The camera is in your hand</string>
+    <string name="camera_take">Take it back</string>
+    <string name="no_image">There is no image: %1$s</string>
+    <string name="not_placed">The phone is not placed in the room</string>
+    <string name="not_placed_do">Place it</string>
+    <string name="placed_again">Placed as the last time</string>
+    <string name="placed_again_text">If the camera is not where the phone is, place it again.</string>
+    <string name="not_learned">The phone does not know this room yet</string>
+    <string name="not_learned_do">Learn it</string>
+    <string name="reading">Reading the photo…</string>
+
+    <!-- The camera -->
+    <string name="shoot">Shoot</string>
+    <string name="shutter_speed">Shutter speed</string>
+    <string name="aperture">Aperture</string>
+    <string name="iso">ISO</string>
+    <string name="compensation">Exposure compensation</string>
+    <string name="zoom">Zoom</string>
+    <string name="focus">Focus</string>
+    <string name="scene_light">Scene light</string>
+    <string name="mode">Exposure mode</string>
+    <string name="mode_p">Program</string>
+    <string name="mode_a">Aperture priority</string>
+    <string name="mode_s">Shutter priority</string>
+    <string name="mode_m">Manual</string>
+    <string name="af_single">AF-S · Single</string>
+    <string name="af_continuous">AF-C · Continuous</string>
+    <string name="af_manual">MF · Manual</string>
+    <string name="self_timer">Self-timer</string>
+    <string name="selfie">Selfie</string>
+    <string name="recenter">In front of the avatar</string>
+    <string name="stick">Stick to travel</string>
+    <string name="up">Up</string>
+    <string name="down">Down</string>
+    <string name="last_photo">Last photo</string>
+    <string name="settings">Settings</string>
+
+    <!-- Settings -->
+    <string name="settings_image">Image</string>
+    <string name="grid">Grid</string>
+    <string name="level">Level</string>
+    <string name="peaking">Focus peaking</string>
+    <string name="settings_camera">Camera</string>
+    <string name="power">Power</string>
+    <string name="center_spot">Center spot</string>
+    <string name="photo_size">Photo size</string>
+    <string name="silent">Silent</string>
+    <string name="desktop_view">Desktop view</string>
+    <string name="settings_phone">Phone</string>
+    <string name="volume_shoots">The volume buttons shoot</string>
+    <string name="shutter_left">Shutter button on the left</string>
+    <string name="vibration">Vibration</string>
+    <string name="keep_photos">Keep the photos on the phone too</string>
+    <string name="settings_place">Place in the game</string>
+    <string name="place_again">Place the phone</string>
+    <string name="place_exact">Joined to the headset</string>
+    <string name="place_near">Close to the headset, not joined</string>
+    <string name="place_free">In front of the avatar</string>
+    <string name="place_none">Not yet</string>
+    <string name="learn_room">Get to know the room again</string>
+    <string name="room_camera">Camera that looks at the room</string>
+    <string name="use_arcore">Use Google’s ARCore</string>
+    <string name="use_arcore_text">VRCam tells by itself where the phone is. If on this one it often loses its place, try ARCore.</string>
+    <string name="settings_computer">Computer</string>
+    <string name="computer_connected">Connected to %1$s</string>
+    <string name="computer_not_connected">Not connected</string>
+    <string name="numbers">Delay: %1$d ms · Images per second: %2$d</string>
+    <string name="forget">Forget this computer</string>
+    <string name="forget_sure">To use it again, its code will have to be read.</string>
+    <string name="settings_about">About</string>
+    <string name="arcore_notice">This application runs on Google Play Services for AR (ARCore), which is provided by Google and governed by the Google Privacy Policy (policies.google.com/privacy).</string>
+    <string name="licenses">Licenses</string>
+
+    <!-- Photos -->
+    <string name="photo_waiting">Developing on the computer…</string>
+    <string name="photo_coming">Bringing the whole photo…</string>
+    <string name="photo_save">Save on the phone</string>
+    <string name="photo_saved">Saved</string>
+    <string name="photo_share">Share</string>
+    <string name="notice_photo_lost">The photo could not be read from the game.</string>
+    <string name="notice_photo_kept">Saved in Pictures/VRCam.</string>
+    <string name="notice_photo_not_kept">It could not be saved. Is there room on the phone?</string>
+</resources>

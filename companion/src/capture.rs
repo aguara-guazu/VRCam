@@ -59,6 +59,32 @@ pub fn find_window(class: &str, title: &str) -> Option<HWND> {
     unsafe { FindWindowW(class_p, title_p).ok().filter(|h| !h.is_invalid()) }
 }
 
+/// Where the client area of a window is inside its captured frame: `(x, y, width, height)`.
+pub fn client_area(hwnd: HWND) -> Option<(usize, usize, usize, usize)> {
+    unsafe {
+        let mut bounds = RECT::default();
+        DwmGetWindowAttribute(
+            hwnd,
+            DWMWA_EXTENDED_FRAME_BOUNDS,
+            &mut bounds as *mut RECT as *mut c_void,
+            size_of::<RECT>() as u32,
+        )
+        .ok()?;
+        let mut client = RECT::default();
+        GetClientRect(hwnd, &mut client).ok()?;
+        let mut origin = POINT::default();
+        if !ClientToScreen(hwnd, &mut origin).as_bool() {
+            return None;
+        }
+        let x = origin.x - bounds.left;
+        let y = origin.y - bounds.top;
+        if x < 0 || y < 0 || client.right <= 0 || client.bottom <= 0 {
+            return None;
+        }
+        Some((x as usize, y as usize, client.right as usize, client.bottom as usize))
+    }
+}
+
 /// A captured frame. The data lives in the `WindowCapture` that delivered it.
 pub struct Captured<'a> {
     pub data: &'a [u8],
@@ -153,28 +179,7 @@ impl WindowCapture {
 
     /// Crop of the client area inside the captured frame: `(x, y, width, height)`.
     pub fn client_hint(&self) -> Option<(usize, usize, usize, usize)> {
-        unsafe {
-            let mut bounds = RECT::default();
-            DwmGetWindowAttribute(
-                self.hwnd,
-                DWMWA_EXTENDED_FRAME_BOUNDS,
-                &mut bounds as *mut RECT as *mut c_void,
-                size_of::<RECT>() as u32,
-            )
-            .ok()?;
-            let mut client = RECT::default();
-            GetClientRect(self.hwnd, &mut client).ok()?;
-            let mut origin = POINT::default();
-            if !ClientToScreen(self.hwnd, &mut origin).as_bool() {
-                return None;
-            }
-            let x = origin.x - bounds.left;
-            let y = origin.y - bounds.top;
-            if x < 0 || y < 0 || client.right <= 0 || client.bottom <= 0 {
-                return None;
-            }
-            Some((x as usize, y as usize, client.right as usize, client.bottom as usize))
-        }
+        client_area(self.hwnd)
     }
 
     /// Delivers the most recent frame if any arrived since the last call.

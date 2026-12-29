@@ -1,21 +1,22 @@
 # VRCam Companion
 
-Windows app that accompanies the **VRCam** prop of VRChat. It does three things an avatar cannot do on its own:
+Windows app that accompanies the **VRCam** prop of VRChat. It does four things an avatar cannot do on its own:
 
 - **It saves the photos** of the prop as 16-bit linear DNG, with a depth map, exposure data and the world where they were taken.
 - **It makes the controller vibrate** when focusing and when shooting.
 - **It chooses the sensor size** of the prop from the resolution SteamVR renders each eye with.
+- **It lets an Android phone be the camera**: where the phone is in the room, the camera is in the world, and what the camera sees is on the screen of the phone. The app of the phone is in [`android/`](../android/README.md).
 
 It stays open while playing and can be looked at in two ways:
 
 - **On the desktop**: a window with the state, the last photo and the log, and an icon in the system tray.
 - **Inside virtual reality**: the same interface as a tab of the SteamVR dashboard, used with the pointer of the controller.
 
-It does not modify the game or read its memory. It uses five paths: OSC, OSCQuery (so that VRChat finds it without depending on a shared port), the window capture of Windows, the VRChat log file (read only) and OpenVR.
+It does not modify the game or read its memory. It uses five paths: OSC, OSCQuery (so that VRChat finds it without depending on a shared port), the window capture of Windows, the VRChat log file (read only) and OpenVR. With a phone there is one more, the local network, and it is closed until somebody connects one.
 
 This file is the reference for whoever builds or maintains the app, in English. The guide for whoever uses it is in [English](../Assets/VRCam/README.md), [Spanish](../Assets/VRCam/README.es.md) and [Japanese](../Assets/VRCam/README.ja.md).
 
-> Status: it builds without warnings and passes its tests on this computer: 83 unit tests, an end-to-end self-test without VRChat, the window reading photos from a simulated prop, the OSCQuery connection against a simulated VRChat, the tab against a simulated SteamVR and the installer in its test variant. The real installer has been run on the author's computer, and the app has been used with VRChat since. The "Unverified" section was written before that and has not been gone through entry by entry: an entry there may already be settled.
+> Status: it builds without warnings and passes its tests on this computer: 146 automatic tests, an end-to-end self-test without VRChat, the window reading photos from a simulated prop, the OSCQuery connection against a simulated VRChat, the tab against a simulated SteamVR, the link with the phone against a simulated game, and the installer in its test variant. The real installer has been run on the author's computer, and the app has been used with VRChat since. The "Unverified" section was written before that and has not been gone through entry by entry: an entry there may already be settled.
 
 ## Requirements
 
@@ -63,14 +64,14 @@ Run `VRCamCompanion-Setup-<version>.exe`. It asks for administrator rights and d
 - **It asks for the language first**: English, Español or 日本語. The installer continues in that language and leaves it as the language of the app (see "Language").
 - It copies the app to `C:\Program Files\VRCam Companion` (the folder can be changed) and creates its shortcut in the Start menu.
 - It records it in the Windows list of installed apps, with its uninstaller.
-- **It adds the Windows firewall rule** the app needs so that VRChat can find it. The details are below.
+- **It adds the Windows firewall rules** the app needs so that VRChat and a phone can find it. The details are below.
 - If the app is open (an update), it asks it to close before replacing it. An update goes to the same folder as the previous installation.
 
 When it finishes it offers to open the app. It opens it through Explorer, so that it starts with the user of the session and not with the administrator rights of the installer.
 
-**The firewall rule** is called `VRCam Companion (mDNS)` and allows one thing only: inbound traffic over UDP to port 5353, to `vrcam-companion.exe` and from the local network (`LocalSubnet`), in every profile. The installer creates it with [`netsh advfirewall firewall add rule`](https://learn.microsoft.com/en-us/troubleshoot/windows-server/networking/netsh-advfirewall-firewall-control-firewall-behavior). It is the same scope that, on this computer, the "mDNS (UDP-In)" rule that comes with Windows has for the private and public profiles (queried with `Get-NetFirewallRule`). The description of the rule is in English whatever the language of the installation. If it cannot be added, the installation finishes anyway and says so: in that case Windows asks the first time the app is opened.
+**The firewall rules** only allow inbound traffic to `vrcam-companion.exe` from the local network (`LocalSubnet`), in every profile: `VRCam Companion (mDNS)`, over UDP to port 5353, so that VRChat finds the app; and `VRCam Companion (phone)`, over TCP and UDP to port 29570, for the phone. The port of the phone is closed while no phone may connect, whatever the rule says. If another port is chosen in the configuration, its rule has to be added by hand. The installer creates them with [`netsh advfirewall firewall add rule`](https://learn.microsoft.com/en-us/troubleshoot/windows-server/networking/netsh-advfirewall-firewall-control-firewall-behavior). The scope is the one that, on this computer, the "mDNS (UDP-In)" rule that comes with Windows has for the private and public profiles (queried with `Get-NetFirewallRule`). The descriptions of the rules are in English whatever the language of the installation. If one cannot be added, the installation finishes anyway and says so: in that case Windows asks the first time the app is opened.
 
-**The uninstaller** (Windows Settings → Installed apps, or `uninstall.exe` in the app's folder) closes the app if it is open and removes the program, the shortcut, the firewall rule, the language record and the start with Windows entry that points to that installation. **It touches neither the configuration nor the photos.** The start entry it removes is that of the user who uninstalls: if another user of the computer had enabled it, it is left pointing to a program that no longer exists until that user disables it from Windows.
+**The uninstaller** (Windows Settings → Installed apps, or `uninstall.exe` in the app's folder) closes the app if it is open and removes the program, the shortcut, the firewall rules, the language record and the start with Windows entry that points to that installation. **It touches neither the configuration nor the photos.** The start entry it removes is that of the user who uninstalls: if another user of the computer had enabled it, it is left pointing to a program that no longer exists until that user disables it from Windows.
 
 Command line options. `/S` and `/D` are those of NSIS ([documentation](https://nsis.sourceforge.io/Docs/Chapter3.html)); `/LANG` is this installer's own:
 
@@ -89,7 +90,7 @@ A silent installation without `/LANG` keeps the language of the previous install
 
 The way to avoid both warnings is to sign the installer and the executable with a code signing certificate, which has to be bought and renewed. It is a pending decision; meanwhile it is worth telling the buyer that the warning is to be expected and publishing the SHA-256 of the installer next to the download.
 
-**Without the installer.** `vrcam-companion.exe` also works on its own, copied to any folder. In that case nobody adds the firewall rule, and the first time Windows may ask whether the app is allowed to communicate over the network: it has to be allowed on private networks. Its language is the one of Windows, until another one is chosen from the tray icon.
+**Without the installer.** `vrcam-companion.exe` also works on its own, copied to any folder. In that case nobody adds the firewall rules, and the first time Windows may ask whether the app is allowed to communicate over the network: it has to be allowed on private networks. Its language is the one of Windows, until another one is chosen from the tray icon.
 
 ## Use
 
@@ -133,6 +134,28 @@ The developed photo and its RAW carry the same name, so one is found from the ot
 
 The developed photos always go to `pictures`, inside the VRCam folder. That folder is changed with `[output] dir` in the configuration.
 
+### A phone as the camera
+
+It takes the app for Android ([`android/`](../android/README.md)), the phone and the computer on the same local network, and an avatar with a VRCam that has phone mode.
+
+1. *Connect phone…*, in the window or in the menu of the tray icon, shows a code on the monitor. It is read once, with the app of the phone. From then on both find each other by themselves, also after restarting.
+2. The first time in a room, the app of the phone learns it: some twenty seconds of looking around.
+3. The phone and a controller are held together and moved for a few seconds. That tells the companion where the room of the phone is for the headset, and it is kept: the next day there is nothing to do. The companion can also learn where the code on the monitor is: if the phone has to learn the room again, looking at that code is enough.
+4. The camera follows the phone. Everything the screen of the prop has is on the phone, which also shoots and receives the photos.
+
+What is worth knowing:
+
+- **The window of VRChat cannot be minimized** while a phone is the camera: the image comes from there. It can be behind other windows. While the phone has the camera, that window shows what the camera sees and not the game; the headset does not change.
+- **The link is off until somebody connects a phone.** *Forget* turns it off again and changes the key: the phones that were paired cannot connect any more.
+- The code of the first step has the key: whoever photographs it can move the camera and see what it sees, from the local network. The one on the monitor to place the phone has nothing secret.
+- One phone at a time: the last one that connects stays.
+- Without a headset, or without having placed the phone, the camera starts in front of the avatar and the movement of the phone is added from there.
+- If the headset is centered again while the phone is in use, the phone goes along. If it was done with the phone off, it has to be placed again: the app of the phone says that it was placed as the last time, so that one knows where to look if something is off.
+- The others see the prop where it was: in the hand. The parameters of phone mode are local.
+- The companion can also tell another program where the phone is, such as [Virtual Motion Tracker](https://gpsnmeajp.github.io/VirtualMotionTrackerDocument/api/), which makes a tracker of SteamVR of it. See `[phone] share_to`.
+
+How it works inside is in [`docs/phone-link.md`](../docs/phone-link.md).
+
 ### The window
 
 - **Status**: three indicators.
@@ -142,6 +165,7 @@ The developed photos always go to `pictures`, inside the VRCam folder. That fold
 - **Last photo**: thumbnail, exposure data and file name. While there is no activity, the sensor in use is shown below: "Sensor: 2700 × 1800, from the headset", "…, set in the menu" or "…, default".
 - **Buttons**: *Photo folder* (opens the one of the developed photos), *Open last photo*, *Read held photo* (reads again the photo the prop keeps, in case a readout failed) and *Test haptics*.
 - **RAW folder**: the folder in use, with *Open* and *Change…*.
+- **Phone as camera**: whether a phone is connected and what it is doing, with *Connect phone…* and *Forget*.
 - **Start with Windows**: checkbox at the top right. See below.
 - **Log**: the last lines of activity.
 
@@ -154,7 +178,7 @@ The camera shows as detected when some `VRCam/...` parameter of the avatar arriv
 - To close it completely: right click on the tray icon → *Quit*.
 - With `close_to_tray = false` in the configuration, the X closes the app.
 
-The menu of the tray icon also has *Open photo folder*, *Open RAW folder*, *Choose RAW folder…*, *Start with Windows*, *Language* and *Open configuration*.
+The menu of the tray icon also has *Open photo folder*, *Open RAW folder*, *Choose RAW folder…*, *Connect phone as camera…*, *Start with Windows*, *Language* and *Open configuration*.
 
 ### Start with Windows
 
@@ -205,8 +229,16 @@ Main keys:
 - `[window] start_hidden`: starts without showing the window (default, no).
 - `[steamvr] panel`: shows the tab in the SteamVR dashboard (default, yes).
 - `[steamvr] panel_width_m`: width of the tab inside the headset, in meters (default, 2).
+- `[phone] enabled`: whether a phone may connect. *Connect phone…* turns it on and *Forget* off (default, no).
+- `[phone] listen`: address and port the phone connects to, over TCP and UDP (default, `0.0.0.0:29570`).
+- `[phone] bitrate_mbps`: quality of the image on the phone, from 3 to 80 megabits per second (default, 20). With a slow network it goes down by itself.
+- `[phone] share_to`: `IP:port` of another program that wants to know where the phone is, over OSC. Empty means nobody (default).
+- `[phone] share_as`: `"vmt"` for Virtual Motion Tracker (default) or `"pose"`: `/vrcam/phone/pose` with the place and the rotation, in Unity's axes.
+- `[phone] share_index`: number of the tracker in Virtual Motion Tracker, from 0 to 57 (default, 0).
 
-The app connects to SteamVR as long as it is needed for the haptics, the tab or the automatic sensor. With `[haptics] enabled = false`, `[steamvr] panel = false` and `[sensor] auto = false` it does not connect.
+The app connects to SteamVR as long as it is needed for the haptics, the tab, the automatic sensor or a phone. With `[haptics] enabled = false`, `[steamvr] panel = false`, `[sensor] auto = false` and no phone it does not connect.
+
+Next to the configuration, `vrcam-phone.json` keeps the key of the phones, encrypted by Windows for that user ([DPAPI](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata)), and where the phone and the code of the monitor are in the room of SteamVR.
 
 ## How it works
 
@@ -289,7 +321,7 @@ The first thing is the log of the window: it says which way the messages arrive,
 | *VRChat* says "no OSC messages yet" | OSC disabled in VRChat, or no parameter has changed yet. If it lasts more than two minutes, look in the log for "OSCQuery: VRChat found" |
 | *VRChat* says "OSC port 9001 busy" | OSCQuery did not answer and the fixed port is used by another program. Check in the Windows firewall that the `VRCam Companion (mDNS)` rule exists and that there is no block rule for `vrcam-companion.exe`, or close the other program. The app retries on its own |
 | The log never says "OSCQuery: VRChat found" | Firewall, or a program that prevents the use of mDNS. The app moves to the fixed port on its own after 90 seconds; with `mode = "fixed"` it uses it from the start |
-| Parameters of the avatar were changed and stopped arriving | Action menu → Options → OSC → Reset Config. VRChat keeps the OSC configuration of each avatar in a file and does not regenerate it on its own ([OSC Avatar Parameters](https://docs.vrchat.com/docs/osc-avatar-parameters)) |
+| Parameters of the avatar were changed and stopped arriving | Action menu → Options → OSC → Reset Config. VRChat keeps the OSC configuration of each avatar in a file ([OSC Avatar Parameters](https://docs.vrchat.com/docs/osc-avatar-parameters)) and, since 2024.3.1, adds and removes parameters in it when the avatar is updated ([release notes](https://docs.vrchat.com/docs/vrchat-202431beta)): this is for when that did not happen, or when the file disagrees with the avatar about the type of a parameter. Seen here with `UiMenu`: the prop makes it a number, the file says that it is a switch, and VRChat writes `Trying to add existing endpoint` in its log; why the file has the other type was not found out |
 | No vibration | *Test haptics* button, with SteamVR open. The log says which hand it was sent to |
 | The tab does not appear in SteamVR | Look at the `SteamVR:` line of the log: it says whether it connected and whether it could create the tab. If SteamVR was opened after the app, wait a few seconds |
 | It does not save photos | *Read held photo* button after a shot. If it fails, the log says why and leaves the capture in `Pictures\VRCam\diagnostics` |
@@ -298,6 +330,10 @@ The first thing is the log of the window: it says which way the messages arrive,
 | The sensor does not change with the headset | The *Settings → Sensor* menu of the prop has to be on *Auto*, and SteamVR, open. The log says "SteamVR renders … pixels per eye" when it knows |
 | The VRChat camera does not shoot (`photo` route) | Change `photo_trigger` to `"true"` or `"int"` |
 | The *Start with Windows* checkbox does not stay checked | Look at the log: the program's path is too long, or the entry is disabled from Windows |
+| The phone does not find the computer | Both have to be on the same network, and the network has to let its devices talk to each other: many guest networks do not. Check that the `VRCam Companion (phone)` rule is in the Windows firewall and that no rule blocks `vrcam-companion.exe`. The row *Phone as camera* says whether the port could be opened |
+| The phone is connected and says that the avatar does not answer | The avatar has no VRCam, or one from before phone mode; or the camera is off; or OSC is disabled in VRChat. With a prop that was just updated, *Reset Config* (see above) |
+| The camera is not where the phone is | Place the phone again, with the controller. If it happens after centering the headset, that is what it is for |
+| The image of the phone arrives late or looks coarse | The Wi-Fi: the 5 or 6 GHz band, near the access point, with the computer connected by cable. The app of the phone shows the delay |
 | I closed the window and the app is still open | That is intended: it stays in the tray. *Quit* is in the menu of the icon |
 | The app is in another language | Right click on the tray icon → *Language*. A language chosen there wins over the installer's |
 | Japanese shows as boxes | Yu Gothic UI is missing on that Windows. It was not seen here; see "Language" |
@@ -310,16 +346,22 @@ Everything that follows is implemented and tested outside the game, but depends 
 
 - That VRChat discovers the app's OSCQuery service and sends it the messages. It was tested against a simulated VRChat that applies the discovery rule of the reference library; there is no guarantee that the game uses exactly that rule. If it does not work, the fixed port remains.
 - The shape of the parameter tree VRChat delivers over HTTP. The app asks for `/avatar/parameters/VRCam` and, if there is no answer, `/avatar/parameters`. If neither works, the values arrive anyway when they change.
-- That the bytes arrive exact at the real window. If some effect of the game alters the image, the ramp detects it and the readout is rejected instead of saving a damaged photo.
+- That the bytes always arrive exact at the real window. They did with this version, in two photos of 3240 × 2160 (18 pages each, in 1.7 and 2.6 s). If some effect of the game alters the image, the ramp detects it and the readout is rejected instead of saving a damaged photo.
 - The argument of `/usercamera/Capture` and the effect of `/usercamera/Mode`: the documentation does not detail them. That is why they are configurable. There is also a [report of failures in those addresses](https://feedback.vrchat.com/bug-reports/p/osc-camera-endpoints-issues-in-vrchat-202533-open-beta).
 - Whether Camera Raw and Lightroom make use of the embedded depth. To test it without VRChat: `vrcam-companion-cli.exe sample sample.dng` and open the file.
 
-**SteamVR** (tested only against the simulated SteamVR)
+**The phone**
 
-- That the tab appears in the dashboard with a background application, that the image is the right way up and that the pointer hits the buttons. `openvr.h` says the pointer coordinates have the origin at the bottom left; about the orientation of the image it says nothing.
-- The maximum image size the installed SteamVR accepts. If it rejects the 1080 × 828 one, the log says so and the 720 × 552 one is used.
-- That the app stays open when SteamVR closes and that it connects again when it is opened anew.
-- The haptics from a background application while VRChat has the focus. The interface used is described in the [OpenVR wiki](https://github.com/ValveSoftware/openvr/wiki/IVRSystem).
+- *Settled on 2026-12-29: the prop in phone mode inside VRChat, with a virtual headset. The figures are in [`docs/phone-link.md`](../docs/phone-link.md#inside-vrchat).* An avatar with a VRCam from before phone mode was tried there too: it takes photos as always, also with a phone connected, and the phone says that the prop has to be updated.
+- **A real phone.** The app was used in the emulator of Android, connected to the app and to the simulated game; how exactly the engine follows a phone was measured with recordings of real ones (see [`slam/README.md`](../slam/README.md)).
+- The calibration with a headset and a controller that somebody holds. With the real SteamVR and a virtual headset, whose driver says where everything is (`tools/vr-puppet`), it worked from beginning to end: learning the room, placing the phone with the controller, keeping its place when the headset was centered again (30 degrees and half a meter) and while the headset slept, and opening the app another time.
+- That Virtual Motion Tracker takes what is sent to it: the messages follow its documentation.
+
+**SteamVR**
+
+With the real one and a virtual headset, the tab appears in the dashboard, the right way up; the pointer hits the buttons; the image of 1080 × 906 is accepted (if another version rejects it, the log says so and the 720 × 604 one is used), and the controller vibrates with a shot, also while VRChat has the focus, and with the haptics test. The app stays open when SteamVR closes, and connects again when it is opened anew. What is left:
+
+- The same with a real headset and its controllers.
 - That `GetRecommendedRenderTargetSize` reflects the resolution multiplier SteamVR allows to set per application. `openvr.h` only documents the general settings (`supersampleScale`, `supersampleManualOverride`); if that of VRChat is not reflected, the automatic sensor follows the general resolution and the menu of the prop is left to correct it.
 
 **Windows**
@@ -346,6 +388,9 @@ Everything that follows is implemented and tested outside the game, but depends 
 | `decode DNG PNG...` | Assembles a DNG from pages saved as PNG, and writes the developed photo next to it |
 | `selftest` | End-to-end test with a window of its own, without VRChat. Its capture is a portrait one, to check that it is saved turned |
 | `prop-sim [S]` | Simulates the prop for `S` seconds, to test the app with a window against it |
+| `phone-sim [S]` | Simulates the game with the prop in phone mode for `S` seconds, in a window: a small world where the camera goes where it is told. To test the app and a phone without VRChat |
+| `phone-code FILE [ADDRESS]` | Saves the code that connects a phone as an image, for the tests. Whoever reads it can move the camera |
+| `phone-mark FILE` | Saves the code of the monitor that places the phone, as an image |
 | `capture-test [N]` | Captures the VRChat window and says whether it sees a page of the prop. With `N`, it first asks the prop to draw page `N` |
 | `haptic-test` | Makes both controllers vibrate through SteamVR |
 | `osc-monitor` | Shows the OSC messages of the prop (`--all`: every message) and the values read through OSCQuery |
@@ -372,6 +417,7 @@ A library (`src/lib.rs`) and two minimal executables (`src/bin/gui.rs`, `src/bin
 | `autostart.rs` | Start with Windows: the entry in the user's `Run` key |
 | `sensor.rs` | Sensor sizes and choice from the headset. A test compares them with `Assets/VRCam/Editor/VRCamSpec.cs` |
 | `status.rs` | State shared between the main loop and the interface |
+| `phone/` | The phone as the camera: `net` and `secure`, the link; `wire`, its messages; `engine`, what happens with each thing that arrives; `align` and `calibrate`, how the spaces are joined; `strip`, what the game says of each frame (**it has to match `Assets/VRCam/Shaders/VRCamPhone.cginc`**); `stream`, `encoder` and `flow`, the image; `qr`, the codes on the monitor; `store`, what is kept; `sim`, the simulated game |
 | `ui.rs` | Drawing of the interface on an image, the same for the window and the tab |
 | `vr.rs` | OpenVR: haptics, dashboard tab and resolution per eye |
 | `protocol.rs` | Format of the pages. **It has to match `Assets/VRCam/Shaders/VRCamProtocol.cginc`** |

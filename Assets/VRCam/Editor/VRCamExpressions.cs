@@ -31,8 +31,9 @@ namespace VRCam.EditorTools
         // Everything the user sets is saved, so the camera is found as it
         // was left in the last session. What is not saved is what belongs to
         // the moment: whether it is on, a shot or a count in progress, the
-        // phone left in the air, the selfie, the quick menu left open and
-        // what the touch of the screen and the companion app write.
+        // phone left in the air, the selfie, the quick menu left open, a
+        // real phone in its place and what the touch of the screen and the
+        // companion app write.
         public static readonly Param[] All =
         {
             Make("On", ValueType.Bool, 0f, false, true),
@@ -126,6 +127,17 @@ namespace VRCam.EditorTools
             Make("AFLock", ValueType.Bool, 0f, false, false),
             // Sensor size the app proposes from the headset; 0 = no proposal.
             Make("SensorAuto", ValueType.Int, 0f, false, false),
+
+            // Phone mode: a real phone takes the place of the prop. The app
+            // writes where it is (see docs/phone-link.md): the place, -1 to
+            // 1, and the turn, 0 to 1, where 0.5 is none.
+            Make("Phone", ValueType.Bool, 0f, false, false),
+            Make("PhX", ValueType.Float, 0f, false, false),
+            Make("PhY", ValueType.Float, 0f, false, false),
+            Make("PhZ", ValueType.Float, 0f, false, false),
+            Make("PhYaw", ValueType.Float, 0.5f, false, false),
+            Make("PhPitch", ValueType.Float, 0.5f, false, false),
+            Make("PhRoll", ValueType.Float, 0.5f, false, false),
         };
 
         // Language of the texts of the screen: 0 English, 1 Spanish (the
@@ -302,7 +314,10 @@ namespace VRCam.EditorTools
                 Toggle("Selfie", w.T("Selfie", "Selfie", "自撮り"), "Selfie"),
                 Sub("Timer", w.T("Self-timer", "Temporizador", "セルフタイマー"), timer),
                 Toggle("GripHold", w.T("Grip to hold", "Agarrar y soltar", "グリップで持つ"), "GripHold"),
-                Toggle("GripFree", w.T("Free grip", "Agarre libre", "自由な持ち方"), "GripFree"));
+                Toggle("GripFree", w.T("Free grip", "Agarre libre", "自由な持ち方"), "GripFree"),
+                // On while a real phone moves the camera (the app turns it
+                // on); from here it is taken back to the hand.
+                Toggle("Phone", w.T("Real phone", "Celular real", "実機スマホ"), "Phone"));
 
             var settings = w.Menu(
                 "VRCam Menu Settings",

@@ -24,7 +24,7 @@ use windows::core::{HSTRING, PCWSTR, w};
 
 /// Logical size of the interface.
 pub const WIDTH: i32 = 720;
-pub const HEIGHT: i32 = 552;
+pub const HEIGHT: i32 = 604;
 
 const BUTTONS: [Action; 4] = [Action::OpenFolder, Action::OpenLast, Action::ReadNow, Action::HapticTest];
 const LOG_ROWS: usize = 4;
@@ -39,6 +39,8 @@ fn label(action: Action) -> &'static str {
         Action::OpenRaws => ts!("Open", "Abrir", "開く"),
         Action::ChooseRaws => ts!("Change…", "Cambiar…", "変更…"),
         Action::ToggleAutostart => ts!("Start with Windows", "Iniciar con Windows", "Windows起動時に実行"),
+        Action::ConnectPhone => ts!("Connect phone…", "Conectar celular…", "スマホを接続…"),
+        Action::ForgetPhones => ts!("Forget", "Olvidar", "解除"),
     }
 }
 
@@ -87,7 +89,11 @@ const AUTOSTART: R = r(444.0, 14.0, 168.0, 30.0);
 /// buttons on the right.
 const RAW_ROW: R = r(16.0, 396.0, 688.0, 40.0);
 const RAW_BUTTONS: [(R, Action); 2] = [(r(510.0, 402.0, 78.0, 28.0), Action::OpenRaws), (r(596.0, 402.0, 96.0, 28.0), Action::ChooseRaws)];
-const LOG: R = r(16.0, 448.0, 688.0, 92.0);
+
+/// Row of the phone that acts as the camera, laid out like the one above.
+const PHONE_ROW: R = r(16.0, 448.0, 688.0, 40.0);
+const PHONE_BUTTONS: [(R, Action); 2] = [(r(462.0, 454.0, 142.0, 28.0), Action::ConnectPhone), (r(612.0, 454.0, 80.0, 28.0), Action::ForgetPhones)];
+const LOG: R = r(16.0, 500.0, 688.0, 92.0);
 
 fn inside(at: R, x: f32, y: f32) -> bool {
     x >= at.x && x < at.x + at.w && y >= at.y && y < at.y + at.h
@@ -98,7 +104,7 @@ pub fn hit(x: f32, y: f32) -> Option<Action> {
     if inside(AUTOSTART, x, y) {
         return Some(Action::ToggleAutostart);
     }
-    if let Some((_, action)) = RAW_BUTTONS.iter().find(|(at, _)| inside(*at, x, y)) {
+    if let Some((_, action)) = RAW_BUTTONS.iter().chain(&PHONE_BUTTONS).find(|(at, _)| inside(*at, x, y)) {
         return Some(*action);
     }
     BUTTONS.iter().enumerate().find_map(|(i, action)| inside(button_rect(i), x, y).then_some(*action))
@@ -139,7 +145,7 @@ pub struct Canvas {
 /// Typeface of the interface. Segoe UI has no Japanese glyphs, and which font
 /// Windows substitutes for them depends on the system's language; Yu Gothic UI
 /// has them.
-fn font_face(lang: Lang) -> PCWSTR {
+pub(crate) fn font_face(lang: Lang) -> PCWSTR {
     i18n::pick(lang, w!("Segoe UI"), w!("Segoe UI"), w!("Yu Gothic UI"))
 }
 
@@ -164,6 +170,15 @@ fn make_fonts(scale: f32, lang: Lang) -> [HFONT; 4] {
         )
     };
     [font(21.0, FW_SEMIBOLD.0 as i32), font(14.5, FW_SEMIBOLD.0 as i32), font(13.5, FW_NORMAL.0 as i32), font(12.5, FW_NORMAL.0 as i32)]
+}
+
+fn light_color(light: Light) -> Rgb {
+    match light {
+        Light::Off => FAINT,
+        Light::Warn => WARN,
+        Light::Good => GOOD,
+        Light::Bad => BAD,
+    }
 }
 
 fn surface_problem() -> String {
@@ -371,15 +386,25 @@ impl Canvas {
     }
 
     fn status_row(&mut self, y: f32, name: &str, row: &Row) {
-        let color = match row.light {
-            Light::Off => FAINT,
-            Light::Warn => WARN,
-            Light::Good => GOOD,
-            Light::Bad => BAD,
-        };
-        self.shape(r(32.0, y + 5.0, 12.0, 12.0), 6.0, color);
+        self.shape(r(32.0, y + 5.0, 12.0, 12.0), 6.0, light_color(row.light));
         self.text(r(56.0, y, 248.0, 22.0), name, Font::Label, TEXT, Align::Left);
         self.text(r(56.0, y + 22.0, 248.0, 20.0), &row.text, Font::Body, MUTED, Align::Left);
+    }
+
+    /// Buttons inside a row. The ones that make no sense now are not offered.
+    fn row_buttons(&mut self, buttons: [(R, Action); 2], s: &Snapshot, hover: Option<Action>, pressed: Option<Action>) {
+        for (at, action) in buttons {
+            if !s.enabled(action) {
+                continue;
+            }
+            let fill = match (pressed == Some(action), hover == Some(action)) {
+                (true, true) => BUTTON_PRESSED,
+                (_, true) => BUTTON_HOVER,
+                _ => BUTTON,
+            };
+            self.shape(at, 6.0, fill);
+            self.text(at, label(action), Font::Small, TEXT, Align::Center);
+        }
     }
 
     /// Draws the whole interface. `hover` and `pressed` are the button under the pointer.
@@ -486,19 +511,15 @@ impl Canvas {
         self.text(r(30.0, RAW_ROW.y, 118.0, RAW_ROW.h), ts!("RAW folder", "Carpeta de los RAW", "RAWフォルダー"), Font::Small, MUTED, Align::Left);
         let folder = s.raws.to_string_lossy();
         self.text(r(158.0, RAW_ROW.y, 340.0, RAW_ROW.h), &folder, Font::Body, TEXT, Align::Path);
-        for (at, action) in RAW_BUTTONS {
-            // Without a desktop window there is nowhere to show the dialog: the button is not offered.
-            if !s.enabled(action) {
-                continue;
-            }
-            let fill = match (pressed == Some(action), hover == Some(action)) {
-                (true, true) => BUTTON_PRESSED,
-                (_, true) => BUTTON_HOVER,
-                _ => BUTTON,
-            };
-            self.shape(at, 6.0, fill);
-            self.text(at, label(action), Font::Small, TEXT, Align::Center);
-        }
+        // Without a desktop window there is nowhere to show the dialog to change it.
+        self.row_buttons(RAW_BUTTONS, s, hover, pressed);
+
+        // The phone that acts as the camera.
+        self.shape(PHONE_ROW, 10.0, PANEL);
+        self.text(r(30.0, PHONE_ROW.y, 118.0, PHONE_ROW.h), ts!("Phone as camera", "Celular", "スマホカメラ"), Font::Small, MUTED, Align::Left);
+        self.shape(r(158.0, PHONE_ROW.y + 15.0, 10.0, 10.0), 5.0, light_color(s.phone.light));
+        self.text(r(176.0, PHONE_ROW.y, 278.0, PHONE_ROW.h), &s.phone.text, Font::Body, TEXT, Align::Left);
+        self.row_buttons(PHONE_BUTTONS, s, hover, pressed);
 
         // Log: the last lines, the newest at the bottom.
         self.shape(LOG, 10.0, PANEL);
@@ -658,7 +679,7 @@ pub fn perform(status: &Status, action: Action) {
                 }
             }
         }
-        Action::ReadNow | Action::HapticTest => status.request(action),
+        Action::ReadNow | Action::HapticTest | Action::ConnectPhone | Action::ForgetPhones => status.request(action),
         Action::ToggleAutostart => {
             let Some(entry) = crate::autostart::current() else { return };
             let want = !entry.enabled();
@@ -708,6 +729,8 @@ pub fn sample_snapshot() -> Snapshot {
         pictures: r"C:\Users\user\Pictures\VRCam\pictures".into(),
         raws: r"C:\Users\user\Pictures\VRCam\raws".into(),
         can_choose_raws: true,
+        phone: Row::new(Light::Good, t!("Pixel 9 · is the camera", "Pixel 9 · es la cámara", "Pixel 9 · カメラとして動作中")),
+        phone_on: true,
         ..Default::default()
     };
     for line in [
@@ -761,16 +784,20 @@ mod tests {
         // The buttons fit in the surface.
         let last = button_rect(BUTTONS.len() - 1);
         assert!(last.x + last.w <= WIDTH as f32 - 15.9);
-        // The ones of the RAW folder are inside their row and do not overlap.
-        for (at, action) in RAW_BUTTONS {
-            assert_eq!(hit(at.x + at.w / 2.0, at.y + at.h / 2.0), Some(action));
-            assert!(at.x >= 158.0 + 340.0 && at.x + at.w <= RAW_ROW.x + RAW_ROW.w - 8.0);
-            assert!(at.y >= RAW_ROW.y && at.y + at.h <= RAW_ROW.y + RAW_ROW.h);
+        // The ones of the RAW folder and of the phone are inside their row, after
+        // its text, and do not overlap.
+        for (row, buttons, text_end) in [(RAW_ROW, RAW_BUTTONS, 158.0 + 340.0), (PHONE_ROW, PHONE_BUTTONS, 176.0 + 278.0)] {
+            for (at, action) in buttons {
+                assert_eq!(hit(at.x + at.w / 2.0, at.y + at.h / 2.0), Some(action));
+                assert!(at.x >= text_end && at.x + at.w <= row.x + row.w - 8.0);
+                assert!(at.y >= row.y && at.y + at.h <= row.y + row.h);
+            }
+            assert!(buttons[0].0.x + buttons[0].0.w < buttons[1].0.x);
+            assert_eq!(hit(row.x + 200.0, row.y + 20.0), None);
         }
-        assert!(RAW_BUTTONS[0].0.x + RAW_BUTTONS[0].0.w < RAW_BUTTONS[1].0.x);
-        assert_eq!(hit(RAW_ROW.x + 200.0, RAW_ROW.y + 20.0), None);
         // The bands do not overlap and the log fits in the surface.
-        assert!(button_rect(0).y + button_rect(0).h < RAW_ROW.y && RAW_ROW.y + RAW_ROW.h < LOG.y);
+        assert!(button_rect(0).y + button_rect(0).h < RAW_ROW.y && RAW_ROW.y + RAW_ROW.h < PHONE_ROW.y);
+        assert!(PHONE_ROW.y + PHONE_ROW.h < LOG.y);
         assert!(LOG.y + LOG.h <= HEIGHT as f32 - 12.0);
     }
 
@@ -793,6 +820,14 @@ mod tests {
         canvas.draw(&snapshot, None, None);
         assert!(ink(&canvas));
         assert_eq!(pixel(&canvas, choose.0, choose.1), button);
+        // "Forget" only when there is something to forget; the light, the one of the phone.
+        let (connect, forget) = (middle(PHONE_BUTTONS[0].0), middle(PHONE_BUTTONS[1].0));
+        assert_eq!((pixel(&canvas, connect.0, connect.1), pixel(&canvas, forget.0, forget.1)), (button, panel));
+        snapshot.phone_on = true;
+        snapshot.phone = Row::new(Light::Good, "Pixel 9");
+        canvas.draw(&snapshot, None, None);
+        assert_eq!(pixel(&canvas, forget.0, forget.1), button);
+        assert_eq!(pixel(&canvas, 163.0, PHONE_ROW.y + 20.0), [GOOD.0, GOOD.1, GOOD.2]);
         // The button under the pointer changes color.
         canvas.draw(&snapshot, Some(Action::ChooseRaws), None);
         assert_eq!(pixel(&canvas, choose.0, choose.1), [BUTTON_HOVER.0, BUTTON_HOVER.1, BUTTON_HOVER.2]);

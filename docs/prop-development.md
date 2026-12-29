@@ -60,6 +60,16 @@ The layout of the screen is in `Editor/VRCamSpec.cs`, in millimeters, and the bu
 - The self-timer lives in `VRCam Trigger`: one state per second, with a driver that takes one from `TimerLeft` on entering. `TimerOn` and `Count` are synced, so that the others do not hear the shutter when the photo is asked for, and see the lamp and hear the ticks while it counts; the shot itself reaches them as a pulse of `Shoot`.
 - The times are in `Editor/VRCamSpec.cs` (`TimerSeconds`) and, for the text of the screen, in `Shaders/VRCamLCD.shader` (`TIMER_SECONDS`); the development test checks that they match.
 
+### Phone mode
+
+A real phone takes the place of the prop. How the phone, the companion app and the prop work together is in [`phone-link.md`](phone-link.md); this is what the prop does.
+
+- `VRCam Phone` is the layer that decides: only for the wearer, with the camera on, `VRCam/Phone` set and the companion app there (`VRCam/Link`). It freezes `Stage`, tells the pipeline (`_Phone`) and the other layers (`VRCam/PhoneOn`, a parameter that only the animator writes), which let go of whatever they were doing with the hand: the grip, the trigger, the phone left in the air.
+- `Stage` is a child of the prop with one object for each of the six parameters, one inside the other: `X`, `Y`, `Z`, `Yaw`, `Pitch`, `Roll`. `Roll` is the second source of the constraint of `Mount`, so all the rest of the prop, body and screen included, goes where it is.
+- The places are blend trees between the two ends of their reach (`PhoneRange`). The turns are layers of their own, each with one clip from −180° to 180° whose moment is the parameter: halfway between two rotations of a blend is not halfway for the parameter.
+- The same clips write the parameters into the pipeline (`_PhX`…), which puts them in the strip of data (`Shaders/VRCamPhone.cginc`). That way every frame says with which of them it was drawn.
+- None of the parameters is synced nor saved. For the others the camera stays in the hand.
+
 ### Orientation
 
 - The `State` pass of `Shaders/VRCamPipeline.shader` reads which way is up from `unity_CameraToWorld` of its own camera and keeps, in the slot `ST_TURN` of the state texture, the quarter turns, clockwise, that leave the image upright: `r` those of now and `g` those of the shot, fixed when the shutter opens. The thresholds (`VRCAM_TURN_ANGLE`, `VRCAM_TURN_FLAT`) are in `Shaders/VRCamCommon.cginc`.
@@ -98,8 +108,9 @@ The layout of the screen is in `Editor/VRCamSpec.cs`, in millimeters, and the bu
 - The slider. It copies, with a parameter driver, a parameter that a contact writes, on one frame after another ([state behaviors](https://creators.vrchat.com/avatars/state-behaviors/), [contacts](https://creators.vrchat.com/avatars/avatar-dynamics/contacts/)). Whether the game does that every frame was not found in the documentation.
 - The length of the capsules of the slider and of the level: their `height` was taken as the whole length, ends included. That is how the SDK measures it in play mode in the editor; inside the game it was not seen.
 - The left-handed mode with the phone: the animator turns the cameras half a turn inside the prop.
+- Phone mode, whole. *Settled on 2026-12-29 with a virtual headset, on an avatar processed by VRCFury: all of what follows works; the figures are in [`phone-link.md`](phone-link.md#inside-vrchat). Not seen: what happens beyond 80 m, where the stage is frozen again, and what the other players see.* That a parent constraint frozen in the world stays where the avatar was, and that it takes the new place each time; there are reports of the opposite in some cases ([1](https://feedback.vrchat.com/bug-reports/p/bug-vrc-constraint-freeze-to-world-teleports-the-item-to-the-first-frozen-positi), [2](https://feedback.vrchat.com/open-beta/p/1471-freeze-to-world-doesnt-work-if-parent-constraint-has-0-sources)). The companion app does not depend on where the stage is, only on that it does not move. That the six parameters of one bundle of OSC reach the same frame: the strip says which ones each frame used, so if they did not, the app would see it. And that `_VRChatScreenCameraPos` and `_VRChatScreenCameraRot` ([shader globals](https://creators.vrchat.com/worlds/udon/vrc-graphics/vrchat-shader-globals)) are the ones of the headset also for the camera that draws the strip.
 - Where the installer puts the phone and the pen on avatars other than the ones it was tried on (two test skeletons and one avatar with claws).
-- That the output camera of the prop draws on the desktop window when playing in VR.
+- That the output camera of the prop draws on the desktop window when playing in VR. *Settled on 2026-12-29: with the game running in VR on a virtual headset, the companion app read two photos of 3240 × 2160 from the window.*
 - The behavior of the layers with the objects of the local avatar ([VRChat layers](https://creators.vrchat.com/worlds/layers/)).
 - The depth camera in real worlds. There are [reports about depth in avatar cameras](https://feedback.vrchat.com/feature-requests/p/vrccamerasettings-depthtexturemode-doesnt-affect-avatar-cameras).
 - The value of `_VRChatCameraMode` inside an avatar shader ([shader globals](https://creators.vrchat.com/worlds/udon/vrc-graphics/vrchat-shader-globals/)).

@@ -18,12 +18,13 @@
 //! the same scheme used by OyasumiVR, another desktop app with a dashboard tab
 //! (github.com/Raphiiko/OyasumiVR, `src-core/src/openvr/mod.rs`).
 
+use crate::phone::math::{Pose, Quat};
 use crate::{t, ts};
 use libloading::Library;
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const SYSTEM_INTERFACE: &str = "FnTable:IVRSystem_022";
@@ -31,7 +32,11 @@ const OVERLAY_INTERFACE: &str = "FnTable:IVROverlay_026";
 
 // Positions in `VR_IVRSystem_FnTable`.
 const SYS_GET_RECOMMENDED_RENDER_TARGET_SIZE: usize = 0;
+const SYS_GET_EYE_TO_HEAD: usize = 4;
+const SYS_GET_DEVICE_POSES: usize = 11;
+const SYS_GET_RAW_TO_STANDING: usize = 13;
 const SYS_GET_INDEX_FOR_ROLE: usize = 17;
+const SYS_GET_DEVICE_CLASS: usize = 19;
 const SYS_IS_CONNECTED: usize = 20;
 const SYS_POLL_NEXT_EVENT: usize = 29;
 const SYS_TRIGGER_HAPTIC_PULSE: usize = 35;
@@ -57,6 +62,12 @@ const EVENT_QUIT: u32 = 700;
 const MOUSE_BUTTON_LEFT: u32 = 1;
 
 const INVALID_DEVICE: u32 = 0xFFFF_FFFF;
+const MOST_DEVICES: usize = 64;
+/// `TrackingUniverseRawAndUncalibrated`: it does not move when the user
+/// recenters the view.
+const UNIVERSE_RAW: i32 = 2;
+/// `TrackingResult_Running_OK`: neither lost nor guessed from the last movement.
+const TRACKING_OK: i32 = 200;
 /// A pulse lasts at most 3999 µs; a sustained vibration is built by repeating it.
 const MAX_PULSE_MICROS: f32 = 3999.0;
 const PULSE_PERIOD: Duration = Duration::from_millis(5);
@@ -82,7 +93,34 @@ struct Event {
     data: [u64; 6],
 }
 
+/// `HmdMatrix34_t`: three rows; the axes in the first three columns and the
+/// place in the last one. Right-handed, with Z backward.
+type Matrix = [[f32; 4]; 3];
+
+/// The same as a value that is returned: C hands back structures, not arrays.
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct Matrix34 {
+    m: Matrix,
+}
+
+/// `TrackedDevicePose_t`.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+struct RawPose {
+    matrix: Matrix,
+    velocity: [f32; 3],
+    turning: [f32; 3],
+    result: i32,
+    valid: bool,
+    connected: bool,
+}
+
 type GetRecommendedRenderTargetSize = unsafe extern "system" fn(*mut u32, *mut u32);
+type GetEyeToHead = unsafe extern "system" fn(i32) -> Matrix34;
+type GetDevicePoses = unsafe extern "system" fn(i32, f32, *mut RawPose, u32);
+type GetRawToStanding = unsafe extern "system" fn() -> Matrix34;
+type GetDeviceClass = unsafe extern "system" fn(u32) -> i32;
 type GetIndexForRole = unsafe extern "system" fn(i32) -> u32;
 type IsConnected = unsafe extern "system" fn(u32) -> bool;
 type PollNextEvent = unsafe extern "system" fn(*mut Event, u32) -> bool;
@@ -100,6 +138,10 @@ type IsActiveDashboardOverlay = unsafe extern "system" fn(u64) -> bool;
 
 struct SystemTable {
     get_recommended_render_target_size: GetRecommendedRenderTargetSize,
+    get_eye_to_head: GetEyeToHead,
+    get_device_poses: GetDevicePoses,
+    get_raw_to_standing: GetRawToStanding,
+    get_device_class: GetDeviceClass,
     get_index_for_role: GetIndexForRole,
     is_connected: IsConnected,
     poll_next_event: PollNextEvent,
@@ -120,6 +162,114 @@ struct OverlayTable {
     set_raw: SetRaw,
     create_dashboard_overlay: CreateDashboardOverlay,
     is_active_dashboard_overlay: IsActiveDashboardOverlay,
+}
+
+/// What a device of SteamVR is, among those that move with the user.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DeviceClass {
+    Headset,
+    Controller,
+    Tracker,
+}
+
+impl DeviceClass {
+    fn from_code(code: i32) -> Option<DeviceClass> {
+        match code {
+            1 => Some(DeviceClass::Headset),
+            2 => Some(DeviceClass::Controller),
+            3 => Some(DeviceClass::Tracker),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            DeviceClass::Headset => "headset",
+            DeviceClass::Controller => "controller",
+            DeviceClass::Tracker => "tracker",
+        }
+    }
+}
+
+/// Where a device is in the raw space of SteamVR, in Unity's axes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DevicePose {
+    pub index: u32,
+    pub class: DeviceClass,
+    pub pose: Pose,
+    /// For a headset, the middle of the eyes from its own origin: the game
+    /// looks from there.
+    pub eyes: [f64; 3],
+}
+
+/// From OpenVR's axes to Unity's: Z the other way.
+fn unity_pose(m: &Matrix) -> Pose {
+    let v = |column: usize, sign: f64| [m[0][column] as f64 * sign, m[1][column] as f64 * sign, -m[2][column] as f64 * sign];
+    Pose::new(v(3, 1.0), Quat::from_axes(v(0, 1.0), v(1, 1.0), v(2, -1.0)))
+}
+
+/// Access to where the devices are, for a thread other than the one that keeps
+/// the connection. It says nothing while there is no connection.
+#[derive(Clone, Default)]
+pub struct Poses(Arc<Mutex<PoseSource>>);
+
+#[derive(Default)]
+enum PoseSource {
+    #[default]
+    None,
+    SteamVr(Arc<SystemTable>),
+    /// For the tests: whoever makes them up adds them to the list.
+    Simulated(Box<dyn FnMut(&mut Vec<DevicePose>) + Send>),
+}
+
+impl Poses {
+    pub fn simulated(source: impl FnMut(&mut Vec<DevicePose>) + Send + 'static) -> Poses {
+        Poses(Arc::new(Mutex::new(PoseSource::Simulated(Box::new(source)))))
+    }
+
+    fn set(&self, table: Option<Arc<SystemTable>>) {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = table.map_or(PoseSource::None, PoseSource::SteamVr);
+    }
+
+    /// The devices that are being tracked now, and how the raw space sits on
+    /// the floor. `false` if SteamVR is not there.
+    pub fn read(&self, list: &mut Vec<DevicePose>, floor: &mut Option<Pose>) -> bool {
+        list.clear();
+        // The lock is kept while SteamVR is being asked: that way the
+        // connection is not closed in the middle.
+        let mut source = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let table = match &mut *source {
+            PoseSource::None => return false,
+            PoseSource::SteamVr(table) => table,
+            PoseSource::Simulated(source) => {
+                source(list);
+                *floor = Some(Pose::IDENTITY);
+                return true;
+            }
+        };
+        let mut raw = [RawPose::default(); MOST_DEVICES];
+        unsafe {
+            (table.get_device_poses)(UNIVERSE_RAW, 0.0, raw.as_mut_ptr(), MOST_DEVICES as u32);
+            *floor = Some(unity_pose(&(table.get_raw_to_standing)().m));
+        }
+        for (index, raw) in raw.iter().enumerate() {
+            if !raw.valid || !raw.connected || raw.result != TRACKING_OK {
+                continue;
+            }
+            let Some(class) = DeviceClass::from_code(unsafe { (table.get_device_class)(index as u32) }) else { continue };
+            let eyes = if class == DeviceClass::Headset {
+                let [left, right] = [0, 1].map(|eye| unity_pose(&unsafe { (table.get_eye_to_head)(eye) }.m).at);
+                std::array::from_fn(|i| (left[i] + right[i]) / 2.0)
+            } else {
+                [0.0; 3]
+            };
+            let pose = unity_pose(&raw.matrix);
+            if pose.is_finite() {
+                list.push(DevicePose { index: index as u32, class, pose, eyes });
+            }
+        }
+        true
+    }
 }
 
 /// What the SteamVR pointer does over the tab. Coordinates go from 0 to 1,
@@ -147,6 +297,7 @@ pub struct Session {
     overlay: Option<OverlayTable>,
     shutdown: unsafe extern "system" fn(),
     busy: [Arc<AtomicBool>; 2],
+    poses: Poses,
     _lib: Library,
 }
 
@@ -281,6 +432,10 @@ impl Session {
             let fns = ptr as *const *const c_void;
             let system = SystemTable {
                 get_recommended_render_target_size: entry(fns, SYS_GET_RECOMMENDED_RENDER_TARGET_SIZE),
+                get_eye_to_head: entry(fns, SYS_GET_EYE_TO_HEAD),
+                get_device_poses: entry(fns, SYS_GET_DEVICE_POSES),
+                get_raw_to_standing: entry(fns, SYS_GET_RAW_TO_STANDING),
+                get_device_class: entry(fns, SYS_GET_DEVICE_CLASS),
                 get_index_for_role: entry(fns, SYS_GET_INDEX_FOR_ROLE),
                 is_connected: entry(fns, SYS_IS_CONNECTED),
                 poll_next_event: entry(fns, SYS_POLL_NEXT_EVENT),
@@ -309,9 +464,16 @@ impl Session {
                 overlay,
                 shutdown,
                 busy: [Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false))],
+                poses: Poses::default(),
                 _lib: lib,
             })
         }
+    }
+
+    /// Gives access to the poses through `poses` for as long as the connection lasts.
+    pub fn share_poses(&mut self, poses: &Poses) {
+        self.poses = poses.clone();
+        poses.set(Some(self.system.clone()));
     }
 
     /// Size, in pixels, of the image SteamVR recommends rendering for each eye
@@ -484,6 +646,8 @@ impl Session {
 
 impl Drop for Session {
     fn drop(&mut self) {
+        // Whoever is reading the poses finishes first.
+        self.poses.set(None);
         // Vibrations in progress end within milliseconds; they are given time
         // before closing the connection they use.
         let end = Instant::now() + Duration::from_millis(300);
@@ -507,6 +671,38 @@ mod tests {
         // `VREvent_t` on Windows: data at byte 16, 64 bytes in total.
         assert_eq!(size_of::<Event>(), 64);
         assert_eq!(std::mem::offset_of!(Event, data), 16);
+    }
+
+    #[test]
+    fn poses_are_taken_to_unity_axes() {
+        // `TrackedDevicePose_t`: 12 + 3 + 3 numbers, the result and two booleans.
+        assert_eq!((size_of::<RawPose>(), std::mem::offset_of!(RawPose, result), std::mem::offset_of!(RawPose, valid)), (80, 72, 76));
+        // A quarter turn to the left seen from above (right-handed, around Y)
+        // looks to -X in both; one meter ahead is -Z there and +Z in Unity.
+        let pose = unity_pose(&[[0.0, 0.0, 1.0, 2.0], [0.0, 1.0, 0.0, 1.5], [-1.0, 0.0, 0.0, -1.0]]);
+        assert_eq!(pose.at, [2.0, 1.5, 1.0]);
+        let ahead = pose.turn.rotate([0.0, 0.0, 1.0]);
+        assert!((ahead[0] + 1.0).abs() < 1.0e-9 && ahead[2].abs() < 1.0e-9, "{ahead:?}");
+        let mut list = vec![DevicePose { index: 1, class: DeviceClass::Tracker, pose, eyes: [0.0; 3] }];
+        assert!(!Poses::default().read(&mut list, &mut None) && list.is_empty());
+    }
+
+    /// Against the simulated SteamVR of `tools/dev/openvr-mock`, which is built
+    /// with the official header: that each function is where it is looked for.
+    #[test]
+    #[ignore = "needs the library of tools/dev/openvr-mock in VRCAM_OPENVR_DLL"]
+    fn simulated_steamvr_gives_the_poses() {
+        let mut session = Session::connect_with(Path::new(&std::env::var("VRCAM_OPENVR_DLL").unwrap())).unwrap();
+        let (poses, mut list, mut floor) = (Poses::default(), Vec::new(), None);
+        session.share_poses(&poses);
+        assert!(poses.read(&mut list, &mut floor));
+        assert_eq!(list.iter().map(|d| (d.index, d.class)).collect::<Vec<_>>(), [(0, DeviceClass::Headset), (4, DeviceClass::Controller)]);
+        let close = |a: f64, b: f64| (a - b).abs() < 1.0e-6;
+        assert!((list[0].pose.at[1] - 1.62).abs() < 0.011 && close(list[1].pose.at[2], 0.3), "{list:?}");
+        assert!(close(list[0].eyes[0], 0.0) && close(list[0].eyes[2], 0.015), "{:?}", list[0].eyes);
+        assert!(floor.unwrap().turn.angle_to(crate::phone::math::Quat::IDENTITY) < 1.0e-6);
+        drop(session);
+        assert!(!poses.read(&mut list, &mut floor));
     }
 
     #[test]

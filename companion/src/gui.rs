@@ -64,6 +64,7 @@ const MENU_AUTOSTART: usize = 104;
 const MENU_CONFIG: usize = 105;
 const MENU_RAWS: usize = 106;
 const MENU_CHOOSE_RAWS: usize = 107;
+const MENU_PHONE: usize = 108;
 /// First of the language entries: one per language, in the order of `Lang::ALL`.
 const MENU_LANGUAGE: usize = 120;
 /// "Facility" code of Win32 errors inside an HRESULT (`HRESULT_FROM_WIN32`).
@@ -203,6 +204,7 @@ fn tray_menu(hwnd: HWND) {
         menu_item(menu, MF_STRING, MENU_FOLDER, ts!("Open photo folder", "Abrir carpeta de fotos", "写真フォルダーを開く"));
         menu_item(menu, MF_STRING, MENU_RAWS, ts!("Open RAW folder", "Abrir carpeta de los RAW", "RAWフォルダーを開く"));
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
+        menu_item(menu, MF_STRING, MENU_PHONE, ts!("Connect phone as camera…", "Conectar celular como cámara…", "スマホをカメラとして接続…"));
         menu_item(menu, MF_STRING, MENU_CHOOSE_RAWS, ts!("Choose RAW folder…", "Elegir carpeta de los RAW…", "RAWフォルダーを選択…"));
         if let Some(entry) = autostart::current() {
             let mark = if entry.enabled() { MF_CHECKED } else { MF_UNCHECKED };
@@ -499,11 +501,12 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             WM_COMMAND => {
                 match wparam.0 & 0xFFFF {
                     MENU_OPEN => reveal(hwnd),
-                    command @ (MENU_FOLDER | MENU_RAWS | MENU_CHOOSE_RAWS | MENU_AUTOSTART) => {
+                    command @ (MENU_FOLDER | MENU_RAWS | MENU_CHOOSE_RAWS | MENU_AUTOSTART | MENU_PHONE) => {
                         let action = match command {
                             MENU_FOLDER => Action::OpenFolder,
                             MENU_RAWS => Action::OpenRaws,
                             MENU_CHOOSE_RAWS => Action::ChooseRaws,
+                            MENU_PHONE => Action::ConnectPhone,
                             _ => Action::ToggleAutostart,
                         };
                         if let Some(status) = with_ui(|ui| ui.status.clone()) {
@@ -617,6 +620,7 @@ fn run(arguments: Arguments) -> Result<(), String> {
         autostart::install(entry);
     }
     let config_path = cfg_path.clone().or_else(Config::default_path);
+    let options = Options { config_path: config_path.clone(), ..Default::default() };
 
     unsafe {
         let instance = GetModuleHandleW(None).map_err(|e| e.to_string())?;
@@ -686,7 +690,7 @@ fn run(arguments: Arguments) -> Result<(), String> {
         let (status, stop) = (status.clone(), stop.clone());
         std::thread::spawn(move || {
             capture::init_thread();
-            let outcome = App::new(cfg, Options::default(), stop).and_then(|mut app| {
+            let outcome = App::new(cfg, options, stop).and_then(|mut app| {
                 app.attach(status.clone());
                 app.run()
             });

@@ -6,14 +6,17 @@ They are not part of the package that is distributed. They live outside `Assets`
 | --- | --- |
 | `unity-test.sh` | Tests the prop in Unity without a window, on a temporary copy of the project |
 | `VRCamDevTest.cs` | The test itself. The script copies it to `Assets/VRCam/Editor/Dev` of the temporary copy |
+| `VRCamPhoneTest.cs` | The one of phone mode, which can be run on its own |
 | `sync_meta.py` | Takes the Unity identifiers (`.meta`) of the real project to the copy. `unity-test.sh` uses it |
 | `apply-generated.py` | Takes the prefab and the files the test generated in the copy to the real project |
+| `make-android-icons.py` | Turns the icons of Lucide that the app for Android uses into its format |
+| `phone-vectors.py` | Writes the messages and keys that both ends of the link with the phone are tested against. Needs `cryptography` |
 | `make-icons.py` | Draws the icons of the screen and of the expression menu, from the files of Lucide in `icons/lucide` and its own table |
 | `check_dng.py` | Lists the tags of a DNG and checks that LibRaw opens it. Needs `numpy`, `tifffile` and `rawpy` |
 | `vrchat_sim.py` | Simulated VRChat, to test the OSCQuery connection without opening the game. Needs `dnspython` |
 | `oscquery_fallback_test.py` | Tests the fallback to the fixed port when OSCQuery does not answer |
 | `installer_test.py` | Tests the installer with its test variant, without administrator rights |
-| `openvr-mock/` | Simulated SteamVR, to test the haptics, the dashboard tab and the automatic sensor without a headset |
+| `openvr-mock/` | Simulated SteamVR, to test the haptics, the dashboard tab, the automatic sensor and the calibration of a phone without a headset |
 
 Besides, `companion\target\release\vrcam-companion-cli.exe` is the console tool of the companion app: it is not distributed either.
 
@@ -39,7 +42,22 @@ The test builds the prefab, simulates frames with a clock of its own, saves imag
 
 `nographics` cannot be used if the images are wanted: without a graphics device Unity does not draw.
 
+`unity-test.sh phone` runs only the test of phone mode (see [`docs/phone-link.md`](../../docs/phone-link.md)): the six parameters leave the camera where they say, for both hands and with a selfie, the stage stays in the world while the avatar walks away, and the strip of data tells the truth. Its report and images are in `testout-phone`. The images can then go through the reader of the companion app:
+
+```
+set VRCAM_UNITY_STRIP=FOLDER_OF_THE_COPY\testout-phone
+cargo test --test phone_strip
+```
+
+Without that variable, `phone_strip` still runs the shader of the strip, with the software renderer of Windows, and reads what it draws. It does not need Unity.
+
 What the test does not cover: the window itself (it would take the focus from whoever is using the computer) and how VRChat shows each language in its menu.
+
+### Inside the game, without uploading anything
+
+*Build & Test* of the VRChat SDK panel leaves a local avatar that only its owner sees, in the list *SDK Test Avatars* of the game ([documentation](https://creators.vrchat.com/avatars/)). It is the way to try a change of the prop where it counts.
+
+A script that builds it with `VRC_SdkBuilder.RunExportAndTestAvatarBlueprint` has to do by itself what the panel does after VRCFury (`RegenerateAnimatorStateHashes`, in `VRCSdkControlPanelAvatarBuilder.cs`): the FX and Gesture layers of the descriptor take the mask of the first layer of their final controllers. Without that, an avatar whose FX layer had a mask of its own loads as if nothing were wrong: the parameters arrive and the materials change, but no object of the prop moves.
 
 ## Taking what was generated to the real project
 
@@ -102,6 +120,31 @@ Two options of `vrcam-companion.exe` exist only for these tests: `--no-activate`
 
 With `[output] dir` pointing to a work folder, the DNG and the depth have to appear in `raws\YYYY-MM` and the developed photo, with the same name, in `pictures\YYYY-MM`.
 
+### The phone as the camera
+
+Everything about the phone can be tried without VRChat, without a headset and without a phone:
+
+```
+cargo run --bin vrcam-companion-cli -- --config sim.toml phone-sim 60
+cargo run --bin vrcam-companion-cli -- --config sim.toml phone-code code.png 127.0.0.1
+```
+
+`phone-sim` opens a window with a small world where the prop is in phone mode: the camera goes where the parameters say, the window carries the strip and the image as the real shader draws them, and a shot gives the pages of a photo of that world. The app runs in the same process. `phone-code` saves the code to connect as an image, for whoever takes the place of the phone: the test of the app for Android (`VRCAM_CODE`) or the emulator (see [`android/README.md`](../../android/README.md)). It has the key: it is for a configuration of the tests, never for the one of the installed app.
+
+`sim.toml` has `mode = "fixed"` and ports of its own, and `[phone] listen` with a port that the installed app does not use.
+
+`cargo test` does the same at a smaller scale, with a phone written in the test: the link, the encryption, the calibration, the encoder and how many images are let go. Two tests are only run when asked for:
+
+```
+cargo test --lib a_phone_is_the_camera -- --ignored          # everything together, in a window, for half a minute
+set VRCAM_OPENVR_DLL=OUTPUT_FOLDER\openvr_api.dll
+cargo test --lib simulated_steamvr -- --ignored              # reads the poses of the simulated SteamVR
+```
+
+With the simulated SteamVR, the headset is where `phone-sim` says at every moment, and the right controller goes where the file of `VRCAM_MOCK_PATH` says: with the path of the phone in it, as if they were held together, the whole calibration can be done.
+
+The messages and the keys of the link are checked against `android/app/src/test/resources/`, which `phone-vectors.py` writes: a third implementation, so that both ends cannot be wrong in the same way.
+
 ### The installer
 
 The real installer asks for administrator rights, copies to "Program Files" and changes the Windows firewall, so it cannot be run in an automatic test. To test its logic there is a variant that does the same steps without asking for rights or changing the machine:
@@ -115,16 +158,16 @@ The variant (the `!ifdef DEV_TEST` block of `vrcam-companion.nsi`) installs in t
 
 The test makes 29 checks:
 
-- **New installation, in Japanese** (`/LANG=ja`): the files, the data it records, the language it leaves for the app and the two commands for `netsh`, with their exact arguments (it removes the previous rule and adds the new one).
-- **Update with the app open**: the installer asks it to close with the `VRCamCompanion.Quit` window message, replaces it, does not duplicate the rule and keeps the language of the previous installation.
-- **Uninstallation with the app open**: nothing is left in the folder, the rule, the language record and the start with Windows entry of that installation are removed, and the configuration stays as it was.
+- **New installation, in Japanese** (`/LANG=ja`): the files, the data it records, the language it leaves for the app and the commands for `netsh`, with their exact arguments (it removes the previous rules and adds the new ones).
+- **Update with the app open**: the installer asks it to close with the `VRCamCompanion.Quit` window message, replaces it, does not duplicate the rules and keeps the language of the previous installation.
+- **Uninstallation with the app open**: nothing is left in the folder, the rules, the language record and the start with Windows entry of that installation are removed, and the configuration stays as it was.
 - **A start entry of another copy** of the app: it stays as it was.
 - **A `netsh` that fails**: the installation finishes anyway.
 - **Language**: without `/LANG` it records one of the three, and `/LANG=es` changes the one of an installation.
 
 The class of the window, the closing message and the name of the start entry are repeated in `vrcam-companion.nsi` and in the code (`gui.rs`, `autostart.rs`); the registry key and value of the language, in `vrcam-companion.nsi` and `i18n.rs`. If they change on one side, this test fails.
 
-What it does not cover: that the real `netsh` accepts the rule, the copy to "Program Files", the list of installed apps, the warnings of Windows about an unsigned installer, and the pages of the installer in each language, starting with the language dialog, which a silent installation does not show. For that the real installer has to be run.
+What it does not cover: that the real `netsh` accepts the rules, the copy to "Program Files", the list of installed apps, the warnings of Windows about an unsigned installer, and the pages of the installer in each language, starting with the language dialog, which a silent installation does not show. For that the real installer has to be run.
 
 ### The OSCQuery connection against a simulated VRChat
 
@@ -169,6 +212,7 @@ The development builds of the app use that library when the `VRCAM_OPENVR_DLL` e
 | `VRCAM_OPENVR_DLL` | Path of the simulated library |
 | `VRCAM_MOCK_DIR` | Folder where `mock.log` and the images the tab received are left (headerless RGBA) |
 | `VRCAM_MOCK_EYE` | Pixels per eye the simulated SteamVR reports, as `WIDTHxHEIGHT` (`2016x2240` by default) |
+| `VRCAM_MOCK_PATH` | File that says where the right controller is: a line for each moment, with the seconds, the place and the rotation as a quaternion (`t x y z qx qy qz qw`), in OpenVR's axes. It starts when the file appears, and again when another one takes its place. Without it, the controller sways |
 | `VRCAM_MOCK_CLICK_AT` | Second at which the pointer presses *Read held photo* and then *Test haptics* (2 by default; `-1` skips it) |
 | `VRCAM_MOCK_FAIL_AT` | Second at which SteamVR reports that it could not load the image (5 by default; `-1` skips it) |
 | `VRCAM_MOCK_QUIT_AT` | Second at which SteamVR reports that it is closing (8 by default; `-1` skips it) |

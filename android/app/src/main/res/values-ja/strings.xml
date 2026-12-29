@@ -1,0 +1,193 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Everywhere -->
+    <string name="close">閉じる</string>
+    <string name="back">戻る</string>
+    <string name="skip">スキップ</string>
+    <string name="next">次へ</string>
+    <string name="retry">もう一度</string>
+    <string name="cancel">キャンセル</string>
+    <string name="auto">オート</string>
+
+    <!-- Reading the code of the computer -->
+    <string name="connect_title">パソコンのコードを写してください</string>
+    <string name="connect_text">VRCam Companionで「スマホを接続…」を押してください。パソコンとスマホは同じネットワークに接続してください。</string>
+    <string name="connect_permission_title">このスマホのカメラ</string>
+    <string name="connect_permission">パソコンのコードを読み取り、部屋の中でのスマホの位置を調べるために使います。映像がスマホの外に送られることはありません。</string>
+    <string name="connect_allow">カメラを許可</string>
+    <string name="connect_open_settings">設定を開く</string>
+    <string name="connect_found">コードを読み取りました。接続中…</string>
+    <string name="connect_waiting">パソコンが応答しません。VRCam Companionが起動していること、同じネットワークに接続していることを確認してください。</string>
+    <string name="connect_refused">このコードは使えません。もう一度「スマホを接続…」を押して、新しいコードを読み取ってください。</string>
+    <string name="notice_other_code">VRCam Companionのコードではありません。</string>
+    <string name="notice_no_camera">スマホのカメラを開けませんでした。</string>
+    <string name="notice_no_arcore">このスマホにはARCoreがありません。</string>
+    <string name="notice_arcore_failed">このスマホではARCoreが動作しません。VRCam自身の機能で続けます。</string>
+
+    <string name="offer_title">このパソコンに接続しますか？</string>
+    <string name="offer_text">リンクが %1$s のパソコンへの接続を求めています。自分のパソコンの場合だけ許可してください。</string>
+    <string name="offer_yes">接続</string>
+
+    <!-- Learning the room and the sensors -->
+    <string name="prepare_title">部屋を覚える</string>
+    <string name="prepare_text">部屋を撮影するように、スマホをゆっくり動かしてください。</string>
+    <string name="prepare_around">左右を見回す</string>
+    <string name="prepare_moved">横に一歩動く</string>
+    <string name="prepare_matched">傾けたり回したりする</string>
+    <string name="prepare_sized">左右と上下に振ってください</string>
+    <string name="prepare_finishing">もう少し部屋に向けたままにしてください。</string>
+    <string name="prepare_finished">地図を仕上げています</string>
+    <string name="prepare_done">完了</string>
+    <string name="prepare_turning_title">向きだけの操作</string>
+    <string name="prepare_turning_text">このスマホは部屋の中の位置を測れません。向きを変えるとカメラの向きが変わります。移動には画面のスティックを使ってください。</string>
+    <string name="prepare_install_title">Google Play 開発者サービス（AR）</string>
+    <string name="prepare_install_text">部屋の中でのスマホの位置を調べます。ない場合は、向きだけでカメラを動かします。</string>
+    <string name="prepare_install">インストール</string>
+    <string name="prepare_no_sensors">このスマホにはジャイロがないため、カメラを動かせません。映像の表示、設定の変更、撮影はできます。</string>
+
+    <!-- Why the place of the phone is not known -->
+    <string name="trouble_dark">暗くて部屋が見えません</string>
+    <string name="trouble_fast">速すぎます。ゆっくり動かしてください</string>
+    <string name="trouble_plain">無地の壁ではなく、模様のあるものに向けてください</string>
+    <string name="trouble_camera">ほかのアプリがカメラを使っています</string>
+    <string name="trouble_starting">部屋の中の位置を探しています…</string>
+    <string name="trouble_still">少しの間、動かさないでください</string>
+    <string name="trouble_aside">次に、ゆっくり横へ動かしてください</string>
+    <string name="trouble_searching">覚えた部屋を探しています。前に映した場所へ向けてください</string>
+    <string name="trouble_lost">位置を見失いました。先ほど映した場所へもう一度向けてください</string>
+    <string name="trouble_learn">覚え直す</string>
+    <string name="trouble_failed">向きだけでカメラを動かします</string>
+
+    <!-- Joining the room with the game -->
+    <string name="place_title">ゲーム内の位置を合わせる</string>
+    <string name="place_text">ヘッドセットから見て、スマホのある場所にゲームのカメラが重なります。</string>
+    <string name="place_device">コントローラーで</string>
+    <string name="place_device_text">スマホとコントローラーをしっかり重ねて持ち、5秒ほど動かしてください。</string>
+    <string name="place_code">モニターのコードで</string>
+    <string name="place_code_text">50cmほど離れて、いくつかの場所からモニターを写してください。</string>
+    <string name="place_awake">ヘッドセットがスリープしないよう、かぶるか額にのせておいてください。</string>
+    <string name="place_start">開始</string>
+    <string name="place_start_button">音量ボタンでも開始できます。</string>
+    <string name="place_later">あとで</string>
+    <string name="place_no_headset">SteamVRでヘッドセットが見つかりません。その場合、カメラはアバターの前から始まり、スマホの動きに合わせて動きます。</string>
+    <string name="place_look">いくつかの場所からモニターのコードを写してください</string>
+    <string name="place_done">位置が合いました</string>
+    <string name="place_done_error">位置が合いました（誤差 %1$s mm）</string>
+    <string name="place_same">スマホの位置は変わっていません</string>
+    <string name="place_same_text">コードから求めた位置も同じでした。それでもカメラがずれている場合は、ヘッドセットの基準位置が変わっています。コントローラーで合わせ直してください。</string>
+    <string name="place_learned">コードの場所を覚えました</string>
+    <string name="place_learn_title">次回のために</string>
+    <string name="place_learn_text">今モニターのコードを写しておくと、次回はコードを写すだけで位置が合います。モニターは動かさないでください。</string>
+    <string name="place_learn">コードを表示</string>
+    <string name="hint_no_device">動いているコントローラーがありません。電源は入っていますか？</string>
+    <string name="hint_tilt">上下に傾けてください</string>
+    <string name="hint_turn">左右に向けてください</string>
+    <string name="hint_roll">ハンドルのように回してください</string>
+    <string name="hint_hold_together">しっかり重ねて持ってください</string>
+    <string name="failed_title">うまくいきませんでした</string>
+    <string name="failed_no_device">動いているコントローラーやトラッカーがありませんでした。</string>
+    <string name="failed_hold_together">一緒に動いていませんでした。しっかり重ねて持ってください。</string>
+    <string name="failed_more">動きが足りませんでした。いろいろな向きに動かしてください。</string>
+    <string name="failed_unknown_code">先にコードの場所を覚える必要があります。コントローラーで位置を合わせてください。</string>
+    <string name="failed_not_seen">いろいろな場所からコードがよく見えませんでした。</string>
+    <string name="failed_moved_code">コードの場所が変わっています。コントローラーで位置を合わせてください。</string>
+    <string name="failed_closed">パソコンのコードのウィンドウが閉じられました。</string>
+
+    <!-- What keeps it from being the camera -->
+    <string name="link_searching">パソコンを探しています…</string>
+    <string name="link_help">VRCam Companionを起動し、同じネットワークに接続していることを確認してください。</string>
+    <string name="link_refused">このスマホの登録は解除されています。</string>
+    <string name="link_again">接続し直す</string>
+    <string name="game_closed">パソコンでVRChatを起動してください</string>
+    <string name="game_minimized">VRChatのウィンドウが最小化されています</string>
+    <string name="game_minimized_text">ほかのウィンドウの後ろでも構いませんが、最小化はしないでください。</string>
+    <string name="game_hidden">アバターにカメラが見つかりません</string>
+    <string name="game_hidden_text">VRCam付きのアバターを使い、カメラの電源を入れてください。</string>
+    <string name="camera_off">カメラの電源が入っていません</string>
+    <string name="camera_on">電源を入れる</string>
+    <string name="camera_old">このアバターのVRCamはスマホに対応していません</string>
+    <string name="camera_old_text">プロップを更新して、アバターをアップロードし直してください。</string>
+    <string name="camera_taking">カメラに接続しています…</string>
+    <string name="camera_released">カメラは手元に戻っています</string>
+    <string name="camera_take">もう一度使う</string>
+    <string name="no_image">映像がありません: %1$s</string>
+    <string name="not_placed">部屋の中での位置が合っていません</string>
+    <string name="not_placed_do">合わせる</string>
+    <string name="placed_again">前回の位置を使っています</string>
+    <string name="placed_again_text">カメラとスマホの位置がずれている場合は、もう一度合わせてください。</string>
+    <string name="not_learned">スマホはまだこの部屋を覚えていません</string>
+    <string name="not_learned_do">覚える</string>
+    <string name="reading">写真を読み取っています…</string>
+
+    <!-- The camera -->
+    <string name="shoot">シャッター</string>
+    <string name="shutter_speed">シャッター速度</string>
+    <string name="aperture">絞り</string>
+    <string name="iso">ISO</string>
+    <string name="compensation">露出補正</string>
+    <string name="zoom">ズーム</string>
+    <string name="focus">フォーカス</string>
+    <string name="scene_light">シーンの明るさ</string>
+    <string name="mode">露出モード</string>
+    <string name="mode_p">プログラム</string>
+    <string name="mode_a">絞り優先</string>
+    <string name="mode_s">シャッター優先</string>
+    <string name="mode_m">マニュアル</string>
+    <string name="af_single">AF-S · シングル</string>
+    <string name="af_continuous">AF-C · 連続</string>
+    <string name="af_manual">MF · マニュアル</string>
+    <string name="self_timer">セルフタイマー</string>
+    <string name="selfie">自撮り</string>
+    <string name="recenter">アバターの前へ</string>
+    <string name="stick">移動スティック</string>
+    <string name="up">上へ</string>
+    <string name="down">下へ</string>
+    <string name="last_photo">最後の写真</string>
+    <string name="settings">設定</string>
+
+    <!-- Settings -->
+    <string name="settings_image">映像</string>
+    <string name="grid">グリッド</string>
+    <string name="level">水準器</string>
+    <string name="peaking">ピーキング</string>
+    <string name="settings_camera">カメラ</string>
+    <string name="power">電源</string>
+    <string name="center_spot">中央スポット</string>
+    <string name="photo_size">写真のサイズ</string>
+    <string name="silent">サイレント</string>
+    <string name="desktop_view">デスクトップ表示</string>
+    <string name="settings_phone">スマホ</string>
+    <string name="volume_shoots">音量ボタンで撮影</string>
+    <string name="shutter_left">シャッターボタンを左側に</string>
+    <string name="vibration">振動</string>
+    <string name="keep_photos">写真をスマホにも保存</string>
+    <string name="settings_place">ゲーム内の位置</string>
+    <string name="place_again">位置を合わせる</string>
+    <string name="place_exact">ヘッドセットと一致</string>
+    <string name="place_near">ヘッドセットの近く（未調整）</string>
+    <string name="place_free">アバターの前</string>
+    <string name="place_none">未設定</string>
+    <string name="learn_room">部屋を覚え直す</string>
+    <string name="room_camera">部屋を見るカメラ</string>
+    <string name="use_arcore">GoogleのARCoreを使う</string>
+    <string name="use_arcore_text">VRCamは自分でスマホの位置を測ります。このスマホで位置をよく見失う場合は、ARCoreをお試しください。</string>
+    <string name="settings_computer">パソコン</string>
+    <string name="computer_connected">%1$s に接続中</string>
+    <string name="computer_not_connected">未接続</string>
+    <string name="numbers">遅延: %1$d ms · フレームレート: %2$d</string>
+    <string name="forget">このパソコンの登録を解除</string>
+    <string name="forget_sure">もう一度使うには、コードを読み取り直す必要があります。</string>
+    <string name="settings_about">このアプリについて</string>
+    <string name="arcore_notice">このアプリは、Google が提供する Google Play 開発者サービス（AR）（ARCore）で動作し、Google プライバシー ポリシー（policies.google.com/privacy）が適用されます。</string>
+    <string name="licenses">ライセンス</string>
+
+    <!-- Photos -->
+    <string name="photo_waiting">パソコンで現像しています…</string>
+    <string name="photo_coming">写真を受信しています…</string>
+    <string name="photo_save">スマホに保存</string>
+    <string name="photo_saved">保存済み</string>
+    <string name="photo_share">共有</string>
+    <string name="notice_photo_lost">ゲームから写真を読み取れませんでした。</string>
+    <string name="notice_photo_kept">Pictures/VRCam に保存しました。</string>
+    <string name="notice_photo_not_kept">保存できませんでした。スマホの空き容量を確認してください。</string>
+</resources>

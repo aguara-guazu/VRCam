@@ -25,6 +25,7 @@ pub mod nominal;
 pub mod osc;
 pub mod oscquery;
 pub mod output;
+pub mod phone;
 pub mod protocol;
 pub mod selftest;
 pub mod sensor;

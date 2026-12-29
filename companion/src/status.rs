@@ -117,6 +117,10 @@ pub enum Action {
     HapticTest,
     /// Turns start with Windows on or off.
     ToggleAutostart,
+    /// Shows the code a phone reads to connect.
+    ConnectPhone,
+    /// No phone that was paired can connect any more.
+    ForgetPhones,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -144,6 +148,10 @@ pub struct Snapshot {
     /// The RAW folder can be changed from the interface: there is a desktop
     /// window that shows the dialog to choose it.
     pub can_choose_raws: bool,
+    /// The phone that acts as the camera.
+    pub phone: Row,
+    /// A phone may connect: there is something to forget.
+    pub phone_on: bool,
     pub log: VecDeque<String>,
 }
 
@@ -156,6 +164,8 @@ impl Snapshot {
             Action::ReadNow => self.fatal.is_none() && self.activity.is_none(),
             Action::HapticTest => self.fatal.is_none() && self.haptics_ready,
             Action::ToggleAutostart => self.autostart.is_some(),
+            Action::ConnectPhone => self.fatal.is_none(),
+            Action::ForgetPhones => self.fatal.is_none() && self.phone_on,
         }
     }
 }
@@ -340,5 +350,8 @@ mod tests {
         assert!(!snap.enabled(Action::ToggleAutostart));
         snap.autostart = Some(false);
         assert!(snap.enabled(Action::ToggleAutostart));
+        assert!(snap.enabled(Action::ConnectPhone) && !snap.enabled(Action::ForgetPhones));
+        snap.phone_on = true;
+        assert!(snap.enabled(Action::ForgetPhones));
     }
 }

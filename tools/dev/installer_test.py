@@ -9,10 +9,10 @@ receives. Everything runs in silent mode: no window is opened.
 
 Checks the installation, the language it records for the app, the update
 with the app open, the uninstallation with the app open, the start with
-Windows entry and what happens if the firewall rule cannot be added.
+Windows entry and what happens if the firewall rules cannot be added.
 
 What this test does not cover, because it needs administrator: that `netsh`
-accepts the rule, the copy to "Program Files" and the Windows list of installed
+accepts the rules, the copy to "Program Files" and the Windows list of installed
 programs. Nor the language dialog, which a silent installation does not show.
 That is tested by running the real installer.
 
@@ -20,6 +20,9 @@ Usage: python installer_test.py TEST_INSTALLER EXECUTABLE WORK_FOLDER
 
   TEST_INSTALLER  companion\\installer\\dist\\VRCamCompanion-Setup-<version>-devtest.exe
   EXECUTABLE      companion\\target\\release\\vrcam-companion.exe, the one it carries inside
+
+Close VRCam Companion before running it: the installer closes any copy that is
+open, also one that is not of the test.
 
 Uses loopback ports 19000 and 19001. Exits with code 0 if all the checks
 passed.
@@ -38,6 +41,7 @@ from ctypes import wintypes
 
 TEST_KEY = r"Software\VRCamCompanionInstallerTest"
 RULE = "VRCam Companion (mDNS)"
+PHONE_RULE = "VRCam Companion (phone)"
 WINDOW_CLASS = "VRCamCompanionWindow"
 
 FAKE_NETSH = '''import json, os, sys
@@ -151,22 +155,30 @@ def main():
             raise RuntimeError("the installed app did not open its window")
         return process
 
-    delete_rule = ["advfirewall", "firewall", "delete", "rule", f"name={RULE}"]
-    add_rule = [
-        "advfirewall",
-        "firewall",
-        "add",
-        "rule",
-        f"name={RULE}",
-        "description=Lets VRChat find VRCam Companion on this computer (mDNS, UDP 5353, local network only).",
-        "dir=in",
-        "action=allow",
-        f"program={app}",
-        "protocol=UDP",
-        "localport=5353",
-        "remoteip=LocalSubnet",
-        "profile=any",
-        "enable=yes",
+    def add_rule(name, text, protocol, port):
+        return [
+            "advfirewall",
+            "firewall",
+            "add",
+            "rule",
+            f"name={name}",
+            f"description={text}",
+            "dir=in",
+            "action=allow",
+            f"program={app}",
+            f"protocol={protocol}",
+            f"localport={port}",
+            "remoteip=LocalSubnet",
+            "profile=any",
+            "enable=yes",
+        ]
+
+    phone_text = "Lets a phone on the local network connect to VRCam Companion to use it as the camera (TCP and UDP 29570)."
+    delete_rules = [["advfirewall", "firewall", "delete", "rule", f"name={name}"] for name in (RULE, PHONE_RULE)]
+    add_rules = [
+        add_rule(RULE, "Lets VRChat find VRCam Companion on this computer (mDNS, UDP 5353, local network only).", "UDP", 5353),
+        add_rule(PHONE_RULE, phone_text, "TCP", 29570),
+        add_rule(PHONE_RULE, phone_text, "UDP", 29570),
     ]
     running = []
     try:
@@ -181,7 +193,7 @@ def main():
         check("recorded how to uninstall", reg_value("Uninstall", "UninstallString") == f'"{uninstaller}"', str(reg_value("Uninstall", "UninstallString")))
         check("recorded the size", isinstance(reg_value("Uninstall", "EstimatedSize"), int) and reg_value("Uninstall", "EstimatedSize") > 500)
         calls = netsh_calls()
-        check("removed the previous rule and added the new one, in that order", calls == [delete_rule, add_rule], json.dumps(calls, ensure_ascii=False))
+        check("removed the previous rules and added the new ones, in that order", calls == delete_rules + add_rules, json.dumps(calls, ensure_ascii=False))
 
         print("Update with the app open")
         process = start_app()
@@ -191,7 +203,7 @@ def main():
         check("the installer finishes successfully", code == 0, f"code {code}")
         check("closed the app before replacing it", process.poll() == 0, f"code {process.poll()}, {time.time() - started:.1f} s")
         check("the executable ended up in place", os.path.isfile(app) and sha256(app) == sha256(source_exe))
-        check("put the rule back, without duplicating it", netsh_calls() == [delete_rule, add_rule] * 2)
+        check("put the rules back, without duplicating them", netsh_calls() == (delete_rules + add_rules) * 2)
         check("installed it in the same folder", reg_value("Uninstall", "InstallLocation") == install_dir)
         check("kept the language of the previous installation", reg_value("App", "Language") == "ja", str(reg_value("App", "Language")))
 
@@ -204,7 +216,7 @@ def main():
         check("the uninstaller finishes successfully", code == 0, f"code {code}")
         check("closed the app", wait_until(lambda: process.poll() is not None, 5) and process.poll() == 0, f"code {process.poll()}")
         check("nothing was left in the installation folder", gone, ", ".join(os.listdir(install_dir)) if os.path.isdir(install_dir) else "")
-        check("removed the firewall rule", netsh_calls()[-1] == delete_rule and len(netsh_calls()) == 5)
+        check("removed the firewall rules", netsh_calls()[-2:] == delete_rules and len(netsh_calls()) == 12)
         check("was removed from the list of programs", reg_value("Uninstall", "DisplayName") is None)
         check("removed the language record", reg_value("App", "Language") is None and reg_value("App", "InstallerLanguage") is None)
         check("removed this installation's start with Windows", reg_value("Run", "VRCam Companion") is None and reg_value("StartupApproved", "VRCam Companion") is None)
@@ -214,7 +226,7 @@ def main():
         other = r'"D:\Another folder\vrcam-companion.exe" --hidden'
         reg_set("Run", "VRCam Companion", other)
         code = install({"VRCAM_TEST_NETSH_EXIT": "1"})
-        check("if the rule cannot be added, the installation finishes anyway", code == 0 and os.path.isfile(app), f"code {code}")
+        check("if the rules cannot be added, the installation finishes anyway", code == 0 and os.path.isfile(app), f"code {code}")
         language = reg_value("App", "Language")
         check("without /LANG it records one of the three languages", language in ("en", "es", "ja"), str(language))
         code = install(options="/LANG=es")

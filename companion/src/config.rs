@@ -12,6 +12,7 @@ use crate::i18n::{self, Lang};
 use crate::t;
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 pub const FILE_NAME: &str = "vrcam-companion.toml";
 /// The app's folder inside the user's data folder.
@@ -101,6 +102,24 @@ auto = true
 # 3 = 2700 × 1800, 4 = 3240 × 2160, 5 = 3840 × 2560. The large ones need more
 # video memory and more time per photo.
 max = 5
+
+[phone]
+# Lets an Android phone be the camera: it moves it and shows what it sees. The
+# "Connect phone" button of the window turns it on; "Forget", off.
+enabled = false
+# Address and port where the phone connects, on the local network.
+listen = "0.0.0.0:29570"
+# Quality of the image on the phone, in megabits per second.
+bitrate_mbps = 20
+# Also sends where the phone is to another program through OSC: an address with
+# a port, such as 127.0.0.1:39570. Empty = it is not sent.
+share_to = ""
+# How it is sent: "vmt" for Virtual Motion Tracker, which makes the phone one
+# more tracker of SteamVR; "pose" for /vrcam/phone/pose with seven numbers: the
+# place in meters and how it is turned, as a quaternion, in Unity's axes.
+share_as = "vmt"
+# Number of the tracker in Virtual Motion Tracker, from 0 to 57.
+share_index = 0
 "#;
 
 pub const TEMPLATE_ES: &str = r#"# VRCam Companion — configuración. Todas las claves son opcionales.
@@ -186,6 +205,24 @@ auto = true
 # 3 = 2700 × 1800, 4 = 3240 × 2160, 5 = 3840 × 2560. Los grandes piden más
 # memoria de video y más tiempo por foto.
 max = 5
+
+[phone]
+# Permite que un celular Android sea la cámara: la mueve y muestra lo que ve.
+# El botón «Conectar celular» de la ventana lo activa; «Olvidar» lo desactiva.
+enabled = false
+# Dirección y puerto donde se conecta el celular, en la red local.
+listen = "0.0.0.0:29570"
+# Calidad de la imagen en el celular, en megabits por segundo.
+bitrate_mbps = 20
+# Envía además la posición del celular a otro programa por OSC: una dirección
+# con puerto, como 127.0.0.1:39570. Vacío = no se envía.
+share_to = ""
+# Cómo se envía: "vmt" para Virtual Motion Tracker, que convierte el celular en
+# un rastreador más de SteamVR; "pose" para /vrcam/phone/pose con siete números:
+# la posición en metros y el giro, como cuaternión, en los ejes de Unity.
+share_as = "vmt"
+# Número del rastreador en Virtual Motion Tracker, de 0 a 57.
+share_index = 0
 "#;
 
 pub const TEMPLATE_JA: &str = r#"# VRCam Companion — 設定ファイル。すべての項目は省略できます。
@@ -271,6 +308,24 @@ auto = true
 # 3 = 2700 × 1800、4 = 3240 × 2160、5 = 3840 × 2560。大きいほどビデオメモリと
 # 1 枚あたりの時間が多く必要です。
 max = 5
+
+[phone]
+# Android スマホをカメラとして使えるようにします。スマホでカメラを動かし、映像を
+# 見られます。ウィンドウの「スマホを接続」で有効、「解除」で無効になります。
+enabled = false
+# スマホが接続するアドレスとポート（ローカルネットワーク）。
+listen = "0.0.0.0:29570"
+# スマホに送る映像の品質（Mbps）。
+bitrate_mbps = 20
+# スマホの位置を OSC でほかのプログラムにも送ります。127.0.0.1:39570 のように
+# ポート付きのアドレスを指定します。空欄 = 送信しません。
+share_to = ""
+# 送信形式: "vmt" は Virtual Motion Tracker 用で、スマホが SteamVR の
+# トラッカーになります。"pose" は /vrcam/phone/pose に 7 つの数値（位置
+# [メートル] と回転のクォータニオン、Unity の座標軸）を送ります。
+share_as = "vmt"
+# Virtual Motion Tracker でのトラッカー番号（0 ～ 57）。
+share_index = 0
 "#;
 
 /// The template in that language.
@@ -442,6 +497,23 @@ impl Default for Sensor {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Phone {
+    pub enabled: bool,
+    pub listen: String,
+    pub bitrate_mbps: u32,
+    pub share_to: String,
+    pub share_as: String,
+    pub share_index: i32,
+}
+
+impl Default for Phone {
+    fn default() -> Self {
+        Phone { enabled: false, listen: "0.0.0.0:29570".into(), bitrate_mbps: 20, share_to: String::new(), share_as: "vmt".into(), share_index: 0 }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
@@ -453,6 +525,7 @@ pub struct Config {
     pub window: Window,
     pub steamvr: SteamVr,
     pub sensor: Sensor,
+    pub phone: Phone,
 }
 
 impl Config {
@@ -474,14 +547,40 @@ impl Config {
                 cfg.osc.mode
             ));
         }
-        for (key, value) in [("listen", &cfg.osc.listen), ("send", &cfg.osc.send)] {
+        let share = Some(&cfg.phone.share_to).filter(|to| !to.is_empty());
+        let addresses = [("osc.listen", &cfg.osc.listen), ("osc.send", &cfg.osc.send), ("phone.listen", &cfg.phone.listen)];
+        for (key, value) in addresses.into_iter().chain(share.map(|to| ("phone.share_to", to))) {
             if value.parse::<std::net::SocketAddr>().is_err() {
                 return Err(t!(
-                    "osc.{key} = \"{value}\": expected an address with a port, such as 127.0.0.1:9001",
-                    "osc.{key} = \"{value}\": se espera una dirección con puerto, como 127.0.0.1:9001",
-                    "osc.{key} = \"{value}\": 127.0.0.1:9001 のように、ポート付きのアドレスを指定してください"
+                    "{key} = \"{value}\": expected an address with a port, such as 127.0.0.1:9001",
+                    "{key} = \"{value}\": se espera una dirección con puerto, como 127.0.0.1:9001",
+                    "{key} = \"{value}\": 127.0.0.1:9001 のように、ポート付きのアドレスを指定してください"
                 ));
             }
+        }
+        if !(3..=80).contains(&cfg.phone.bitrate_mbps) {
+            return Err(t!(
+                "phone.bitrate_mbps = {}: expected a number from 3 to 80",
+                "phone.bitrate_mbps = {}: se espera un número de 3 a 80",
+                "phone.bitrate_mbps = {}: 3 ～ 80 の数値を指定してください",
+                cfg.phone.bitrate_mbps
+            ));
+        }
+        if !matches!(cfg.phone.share_as.as_str(), "vmt" | "pose") {
+            return Err(t!(
+                "phone.share_as = \"{}\": expected vmt or pose",
+                "phone.share_as = \"{}\": se espera vmt o pose",
+                "phone.share_as = \"{}\": vmt、pose のいずれかを指定してください",
+                cfg.phone.share_as
+            ));
+        }
+        if !(0..=57).contains(&cfg.phone.share_index) {
+            return Err(t!(
+                "phone.share_index = {}: expected a number from 0 to 57",
+                "phone.share_index = {}: se espera un número de 0 a 57",
+                "phone.share_index = {}: 0 ～ 57 の数値を指定してください",
+                cfg.phone.share_index
+            ));
         }
         let sensors = crate::sensor::SIZES.len();
         if !(1..=sensors).contains(&cfg.sensor.max) {
@@ -585,17 +684,30 @@ impl Config {
         Config::set_text(path, "ui", "language", code, |cfg| &cfg.ui.language)
     }
 
-    /// Saves one text value in the file: the comments and the other keys stay
-    /// as they were. If the file does not exist, it starts from the template.
-    /// `read` says where that value ends up in the configuration.
+    /// Remembers whether a phone may connect.
+    pub fn set_phone(path: &Path, on: bool) -> Result<(), String> {
+        Config::rewrite(path, |text| Config::with_value(text, "phone", "enabled", on, |cfg| cfg.phone.enabled == on))
+    }
+
+    /// Saves one text value in the file. `read` says where that value ends up
+    /// in the configuration.
     fn set_text(path: &Path, section: &str, key: &str, value: &str, read: fn(&Config) -> &String) -> Result<(), String> {
+        Config::rewrite(path, |text| Config::with_text(text, section, key, value, read))
+    }
+
+    /// Changes the text of the file: the comments and the other keys stay as
+    /// they were. If the file does not exist, it starts from the template.
+    fn rewrite(path: &Path, change: impl FnOnce(&str) -> Result<String, String>) -> Result<(), String> {
+        // The window and the main loop may want to at the same time.
+        static WRITING: Mutex<()> = Mutex::new(());
+        let _turn = WRITING.lock().unwrap_or_else(|e| e.into_inner());
         let in_file = |e: String| format!("{}: {e}", path.display());
         let text = match std::fs::read(path) {
             Ok(bytes) => Config::decode(&bytes).map_err(in_file)?.to_owned(),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => template().to_owned(),
             Err(e) => return Err(in_file(e.to_string())),
         };
-        let updated = Config::with_text(&text, section, key, value, read).map_err(in_file)?;
+        let updated = change(&text).map_err(in_file)?;
         if let Some(folder) = path.parent().filter(|folder| !folder.as_os_str().is_empty()) {
             std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
         }
@@ -610,6 +722,11 @@ impl Config {
 
     /// The configuration text with `[section] key` changed.
     fn with_text(text: &str, section: &str, key: &str, value: &str, read: fn(&Config) -> &String) -> Result<String, String> {
+        Config::with_value(text, section, key, value, |cfg| read(cfg) == value)
+    }
+
+    /// The same for any value. `holds` says whether it ended up where it should.
+    fn with_value(text: &str, section: &str, key: &str, value: impl Into<toml_edit::Value>, holds: impl Fn(&Config) -> bool) -> Result<String, String> {
         let mut doc: toml_edit::DocumentMut = text.parse().map_err(|e: toml_edit::TomlError| e.to_string())?;
         if doc.get(section).is_none() {
             doc[section] = toml_edit::table();
@@ -618,7 +735,7 @@ impl Config {
         let updated = doc.to_string();
         // What is about to be saved has to parse and say what was meant.
         match Config::parse(&updated) {
-            Ok(cfg) if read(&cfg) == value => Ok(updated),
+            Ok(cfg) if holds(&cfg) => Ok(updated),
             Ok(_) => Err(t!(
                 "could not change `{key}` in the [{section}] section; it has to be edited by hand",
                 "no se pudo cambiar `{key}` en la sección [{section}]; hay que editarlo a mano",
@@ -765,6 +882,10 @@ mod tests {
         Config::set_language(&path, "ja").unwrap();
         let cfg = Config::load(Some(&path)).unwrap().0;
         assert_eq!((cfg.ui.language.as_str(), cfg.output.raw_dir.as_str()), ("ja", r"E:\others"));
+        // And whether a phone may connect, which is not a text.
+        Config::set_phone(&path, true).unwrap();
+        let cfg = Config::load(Some(&path)).unwrap().0;
+        assert_eq!((cfg.phone.enabled, cfg.ui.language.as_str(), cfg.phone.listen.as_str()), (true, "ja", "0.0.0.0:29570"));
         // No half-written files are left behind.
         let names: Vec<String> = std::fs::read_dir(path.parent().unwrap()).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
         assert_eq!(names, vec![FILE_NAME.to_string()]);
@@ -807,5 +928,9 @@ mod tests {
         assert!(Config::parse("[sensor]\nmax = 0\n").is_err());
         assert!(Config::parse("[sensor]\nmax = 6\n").is_err());
         assert_eq!(Config::parse("[sensor]\nauto = false\nmax = 3\n").unwrap().sensor, Sensor { auto: false, max: 3 });
+        for bad in ["listen = \"29570\"", "share_to = \"here\"", "share_as = \"other\"", "share_index = 58", "bitrate_mbps = 0"] {
+            assert!(Config::parse(&format!("[phone]\n{bad}\n")).is_err(), "{bad}");
+        }
+        assert_eq!(Config::parse("[phone]\nshare_to = \"127.0.0.1:39570\"\n").unwrap().phone.share_to, "127.0.0.1:39570");
     }
 }

@@ -756,10 +756,23 @@ namespace VRCam.EditorTools
             Preview(anchorR, bodyMesh, mats.Body, mats.LcdStandby);
             Preview(anchorL, bodyMesh, mats.Body, mats.LcdStandby);
 
+            // Where a real phone says the camera is (see Spec, "Phone mode").
+            // Off until the animator turns it on, for whoever carries the prop.
+            var stage = Child(root, Spec.Stage);
+            Follow(stage, root.transform);
+            var phone = stage;
+            foreach (string part in Spec.PhonePose.Substring(Spec.Stage.Length + 1).Split('/'))
+            {
+                phone = Child(phone, part);
+            }
+            stage.SetActive(false);
+
             // The mount is where the phone sits in the hand that holds it. In
-            // left-handed mode it jumps to the other hand; with weight 0 it stays in place.
+            // left-handed mode it jumps to the other hand; with weight 0 it
+            // stays in place. In phone mode it follows the real phone.
             var mount = Child(anchorR, "Mount");
-            Follow(mount, anchorL.transform);
+            var mountHold = Follow(mount, anchorL.transform);
+            mountHold.Sources.Add(new VRCConstraintSource(phone.transform, 0f, Vector3.zero, Vector3.zero));
             // Says where that hand is, to take a phone that was let go.
             var handSender = Child(mount, "Hand", Spec.HandCentre).AddComponent<VRCContactSender>();
             Contact(handSender, Spec.HandRadius, Spec.HandTag);
