@@ -1,17 +1,48 @@
 # Release tools
 
-What turns the repository into what a buyer downloads. Like the rest of `tools`, they are not part of the package.
+How a version gets to whoever uses VRCam. Like the rest of `tools`, they are not part of the package.
+
+## Publishing a version
+
+The three parts are published on their own. A tag starts the workflow, which builds, tests and publishes the release with its files:
+
+| Part | Where its version is | Tag | What the release carries |
+| --- | --- | --- | --- |
+| Companion | `version` in `companion/Cargo.toml` (and `Cargo.lock`: `cargo check` updates it) | `companion-v1.2.3` | `VRCamCompanion-Setup-1.2.3.exe` |
+| Android | `versionName` in `android/app/build.gradle.kts` | `android-v1.2.3` | `VRCam-1.2.3.apk` |
+| Camera | `Version` in `Assets/VRCam/Editor/Installer/VRCamUpdates.cs` | `prop-v1.2.3` | `VRCam-1.2.3.unitypackage` and the guides |
+
+    git tag android-v0.2.0 && git push origin android-v0.2.0
+
+- A tag that is not the one of the version in the files stops the workflow (`check-tag.sh`).
+- The notes are the commits that touched that part since its version before (`publish.sh`). They can be edited on GitHub afterwards.
+- *Run workflow*, in the Actions tab, does everything except publishing.
+- The names of the tags and of the files are what the apps look for: changing them leaves the versions that are already installed without updates.
+- Before a version of the camera, run `python tools/release/release.py --prop` and `tools/release/check-package.sh` with the package and the manifest it leaves in `dist/`: the workflow does not open Unity.
+
+### While the repository is private
+
+GitHub answers 404 to whoever does not identify themselves, so the apps find nothing and say nothing. No token goes inside the apps: anybody could take it out. When the repository is public they work without changing anything. If the code should stay private, the releases can go to another repository, public and without code; then the address in `update.rs`, `Updates.kt` and `VRCamUpdates.cs` changes **before** giving the apps to anybody.
+
+### The key of the app for Android
+
+Android only accepts an update signed with the same key. **If it is lost, whoever has the app has to uninstall it to get a new version.** It is in the secrets of the repository, `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD`, which cannot be read back from GitHub: keep a copy somewhere else. The workflow checks the result against the certificate written in it.
+
+## Everything in one zip
+
+What follows is another way of delivering it, for a store: the camera and the app together.
 
 | File | What it is for |
 | --- | --- |
 | `release.py` | Puts together the folder and the zip that are delivered |
+| `check-tag.sh`, `publish.sh`, `fetch_packages.py` | What the workflows of `.github/workflows` use |
 | `make_unitypackage.py` | Builds the Unity package without opening Unity. `release.py` uses it |
 | `zip-readme.txt` | The `README.txt` of the zip: what each file is and the steps, in the three languages |
 | `extras/` | Optional. Whatever is in it goes into the zip as it is: the terms of use, for example |
 | `check-package.sh` | Imports the Unity package into a project that never had VRCam and checks it there |
 | `VRCamReleaseCheck.cs` | The check itself. The script copies it to the clean project |
 
-## Making a release
+### Making the zip
 
 From Git Bash, at the root of the repository:
 
@@ -33,7 +64,7 @@ dist/VRCam-<version>.zip                  that folder, zipped: what is uploaded 
 dist/VRCam-<version>.manifest.tsv         what the Unity package carries, for the check
 ```
 
-- **The version** is the one in `companion/Cargo.toml`: one number for the whole product, the camera and the app. Raise it there before a release, also when only the camera changed.
+- **The version** is the one in `companion/Cargo.toml`: the one of the app names the zip, whatever the version of the camera is.
 - `--publisher` goes into the installer's data (see [`companion/README.md`](../../companion/README.md)). Without it those fields are left empty, and the script says so.
 - `--skip-app-build` uses the executable already in `companion/target/release`.
 - The guides are `Assets/VRCam/README*.md` turned into one HTML file each, with nothing outside the file. That needs the `markdown` package of Python (`pip install markdown`). A link to a file the buyer does not get stops the script.

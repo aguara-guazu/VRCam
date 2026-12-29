@@ -54,6 +54,7 @@ class MainActivity : ComponentActivity(), Act {
         smoothest()
         if (savedInstanceState == null) pairing(intent)
         if (BuildConfig.DEBUG && intent.getBooleanExtra("record", false)) phone.record(true)
+        if (BuildConfig.DEBUG) intent.getStringExtra("updates")?.let { phone.updates.feed = it }
         setContent { App(phone, this) }
     }
 

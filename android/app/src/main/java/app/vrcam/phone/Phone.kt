@@ -27,6 +27,8 @@ import app.vrcam.phone.space.V3
 import app.vrcam.phone.space.Viewfinder
 import app.vrcam.phone.video.Decoder
 import app.vrcam.phone.video.Portal
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -143,7 +145,9 @@ class Phone(private val context: Context) {
     /** Everything the phone sees is being kept in it, for who develops the app. */
     val recording = recordingNow.asStateFlow()
 
-    enum class Notice { OtherCode, NoCamera, NoArCore, ArCoreFailed, PhotoLost, PhotoKept, PhotoNotKept }
+    enum class Notice { OtherCode, NoCamera, NoArCore, ArCoreFailed, PhotoLost, PhotoKept, PhotoNotKept, NewVersion }
+
+    val updates = Updates(context, CoroutineScope(SupervisorJob())) { noticeNow.value = Notice.NewVersion }
 
     private val axes = if (standsUp(context)) Axes.Tall else Axes.Wide
     private val sensing = Tracker(context, axes, Sensing()).apply { settings.tuning?.let(::tune) }
@@ -184,6 +188,7 @@ class Phone(private val context: Context) {
         radio.acquire()
         computerNow.value?.let(::look)
         arrange()
+        if (settings.choices.value.updates) updates.glance()
     }
 
     fun sleep() {

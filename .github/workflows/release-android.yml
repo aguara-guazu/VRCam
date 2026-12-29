@@ -1,0 +1,88 @@
+# VRCam for Android: a tag `android-v1.2.3` publishes its signed APK. The app of
+# whoever has it finds it there (android/app/src/main/java/app/vrcam/phone/Updates.kt).
+# Run by hand, it builds and tests everything and publishes nothing.
+#
+# Secrets: ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD. Android only
+# updates an app with another one signed with the same key: if it is lost, nobody
+# can update any more.
+name: Release Android
+
+on:
+  push:
+    tags: ["android-v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # The certificate of the key. It is public: it goes in every APK.
+  CERTIFICATE: 6b08515b6af88eb5420eb7bee59ad3465f2690bed7db973f014fd5ee3c9f976e
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          lfs: true
+      - id: version
+        run: bash tools/release/check-tag.sh android
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Android SDK and Rust
+        run: |
+          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.2" "build-tools;37.0.0" "ndk;30.0.16248370" > /dev/null
+          rustup target add aarch64-linux-android x86_64-linux-android
+      - name: The key
+        run: printf %s "$KEY" | base64 -d > "$RUNNER_TEMP/key.jks"
+        env:
+          KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      - name: Tests and APK
+        working-directory: android
+        # Without the configuration cache: it would keep the password on the disk.
+        run: bash ./gradlew --no-daemon --no-configuration-cache :app:testDebugUnitTest :app:lintRelease :app:assembleRelease
+        env:
+          VRCAM_KEYSTORE: ${{ runner.temp }}/key.jks
+          VRCAM_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          VRCAM_KEY_ALIAS: vrcam
+      - name: Signed with the key of always
+        run: |
+          mkdir out
+          mv android/app/build/outputs/apk/release/app-release.apk "out/VRCam-$VERSION.apk"
+          tools=$ANDROID_HOME/build-tools/37.0.0
+          "$tools/apksigner" verify --print-certs "out/VRCam-$VERSION.apk" | tee /dev/stderr | grep -q "SHA-256 digest: $CERTIFICATE"
+          "$tools/zipalign" -c -P 16 4 "out/VRCam-$VERSION.apk"
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+      - if: always()
+        run: rm -f "$RUNNER_TEMP/key.jks"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android
+          path: out/*.apk
+          if-no-files-found: error
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          name: android
+          path: out
+      - run: bash tools/release/publish.sh android "VRCam for Android $VERSION" out android slam
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          GH_TOKEN: ${{ github.token }}

@@ -43,7 +43,8 @@ that have it.
 | Permission | For what |
 | --- | --- |
 | Camera | Knowing where the phone is, and reading the codes. No image leaves the phone |
-| Network | The computer, on the local network. The app talks to nobody else |
+| Network | The computer, on the local network, and GitHub once a day, to know whether there is a new version (it can be turned off). The app talks to nobody else |
+| Installing apps | Updating itself, when the user asks for it. Android asks too |
 | Vibration | The click of the shutter and of the dials |
 | Keeping awake | The Wi-Fi, while the phone is the camera |
 
@@ -74,11 +75,18 @@ The library of the engine is aligned to memory pages of 16 KB, as
 
 ### To give it to others
 
-`./gradlew :app:assembleRelease` leaves an APK without a signature. Android only
-installs signed ones, and only updates an app with another one signed with the
-same key: make a key, keep it out of the repository (`.gitignore` leaves out
-`*.jks` and `*.keystore`) and
-[sign with it](https://developer.android.com/studio/publish/app-signing).
+A tag `android-v1.2.3` publishes the signed APK (see
+[`tools/release`](../tools/release/README.md)). Android only updates an app with
+another one [signed with the same key](https://developer.android.com/studio/publish/app-signing),
+which is not in the repository: the workflow takes it from its secrets. On a
+computer without it, `./gradlew :app:assembleRelease` leaves an APK without a
+signature; with `VRCAM_KEYSTORE`, `VRCAM_KEYSTORE_PASSWORD` and
+`VRCAM_KEY_ALIAS` in the environment, it is signed.
+
+The app updates itself from those releases (`Updates.kt`). A debug build can look
+at another list, to try it: `am start … --es updates http://10.0.2.2:8000/releases.json`.
+Google Play does not allow an app to update itself by other means: a version for
+the store has to go without `Updates.kt` and its permission.
 
 The app includes the library of ARCore, which brings two duties: the
 [notice about its privacy](https://developers.google.com/ar/develop/privacy-requirements),

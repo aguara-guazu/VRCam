@@ -16,7 +16,7 @@ It does not modify the game or read its memory. It uses five paths: OSC, OSCQuer
 
 This file is the reference for whoever builds or maintains the app, in English. The guide for whoever uses it is in [English](../Assets/VRCam/README.md), [Spanish](../Assets/VRCam/README.es.md) and [Japanese](../Assets/VRCam/README.ja.md).
 
-> Status: it builds without warnings and passes its tests on this computer: 146 automatic tests, an end-to-end self-test without VRChat, the window reading photos from a simulated prop, the OSCQuery connection against a simulated VRChat, the tab against a simulated SteamVR, the link with the phone against a simulated game, and the installer in its test variant. The real installer has been run on the author's computer, and the app has been used with VRChat since. The "Unverified" section was written before that and has not been gone through entry by entry: an entry there may already be settled.
+> Status: it builds without warnings and passes its tests on this computer: 150 automatic tests, an end-to-end self-test without VRChat, the window reading photos from a simulated prop, the OSCQuery connection against a simulated VRChat, the tab against a simulated SteamVR, the link with the phone against a simulated game, and the installer in its test variant. The real installer has been run on the author's computer, and the app has been used with VRChat since. The "Unverified" section was written before that and has not been gone through entry by entry: an entry there may already be settled.
 
 ## Requirements
 
@@ -78,6 +78,7 @@ Command line options. `/S` and `/D` are those of NSIS ([documentation](https://n
 | Option | Effect |
 | --- | --- |
 | `/S` | Installs or uninstalls without showing windows |
+| `/RELAUNCH` | With `/S`, opens the app at the end. It is how the app updates itself |
 | `/LANG=en`, `/LANG=es`, `/LANG=ja` | Chooses the language without showing the dialog. It is what a silent installation needs to choose one |
 | `/D=PATH` | Chooses the installation folder. It has to be the last option and takes no quotes |
 
@@ -190,6 +191,14 @@ It is optional and comes disabled. It is enabled with the checkbox of the window
 - Windows does not guarantee when it runs those commands and can delay them (same page), so the app may take a while to appear after signing in.
 - The entry can also be disabled from Task Manager or Windows Settings. The checkbox shows the real state, and checking it again from the app enables it again.
 
+### Updates
+
+The app looks for new versions of itself on starting and every six hours, in the releases of the repository on GitHub whose tag starts with `companion-v`. The installer is downloaded to `%LOCALAPPDATA%\VRCam Companion\updates` and checked against the SHA-256 GitHub publishes for it. Then the tray says so once; clicking the notice, or *Install version…* in the menu of the icon, asks and installs it. Windows asks for administrator rights, the installer runs without windows (`/S /RELAUNCH`) and opens the app again. The language, the configuration and the photos stay as they were.
+
+*Check for updates*, in the same menu, looks at once. `[updates] check = false` turns off looking by itself. The app sends nothing but the request to GitHub.
+
+While the repository is private GitHub answers 404 to whoever does not identify themselves. To try it then, start the app with `VRCAM_GITHUB_TOKEN` in its environment: a token that can read the repository. It is only sent to `api.github.com`.
+
 ### Inside virtual reality
 
 With SteamVR open, the app adds a **VRCam** tab to the dashboard. The dashboard is opened with the system button of the controller ([Valve's announcement](https://steamcommunity.com/games/358720/announcements/detail/88169874217427067); the exact button depends on the controller). The tab shows the same as the window and the buttons answer to the pointer.
@@ -229,6 +238,7 @@ Main keys:
 - `[window] start_hidden`: starts without showing the window (default, no).
 - `[steamvr] panel`: shows the tab in the SteamVR dashboard (default, yes).
 - `[steamvr] panel_width_m`: width of the tab inside the headset, in meters (default, 2).
+- `[updates] check`: looks for new versions by itself (default, yes).
 - `[phone] enabled`: whether a phone may connect. *Connect phone…* turns it on and *Forget* off (default, no).
 - `[phone] listen`: address and port the phone connects to, over TCP and UDP (default, `0.0.0.0:29570`).
 - `[phone] bitrate_mbps`: quality of the image on the phone, from 3 to 80 megabits per second (default, 20). With a slow network it goes down by itself.

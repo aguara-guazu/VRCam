@@ -27,6 +27,8 @@ class Settings(context: Context) {
         val arcore: Boolean = false,
         /** The camera the engine uses, if it is not the first one. */
         val lens: String? = null,
+        /** Looks for new versions by itself, once a day. */
+        val updates: Boolean = true,
         /** The first steps were already taken. */
         val prepared: Boolean = false,
         val placed: Boolean = false,
@@ -44,6 +46,7 @@ class Settings(context: Context) {
                 timer = store.getInt("timer", timer),
                 arcore = store.getBoolean("arcore", arcore),
                 lens = store.getString("lens", lens),
+                updates = store.getBoolean("updates", updates),
                 prepared = store.getBoolean("prepared", prepared),
                 placed = store.getBoolean("placed", placed),
             )
@@ -64,6 +67,7 @@ class Settings(context: Context) {
             putInt("timer", new.timer)
             putBoolean("arcore", new.arcore)
             putString("lens", new.lens)
+            putBoolean("updates", new.updates)
             putBoolean("prepared", new.prepared)
             putBoolean("placed", new.placed)
         }

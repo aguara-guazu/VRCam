@@ -1,0 +1,89 @@
+# VRCam Companion: a tag `companion-v1.2.3` publishes its installer. The app of
+# whoever has it finds it there (companion/src/update.rs).
+# Run by hand, it builds and tests everything and publishes nothing.
+name: Release companion
+
+on:
+  push:
+    tags: ["companion-v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          lfs: true
+      - run: cargo test --locked
+        working-directory: companion
+
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          lfs: true
+      - id: version
+        run: tools/release/check-tag.sh companion
+      - name: NSIS
+        run: choco install nsis -y --no-progress
+      - name: Installer
+        shell: pwsh
+        run: |
+          companion/installer/build.ps1
+          companion/installer/build.ps1 -SkipBuild -DevTest
+      - name: Test of the installer, without touching the machine
+        run: |
+          python tools/dev/installer_test.py \
+            "companion/installer/dist/VRCamCompanion-Setup-$VERSION-devtest.exe" \
+            companion/target/release/vrcam-companion.exe "$RUNNER_TEMP/installer"
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+      - name: The real installer, on this machine
+        shell: pwsh
+        run: |
+          $setup = "companion/installer/dist/VRCamCompanion-Setup-$env:VERSION.exe"
+          $done = Start-Process $setup -ArgumentList "/S", "/LANG=en" -Wait -PassThru
+          if ($done.ExitCode -ne 0) { throw "The installer ended with $($done.ExitCode)." }
+          $key = "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\VRCam Companion"
+          $said = (Get-ItemProperty $key).DisplayVersion
+          if ($said -ne $env:VERSION) { throw "It says that it installed $said." }
+          if (-not (Get-NetFirewallRule -DisplayName "VRCam Companion (phone)")) { throw "The firewall rules are missing." }
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: companion
+          path: companion/installer/dist/VRCamCompanion-Setup-${{ steps.version.outputs.version }}.exe
+          if-no-files-found: error
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: [test, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          name: companion
+          path: out
+      - run: bash tools/release/publish.sh companion "VRCam Companion $VERSION" out companion
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          GH_TOKEN: ${{ github.token }}

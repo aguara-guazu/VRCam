@@ -180,6 +180,17 @@
     <string name="settings_about">このアプリについて</string>
     <string name="arcore_notice">このアプリは、Google が提供する Google Play 開発者サービス（AR）（ARCore）で動作し、Google プライバシー ポリシー（policies.google.com/privacy）が適用されます。</string>
     <string name="licenses">ライセンス</string>
+    <string name="update_look">更新を確認</string>
+    <string name="update_current">最新のバージョンです。</string>
+    <string name="update_to">バージョン %1$s に更新</string>
+    <string name="update_text">GitHub からダウンロードし、インストール前に Android が確認します。</string>
+    <string name="update_bringing">ダウンロード中… %1$d%%</string>
+    <string name="update_installing">Android がインストールの確認を表示しています。</string>
+    <string name="update_looking">更新を確認しています…</string>
+    <string name="update_failed">インストールできませんでした。タップするともう一度試します。</string>
+    <string name="update_unknown">GitHub に接続できませんでした。インターネットに接続されていますか？</string>
+    <string name="updates_alone">1 日 1 回、更新を確認する</string>
+    <string name="notice_new_version">新しいバージョンがあります。設定の「このアプリについて」から更新できます。</string>
 
     <!-- Photos -->
     <string name="photo_waiting">パソコンで現像しています…</string>

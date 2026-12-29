@@ -24,14 +24,28 @@ namespace VRCam.EditorTools
         public static void Open()
         {
             var window = GetWindow<VRCamInstallWindow>(true, "VRCam");
-            window.minSize = new Vector2(440f, 380f);
+            window.minSize = new Vector2(440f, 410f);
             window.Show();
         }
 
         void OnEnable()
         {
-            int stored = EditorPrefs.GetInt(LanguagePref, (int)VRCamLanguages.FromSystem());
-            language = Enum.IsDefined(typeof(VRCamLanguage), stored) ? (VRCamLanguage)stored : VRCamLanguages.Default;
+            language = StoredLanguage;
+            VRCamUpdates.Changed += Repaint;
+        }
+
+        void OnDisable()
+        {
+            VRCamUpdates.Changed -= Repaint;
+        }
+
+        internal static VRCamLanguage StoredLanguage
+        {
+            get
+            {
+                int stored = EditorPrefs.GetInt(LanguagePref, (int)VRCamLanguages.FromSystem());
+                return Enum.IsDefined(typeof(VRCamLanguage), stored) ? (VRCamLanguage)stored : VRCamLanguages.Default;
+            }
         }
 
         void OnHierarchyChange()
@@ -64,6 +78,12 @@ namespace VRCam.EditorTools
         void OnGUI()
         {
             var wrapped = new GUIStyle(EditorStyles.miniLabel) { wordWrap = true };
+            DrawInstall(wrapped);
+            VRCamUpdates.Draw(wrapped);
+        }
+
+        void DrawInstall(GUIStyle wrapped)
+        {
             var title = new GUIStyle(EditorStyles.boldLabel) { fontSize = 14, wordWrap = true };
 
             EditorGUILayout.Space(8f);

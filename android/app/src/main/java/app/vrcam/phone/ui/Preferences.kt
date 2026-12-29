@@ -42,6 +42,7 @@ import app.vrcam.phone.BuildConfig
 import app.vrcam.phone.Phone
 import app.vrcam.phone.R
 import app.vrcam.phone.Screen
+import app.vrcam.phone.Updates
 import app.vrcam.phone.link.LinkState
 import kotlin.math.roundToInt
 
@@ -179,12 +180,33 @@ private fun Options(phone: Phone, onClose: () -> Unit, onLicenses: () -> Unit) {
     }
     Part(R.string.settings_about) {
         Words(stringResource(R.string.project_page, BuildConfig.VERSION_NAME), Modifier.padding(top = 6.dp))
+        Update(phone)
+        SwitchRow(stringResource(R.string.updates_alone), choices.updates) { phone.settings.change { copy(updates = it) } }
         Words(stringResource(R.string.arcore_notice), Modifier.padding(top = 6.dp), Type.Small, Ink.Muted)
         Go(stringResource(R.string.licenses), onClick = onLicenses)
         if (BuildConfig.DEBUG) {
             val recording by phone.recording.collectAsState()
             SwitchRow("Development: keep what the camera and the sensors see", recording, onChange = phone::record)
         }
+    }
+}
+
+/** The version that is there to install, or how to look for one. */
+@Composable
+private fun Update(phone: Phone) {
+    val updates = phone.updates
+    when (val state = updates.state.collectAsState().value) {
+        is Updates.State.Found -> Go(stringResource(R.string.update_to, state.release.version), stringResource(R.string.update_text)) { updates.install(state.release) }
+        is Updates.State.Bringing -> Words(stringResource(R.string.update_bringing, (state.progress * 100).roundToInt()), Modifier.padding(vertical = 12.dp), color = Ink.Muted)
+        is Updates.State.Installing -> Words(stringResource(R.string.update_installing), Modifier.padding(vertical = 12.dp), color = Ink.Muted)
+        Updates.State.Looking -> Words(stringResource(R.string.update_looking), Modifier.padding(vertical = 12.dp), color = Ink.Muted)
+        Updates.State.Current -> Go(stringResource(R.string.update_look), stringResource(R.string.update_current)) { updates.look() }
+        is Updates.State.Failed -> {
+            val release = state.release
+            val text = stringResource(if (release != null) R.string.update_failed else R.string.update_unknown)
+            Go(stringResource(R.string.update_look), text) { if (release != null) updates.install(release) else updates.look() }
+        }
+        Updates.State.Idle -> Go(stringResource(R.string.update_look)) { updates.look() }
     }
 }
 

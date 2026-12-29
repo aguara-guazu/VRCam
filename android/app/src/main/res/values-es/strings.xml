@@ -180,6 +180,17 @@
     <string name="settings_about">Acerca de</string>
     <string name="arcore_notice">Esta aplicación funciona con los Servicios de Google Play para RA (ARCore), que Google proporciona y que se rigen por la Política de Privacidad de Google (policies.google.com/privacy).</string>
     <string name="licenses">Licencias</string>
+    <string name="update_look">Buscar actualizaciones</string>
+    <string name="update_current">Esta es la versión más nueva.</string>
+    <string name="update_to">Actualizar a la versión %1$s</string>
+    <string name="update_text">Se descarga de GitHub, y Android pregunta antes de instalarla.</string>
+    <string name="update_bringing">Descargando… %1$d %%</string>
+    <string name="update_installing">Android está preguntando si la instala.</string>
+    <string name="update_looking">Buscando actualizaciones…</string>
+    <string name="update_failed">No se pudo instalar. Toque para volver a intentarlo.</string>
+    <string name="update_unknown">No se pudo consultar a GitHub. ¿Hay conexión a internet?</string>
+    <string name="updates_alone">Buscar actualizaciones una vez al día</string>
+    <string name="notice_new_version">Hay una versión nueva. Está en Ajustes, en Acerca de.</string>
 
     <!-- Photos -->
     <string name="photo_waiting">Revelando en la computadora…</string>

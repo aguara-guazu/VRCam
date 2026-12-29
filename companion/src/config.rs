@@ -103,6 +103,11 @@ auto = true
 # video memory and more time per photo.
 max = 5
 
+[updates]
+# Looks for new versions of the app on GitHub and downloads them. They are only
+# installed when you say so, from the tray icon's menu.
+check = true
+
 [phone]
 # Lets an Android phone be the camera: it moves it and shows what it sees. The
 # "Connect phone" button of the window turns it on; "Forget", off.
@@ -206,6 +211,11 @@ auto = true
 # memoria de video y más tiempo por foto.
 max = 5
 
+[updates]
+# Busca versiones nuevas de la aplicación en GitHub y las descarga. Solo se
+# instalan cuando usted lo indica, desde el menú del icono de la bandeja.
+check = true
+
 [phone]
 # Permite que un celular Android sea la cámara: la mueve y muestra lo que ve.
 # El botón «Conectar celular» de la ventana lo activa; «Olvidar» lo desactiva.
@@ -308,6 +318,11 @@ auto = true
 # 3 = 2700 × 1800、4 = 3240 × 2160、5 = 3840 × 2560。大きいほどビデオメモリと
 # 1 枚あたりの時間が多く必要です。
 max = 5
+
+[updates]
+# アプリの新しいバージョンをGitHubで確認し、ダウンロードします。
+# インストールは、トレイアイコンのメニューから指示したときだけ行います。
+check = true
 
 [phone]
 # Android スマホをカメラとして使えるようにします。スマホでカメラを動かし、映像を
@@ -473,6 +488,18 @@ impl Default for Window {
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
+pub struct Updates {
+    pub check: bool,
+}
+
+impl Default for Updates {
+    fn default() -> Self {
+        Updates { check: true }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct SteamVr {
     pub panel: bool,
     pub panel_width_m: f32,
@@ -524,6 +551,7 @@ pub struct Config {
     pub capture: Capture,
     pub window: Window,
     pub steamvr: SteamVr,
+    pub updates: Updates,
     pub sensor: Sensor,
     pub phone: Phone,
 }

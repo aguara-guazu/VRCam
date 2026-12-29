@@ -15,6 +15,8 @@
 ;     the previous installation or the one of Windows is used;
 ;   - copies the app to "Program Files" and creates the Start menu shortcut;
 ;   - records it in the list of installed programs, with its uninstaller;
+;   - with /S /RELAUNCH, which is how the app updates itself (src\update.rs),
+;     opens the app at the end;
 ;   - adds the Windows firewall rules the app needs, only from the local
 ;     network: for VRChat to find it through OSCQuery (mDNS: UDP 5353), and
 ;     for a phone to connect when it is used as the camera (TCP and UDP
@@ -342,6 +344,19 @@ Function LaunchApp
   ; Through Explorer: that way the app starts as the user of the session and
   ; not with the administrator rights of the installer.
   Exec '"$WINDIR\explorer.exe" "$INSTDIR\${APP_EXE}"'
+FunctionEnd
+
+; What the app asks for when it updates itself: /S /RELAUNCH. Without windows
+; there is no last page with its box to open the app, so it is opened here.
+Function .onInstSuccess
+  ${If} ${Silent}
+    ${GetParameters} $R0
+    ClearErrors
+    ${GetOptions} $R0 "/RELAUNCH" $R1
+    ${IfNot} ${Errors}
+      Call LaunchApp
+    ${EndIf}
+  ${EndIf}
 FunctionEnd
 
 Section "-Application"

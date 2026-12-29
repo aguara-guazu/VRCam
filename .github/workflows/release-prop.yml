@@ -1,0 +1,60 @@
+# The camera for Unity: a tag `prop-v1.2.3` publishes its package and its guides.
+# The project of whoever has it finds it there
+# (Assets/VRCam/Editor/Installer/VRCamUpdates.cs).
+# Run by hand, it builds everything and publishes nothing.
+#
+# It does not open Unity, which needs a license: the prefab goes as it is in the
+# repository. `tools/release/check-package.sh` checks the package with Unity.
+name: Release prop
+
+on:
+  push:
+    tags: ["prop-v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          lfs: true
+      - id: version
+        run: bash tools/release/check-tag.sh prop
+      - name: The packages that the camera refers to
+        run: python3 tools/release/fetch_packages.py
+      - name: Unity package and guides
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q markdown==3.10
+          "$RUNNER_TEMP/venv/bin/python" tools/release/release.py --prop
+      - uses: actions/upload-artifact@v7
+        with:
+          name: prop
+          path: dist/prop/*
+          if-no-files-found: error
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          name: prop
+          path: out
+      - run: bash tools/release/publish.sh prop "VRCam for Unity $VERSION" out Assets/VRCam
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          GH_TOKEN: ${{ github.token }}

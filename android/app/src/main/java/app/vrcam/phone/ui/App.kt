@@ -108,6 +108,7 @@ private fun Said(phone: Phone, modifier: Modifier) {
                 Phone.Notice.NoCamera -> R.string.notice_no_camera
                 Phone.Notice.NoArCore -> R.string.notice_no_arcore
                 Phone.Notice.ArCoreFailed -> R.string.notice_arcore_failed
+                Phone.Notice.NewVersion -> R.string.notice_new_version
                 Phone.Notice.PhotoLost -> R.string.notice_photo_lost
                 Phone.Notice.PhotoKept -> R.string.notice_photo_kept
                 Phone.Notice.PhotoNotKept -> R.string.notice_photo_not_kept

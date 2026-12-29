@@ -1,6 +1,10 @@
 # Fin de línea: git decide qué es texto y lo guarda normalizado.
 * text=auto
 
+# Los usa bash, también en Windows
+*.sh       text eol=lf
+gradlew    text eol=lf
+
 # Código
 *.cs       text diff=csharp
 *.shader   text

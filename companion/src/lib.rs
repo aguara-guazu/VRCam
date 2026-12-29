@@ -31,6 +31,7 @@ pub mod selftest;
 pub mod sensor;
 pub mod status;
 pub mod ui;
+pub mod update;
 pub mod vr;
 pub mod vrclog;
 pub mod wintime;

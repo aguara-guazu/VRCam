@@ -11,6 +11,7 @@ use crate::i18n::{self, Lang};
 use crate::output::Folders;
 use crate::status::{self, Action, Status};
 use crate::ui::{self, Canvas};
+use crate::update::{self, News};
 use crate::{autostart, capture, t, ts};
 use std::cell::RefCell;
 use std::ffi::c_void;
@@ -29,13 +30,13 @@ use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Shell::{
     FOS_FORCEFILESYSTEM, FOS_PATHMUSTEXIST, FOS_PICKFOLDERS, FileOpenDialog, IFileOpenDialog, IShellItem, NIF_ICON, NIF_INFO, NIF_MESSAGE,
-    NIF_TIP, NIIF_INFO, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW, SHCreateItemFromParsingName, SIGDN_FILESYSPATH, Shell_NotifyIconW,
+    NIF_TIP, NIIF_INFO, NIN_BALLOONUSERCLICK, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW, SHCreateItemFromParsingName, SIGDN_FILESYSPATH, Shell_NotifyIconW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, AppendMenuW, CW_USEDEFAULT, CreateIconIndirect, CreatePopupMenu, CreateWindowExW, DefWindowProcW,
     DestroyIcon, DestroyMenu, DestroyWindow, DispatchMessageW, FindWindowW, GetClientRect, GetCursorPos, GetMessageW,
-    GetWindowRect, GetWindowThreadProcessId, HICON, HMENU, ICONINFO, IDC_ARROW, IsIconic, LoadCursorW, MB_ICONERROR,
-    MB_OK, MENU_ITEM_FLAGS, MF_CHECKED, MF_POPUP, MF_SEPARATOR, MF_STRING, MF_UNCHECKED, MSG, MessageBoxW, PostMessageW, PostQuitMessage, RegisterClassW, RegisterWindowMessageW,
+    GetWindowRect, GetWindowThreadProcessId, HICON, HMENU, ICONINFO, IDC_ARROW, IDYES, IsIconic, LoadCursorW, MB_ICONERROR,
+    MB_ICONQUESTION, MB_OK, MB_YESNO, MENU_ITEM_FLAGS, MF_CHECKED, MF_POPUP, MF_SEPARATOR, MF_STRING, MF_UNCHECKED, MSG, MessageBoxW, PostMessageW, PostQuitMessage, RegisterClassW, RegisterWindowMessageW,
     SW_HIDE, SW_RESTORE, SW_SHOW, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER, SetForegroundWindow, SetTimer,
     SetWindowPos, ShowWindow, TPM_BOTTOMALIGN, TPM_RIGHTBUTTON, TrackPopupMenu, TranslateMessage, WINDOW_EX_STYLE, WM_APP,
     WM_CLOSE, WM_COMMAND, WM_CONTEXTMENU, WM_DESTROY, WM_DPICHANGED, WM_ERASEBKGND, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN,
@@ -65,6 +66,7 @@ const MENU_CONFIG: usize = 105;
 const MENU_RAWS: usize = 106;
 const MENU_CHOOSE_RAWS: usize = 107;
 const MENU_PHONE: usize = 108;
+const MENU_UPDATE: usize = 109;
 /// First of the language entries: one per language, in the order of `Lang::ALL`.
 const MENU_LANGUAGE: usize = 120;
 /// "Facility" code of Win32 errors inside an HRESULT (`HRESULT_FROM_WIN32`).
@@ -80,6 +82,8 @@ struct Ui {
     icon: Option<HICON>,
     close_to_tray: bool,
     tray_notice_shown: bool,
+    /// The last notice of the tray was the one of a new version: touching it installs it.
+    update_notice: bool,
     /// File that "Open configuration" opens, and where the RAW folder and the language are saved.
     config_path: Option<PathBuf>,
     /// Folders configured at startup.
@@ -220,6 +224,11 @@ fn tray_menu(hwnd: HWND) {
             menu_item(menu, MF_POPUP, languages.0 as usize, ts!("Language", "Idioma (Language)", "言語 (Language)"));
         }
         menu_item(menu, MF_STRING, MENU_CONFIG, ts!("Open configuration", "Abrir configuración", "設定を開く"));
+        let update = match update::ready() {
+            Some(new) => t!("Install version {}…", "Instalar la versión {}…", "バージョン {} をインストール…", new.version),
+            None => t!("Check for updates", "Buscar actualizaciones", "更新を確認"),
+        };
+        menu_item(menu, MF_STRING, MENU_UPDATE, &update);
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
         menu_item(menu, MF_STRING, MENU_QUIT, ts!("Quit", "Salir", "終了"));
         let mut at = POINT::default();
@@ -363,6 +372,50 @@ fn choose_raw_folder(hwnd: HWND) {
     }
 }
 
+/// Installs the version that is ready, after asking, or looks for one.
+fn update_app(hwnd: HWND) {
+    let Some(new) = update::ready() else {
+        update::check_now();
+        return;
+    };
+    let question = t!(
+        "Install version {} of VRCam Companion now?\n\nThe app closes, Windows asks for permission and the app opens again.",
+        "¿Instalar ahora la versión {} de VRCam Companion?\n\nLa aplicación se cierra, Windows pide permiso y la aplicación se abre de nuevo.",
+        "VRCam Companion のバージョン {} を今すぐインストールしますか？\n\nWindowsの確認のあとアプリが終了し、更新後に再び起動します。",
+        new.version
+    );
+    if unsafe { MessageBoxW(Some(hwnd), &HSTRING::from(question), TITLE, MB_YESNO | MB_ICONQUESTION) } != IDYES {
+        return;
+    }
+    if let Err(problem) = update::install(&new) {
+        app::log(&t!(
+            "The new version was not installed: {problem}.",
+            "No se instaló la versión nueva: {problem}.",
+            "新しいバージョンはインストールされませんでした: {problem}。"
+        ));
+    }
+}
+
+/// Tells what the search for new versions found.
+fn tell_news(hwnd: HWND, news: News) {
+    with_ui(|ui| ui.update_notice = matches!(news, News::Ready(_)));
+    let (title, text) = match news {
+        News::Ready(version) => (
+            t!("VRCam Companion {version} is ready", "VRCam Companion {version} está lista", "VRCam Companion {version} を利用できます"),
+            t!("Click here to install it, or do it later from the tray icon's menu.", "Haga clic aquí para instalarla, o hágalo después desde el menú del icono de la bandeja.", "ここをクリックするとインストールできます。後でトレイアイコンのメニューからも行えます。"),
+        ),
+        News::Current => (
+            t!("There is no newer version", "No hay una versión más nueva", "新しいバージョンはありません"),
+            t!("This is version {}.", "Esta es la versión {}.", "現在のバージョンは {} です。", env!("CARGO_PKG_VERSION")),
+        ),
+        News::Failed(problem) => (
+            t!("Could not look for updates", "No se pudieron buscar actualizaciones", "更新を確認できませんでした"),
+            problem,
+        ),
+    };
+    tray_notice(hwnd, &title, &text);
+}
+
 fn point(lparam: LPARAM) -> (f32, f32) {
     ((lparam.0 & 0xFFFF) as i16 as f32, ((lparam.0 >> 16) & 0xFFFF) as i16 as f32)
 }
@@ -410,6 +463,9 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 // Was choosing the RAW folder requested? The dialog is shown on this thread.
                 if with_ui(|ui| ui.status.take_choose_raws()) == Some(true) {
                     choose_raw_folder(hwnd);
+                }
+                if let Some(news) = update::take_news() {
+                    tell_news(hwnd, news);
                 }
                 LRESULT(0)
             }
@@ -467,6 +523,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 let to_tray = with_ui(|ui| {
                     let first = ui.close_to_tray && !ui.tray_notice_shown;
                     ui.tray_notice_shown |= first;
+                    ui.update_notice &= !first;
                     (ui.close_to_tray, first)
                 });
                 match to_tray {
@@ -494,6 +551,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 match lparam.0 as u32 {
                     WM_LBUTTONUP | WM_LBUTTONDBLCLK => reveal(hwnd),
                     WM_RBUTTONUP | WM_CONTEXTMENU => tray_menu(hwnd),
+                    NIN_BALLOONUSERCLICK if with_ui(|ui| std::mem::take(&mut ui.update_notice)) == Some(true) => update_app(hwnd),
                     _ => {}
                 }
                 LRESULT(0)
@@ -518,6 +576,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                             open_config(&path);
                         }
                     }
+                    MENU_UPDATE => update_app(hwnd),
                     MENU_QUIT => {
                         let _ = DestroyWindow(hwnd);
                     }
@@ -588,6 +647,7 @@ fn run(arguments: Arguments) -> Result<(), String> {
     let com = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) };
     let (cfg, cfg_path) = Config::load(arguments.config.as_deref())?;
     i18n::apply(&cfg.ui.language);
+    let check_updates = cfg.updates.check && arguments.exit_after.is_none();
     let folders = Folders::of(&cfg.output);
     let status = Status::new(&folders);
     status.update(|s| s.can_choose_raws = true);
@@ -664,6 +724,7 @@ fn run(arguments: Arguments) -> Result<(), String> {
                 icon,
                 close_to_tray: cfg.window.close_to_tray,
                 tray_notice_shown: false,
+                update_notice: false,
                 config_path,
                 output: cfg.output.clone(),
                 choosing: false,
@@ -682,6 +743,10 @@ fn run(arguments: Arguments) -> Result<(), String> {
         if !(arguments.hidden || cfg.window.start_hidden) {
             let _ = ShowWindow(hwnd, if arguments.no_activate { SW_SHOWNOACTIVATE } else { SW_SHOW });
         }
+    }
+
+    if check_updates {
+        update::watch();
     }
 
     // The work with the prop runs apart, so that the window always responds.

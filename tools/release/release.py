@@ -16,6 +16,7 @@ product. Everything comes from the files git tracks; the script says so if
 there are changes that are not committed.
 
 Usage: python tools/release/release.py [--publisher NAME] [--skip-app-build]
+       python tools/release/release.py --prop      only the camera, in dist/prop
 
 It needs Python with the `markdown` package (pip install markdown), and what
 companion/installer/build.ps1 needs: cargo and NSIS.
@@ -84,6 +85,27 @@ def version():
     return found.group(1)
 
 
+def prop_version():
+    """The version of the camera, which goes on its own (see `--prop`)."""
+    with open(os.path.join(ROOT, "Assets", "VRCam", "Editor", "Installer", "VRCamUpdates.cs"), encoding="utf-8") as handle:
+        return re.search(r'const string Version = "(\d+\.\d+\.\d+)"', handle.read()).group(1)
+
+
+def build_prop(folder):
+    """What the release `prop-v…` on GitHub carries: the Unity package and the guides."""
+    name = "VRCam-" + prop_version()
+    if os.path.isdir(folder):
+        shutil.rmtree(folder)
+    os.makedirs(folder)
+    try:
+        report = make_unitypackage.build(ROOT, os.path.join(folder, name + ".unitypackage"), os.path.join(ROOT, "dist", name + ".prop.manifest.tsv"))
+    except make_unitypackage.PackageError as problem:
+        raise SystemExit(str(problem))
+    for lang, source in GUIDES:
+        render_guide(lang, source, os.path.join(folder, "Guide.%s.html" % lang))
+    print("%s: %d files in the Unity package" % (folder, report["files"]))
+
+
 def uncommitted():
     result = run("git", "status", "--porcelain")
     return [line for line in result.stdout.splitlines() if line.strip()]
@@ -146,9 +168,14 @@ def main():
     parser = argparse.ArgumentParser(description="Puts together the folder and the zip the buyer downloads.")
     parser.add_argument("--publisher", default="", help="who publishes the app: it goes into the installer's data")
     parser.add_argument("--skip-app-build", action="store_true", help="use the executable already in companion/target/release")
+    parser.add_argument("--prop", action="store_true", help="only the camera, with its own version: what its release on GitHub carries")
     arguments = parser.parse_args()
     # Line by line, so that what the build of the installer prints stays in its place when the output is piped.
     sys.stdout.reconfigure(line_buffering=True)
+
+    if arguments.prop:
+        build_prop(os.path.join(ROOT, "dist", "prop"))
+        return 0
 
     number = version()
     name = "VRCam-" + number
