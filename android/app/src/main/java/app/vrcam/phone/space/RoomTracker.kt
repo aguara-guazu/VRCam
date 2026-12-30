@@ -82,6 +82,7 @@ class RoomTracker(
 
     /** What the sensors say, as Android gives it. */
     fun gyro(timeNs: Long, turning: FloatArray) {
+        feed.motion(turning)
         slam?.gyro(timeNs, turning)
     }
 
@@ -93,7 +94,7 @@ class RoomTracker(
     fun at(timeNs: Long): Motion? = slam?.at(timeNs)
 
     /** Whether it has a room to recognize. */
-    val knows get() = rooms.knows(lens.id)
+    val knows get() = rooms.knows(lens.room)
 
     /** Learns a room from the beginning. The one it knew is kept until this one is finished. */
     fun learn() {
@@ -118,7 +119,7 @@ class RoomTracker(
 
     private fun begin(taken: Feed.Taken): Slam? {
         slam?.close()
-        val kept = rooms.load(lens.id)
+        val kept = rooms.load(lens.room)
         // What it does apart is less urgent than following the phone.
         Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT)
         val known = if (kept != null && !fresh) Slam.load(kept.map, false, axes) else null
@@ -213,7 +214,7 @@ class RoomTracker(
         asked = false
         // As finished, everything may have moved a little: it is another space.
         space = number()
-        rooms.save(lens.id, Rooms.Room(space, map))
+        rooms.save(lens.room, Rooms.Room(space, map))
         fresh = false
         learning = Learning.Known
     }
@@ -227,7 +228,7 @@ class RoomTracker(
             slam.kept()?.let {
                 asked = false
                 val room = Rooms.Room(space, it)
-                thread(name = "room") { rooms.save(lens.id, room) }
+                thread(name = "room") { rooms.save(lens.room, room) }
             }
         }
         if (timeNs - askedNs < AGAIN) return

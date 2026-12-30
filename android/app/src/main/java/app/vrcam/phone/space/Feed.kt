@@ -15,10 +15,10 @@ import android.hardware.camera2.params.OutputConfiguration
 import android.hardware.camera2.params.SessionConfiguration
 import android.media.Image
 import android.media.ImageReader
+import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Process
-import android.util.Range
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.thread
 import kotlin.concurrent.withLock
@@ -54,8 +54,15 @@ class Feed(context: Context, private val lens: Lens, private val listener: Liste
     private class Facts(val exposure: Long, val gain: Int, val skew: Long, val settled: Boolean, val sixty: Boolean)
 
     private val manager = context.getSystemService(CameraManager::class.java)
-    private val exposure = lens.exposure?.let(::Exposure)
+    private val exposure = lens.exposure?.let { Exposure(it, lens.period) }
+    @Volatile private var spin = 0.0
     private var watch: Watch? = null
+
+    /** Latest angular speed, so the next frames do not smear during a quick turn. */
+    fun motion(turning: FloatArray) {
+        val (x, y, z) = turning
+        spin = kotlin.math.sqrt((x * x + y * y + z * z).toDouble())
+    }
 
     /** Needs the permission to use the camera. */
     fun start() {
@@ -155,7 +162,7 @@ class Feed(context: Context, private val lens: Lens, private val listener: Liste
                 }
             }, handler)
             try {
-                manager.openCamera(lens.id, handler::post, object : CameraDevice.StateCallback() {
+                manager.openCamera(lens.device, handler::post, object : CameraDevice.StateCallback() {
                     override fun onOpened(camera: CameraDevice) {
                         if (ended || this@Watch.reader !== reader) return camera.close()
                         device = camera
@@ -194,8 +201,9 @@ class Feed(context: Context, private val lens: Lens, private val listener: Liste
                     if (device === camera) again()
                 }
             }
+            val output = OutputConfiguration(reader.surface).apply { lens.physical?.let { setPhysicalCameraId(it) } }
             camera.createCaptureSession(
-                SessionConfiguration(SessionConfiguration.SESSION_REGULAR, listOf(OutputConfiguration(reader.surface)), handler::post, ready),
+                SessionConfiguration(SessionConfiguration.SESSION_REGULAR, listOf(output), handler::post, ready),
             )
         }
 
@@ -205,24 +213,38 @@ class Feed(context: Context, private val lens: Lens, private val listener: Liste
             try {
                 val request = session.device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
                     addTarget(reader.surface)
+                    fun <T> put(key: CaptureRequest.Key<T>, value: T) {
+                        if (key in lens.requestKeys) set(key, value)
+                        val physical = lens.physical
+                        if (physical != null && key in lens.physicalRequestKeys) setPhysicalCameraKey(key, value, physical)
+                    }
+                    // The pixels must always come from the same geometry. Android
+                    // may otherwise rotate/crop a stream for compatibility, and a
+                    // logical camera may apply a zoom crop of its own.
+                    if (Build.VERSION.SDK_INT >= 31 && CaptureRequest.SCALER_ROTATE_AND_CROP in lens.requestKeys) {
+                        put(CaptureRequest.SCALER_ROTATE_AND_CROP, CameraMetadata.SCALER_ROTATE_AND_CROP_NONE)
+                    }
+                    if (Build.VERSION.SDK_INT >= 30 && CaptureRequest.CONTROL_ZOOM_RATIO in lens.requestKeys) {
+                        put(CaptureRequest.CONTROL_ZOOM_RATIO, 1f)
+                    }
                     // Whatever moves the image without the phone moving would confuse the engine.
-                    set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_OFF)
-                    if (lens.steady) set(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE, CameraMetadata.LENS_OPTICAL_STABILIZATION_MODE_OFF)
+                    put(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_OFF)
+                    if (lens.steady) put(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE, CameraMetadata.LENS_OPTICAL_STABILIZATION_MODE_OFF)
                     if (lens.focus != null) {
-                        set(CaptureRequest.CONTROL_AF_MODE, CameraMetadata.CONTROL_AF_MODE_OFF)
-                        set(CaptureRequest.LENS_FOCUS_DISTANCE, lens.focus)
+                        put(CaptureRequest.CONTROL_AF_MODE, CameraMetadata.CONTROL_AF_MODE_OFF)
+                        put(CaptureRequest.LENS_FOCUS_DISTANCE, lens.focus)
                     } else if (CameraMetadata.CONTROL_AF_MODE_AUTO in lens.focusModes) {
                         // It only moves when it is asked to.
-                        set(CaptureRequest.CONTROL_AF_MODE, CameraMetadata.CONTROL_AF_MODE_AUTO)
+                        put(CaptureRequest.CONTROL_AF_MODE, CameraMetadata.CONTROL_AF_MODE_AUTO)
                     }
                     if (own && exposure != null) {
-                        set(CaptureRequest.CONTROL_AE_MODE, CameraMetadata.CONTROL_AE_MODE_OFF)
-                        set(CaptureRequest.SENSOR_EXPOSURE_TIME, exposure.time)
-                        set(CaptureRequest.SENSOR_SENSITIVITY, exposure.gain)
-                        set(CaptureRequest.SENSOR_FRAME_DURATION, PERIOD)
+                        put(CaptureRequest.CONTROL_AE_MODE, CameraMetadata.CONTROL_AE_MODE_OFF)
+                        put(CaptureRequest.SENSOR_EXPOSURE_TIME, exposure.time)
+                        put(CaptureRequest.SENSOR_SENSITIVITY, exposure.gain)
+                        put(CaptureRequest.SENSOR_FRAME_DURATION, lens.period)
                     } else {
-                        val rate = lens.rates.firstOrNull { it == Range(30, 30) } ?: lens.rates.filter { it.upper == 30 }.maxByOrNull { it.lower }
-                        if (rate != null) set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, rate)
+                        val rate = lens.rates.filter { lens.fps in it }.maxByOrNull { it.lower }
+                        if (rate != null) put(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, rate)
                     }
                 }
                 session.setRepeatingRequest(request.build(), taken, handler)
@@ -233,17 +255,24 @@ class Feed(context: Context, private val lens: Lens, private val listener: Liste
             }
         }
 
+        @Suppress("DEPRECATION")
+        private fun metadata(result: TotalCaptureResult): CaptureResult {
+            val physical = lens.physical ?: return result
+            return if (Build.VERSION.SDK_INT >= 31) result.physicalCameraTotalResults[physical] ?: result else result.physicalCameraResults[physical] ?: result
+        }
+
         private val taken = object : CameraCaptureSession.CaptureCallback() {
             override fun onCaptureCompleted(session: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult) {
-                val time = result[CaptureResult.SENSOR_TIMESTAMP] ?: return
-                val state = result[CaptureResult.CONTROL_AE_STATE]
-                val boost = result[CaptureResult.CONTROL_POST_RAW_SENSITIVITY_BOOST] ?: 100
+                val capture = metadata(result)
+                val time = capture[CaptureResult.SENSOR_TIMESTAMP] ?: return
+                val state = capture[CaptureResult.CONTROL_AE_STATE]
+                val boost = capture[CaptureResult.CONTROL_POST_RAW_SENSITIVITY_BOOST] ?: 100
                 val new = Facts(
-                    result[CaptureResult.SENSOR_EXPOSURE_TIME] ?: 0L,
-                    (result[CaptureResult.SENSOR_SENSITIVITY] ?: 0) * boost / 100,
-                    result[CaptureResult.SENSOR_ROLLING_SHUTTER_SKEW] ?: 0L,
+                    capture[CaptureResult.SENSOR_EXPOSURE_TIME] ?: 0L,
+                    (capture[CaptureResult.SENSOR_SENSITIVITY] ?: 0) * boost / 100,
+                    capture[CaptureResult.SENSOR_ROLLING_SHUTTER_SKEW] ?: 0L,
                     state == CameraMetadata.CONTROL_AE_STATE_CONVERGED || state == CameraMetadata.CONTROL_AE_STATE_FLASH_REQUIRED,
-                    result[CaptureResult.STATISTICS_SCENE_FLICKER] == CameraMetadata.STATISTICS_SCENE_FLICKER_60HZ,
+                    capture[CaptureResult.STATISTICS_SCENE_FLICKER] == CameraMetadata.STATISTICS_SCENE_FLICKER_60HZ,
                 )
                 lock.withLock {
                     facts[time] = new
@@ -289,9 +318,10 @@ class Feed(context: Context, private val lens: Lens, private val listener: Liste
         /** Less time and more amplification than what the camera would choose. */
         private fun decide(now: Facts, light: Double, images: Int) {
             val exposure = exposure ?: return
+            val moved = exposure.moving(spin, lens.focal)
             if (!own) {
                 // Only once it was tried and went wrong it is left alone.
-                if (odd < 0 || now.exposure <= 0 || now.gain <= 0 || !(now.settled || images > 45) || images < 8) return
+                if (odd < 0 || now.exposure <= 0 || now.gain <= 0 || !(now.settled || images > lens.fps / 2) || images < 8) return
                 exposure.flicker(now.sixty)
                 exposure.begin(now.exposure, now.gain)
                 own = true
@@ -301,16 +331,11 @@ class Feed(context: Context, private val lens: Lens, private val listener: Liste
                 if (odd > 40) {
                     own = false
                     odd = -1
-                } else if (!exposure.seen(light)) {
+                } else if (!exposure.seen(light) && !moved) {
                     return
                 }
             }
             handler.post(::ask)
         }
-    }
-
-    private companion object {
-        /** Nanoseconds from one image to the next. */
-        const val PERIOD = 33_333_333L
     }
 }

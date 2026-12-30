@@ -27,6 +27,30 @@ impl Image {
         image
     }
 
+    /// Half-sized directly from padded rows. Camera buffers are usually twice
+    /// the tracking width; avoiding the full-sized copy saves about a megabyte
+    /// of memory traffic per frame.
+    pub fn half_rows(width: usize, height: usize, stride: usize, data: &[u8]) -> Image {
+        let (out_width, out_height) = (width / 2, height / 2);
+        let mut out = Image::new(out_width, out_height);
+        let mut sums = vec![0u16; width + 2];
+        let row = |y: usize| &data[y * stride..y * stride + width];
+        for y in 0..out_height {
+            let rows = [(2 * y).saturating_sub(1), 2 * y, 2 * y + 1, (2 * y + 2).min(height - 1)].map(row);
+            for (i, sum) in sums[1..=width].iter_mut().enumerate() {
+                *sum = rows[0][i] as u16 + 3 * (rows[1][i] as u16 + rows[2][i] as u16) + rows[3][i] as u16;
+            }
+            sums[0] = sums[1];
+            sums[width + 1] = sums[width];
+            let line = &mut out.data[y * out_width..(y + 1) * out_width];
+            for (x, value) in line.iter_mut().enumerate() {
+                let s = &sums[2 * x..2 * x + 4];
+                *value = ((s[0] + 3 * (s[1] + s[2]) + s[3] + 32) >> 6) as u8;
+            }
+        }
+        out
+    }
+
     pub fn row(&self, y: usize) -> &[u8] {
         &self.data[y * self.width..(y + 1) * self.width]
     }
@@ -223,6 +247,21 @@ mod tests {
         let low = down(&px, 1);
         assert!((half.at(low.x as f32, low.y as f32) - 101.0).abs() < 0.6);
         assert!((up(&low, 1) - px).norm() < 1.0e-12);
+    }
+
+    #[test]
+    fn padded_camera_rows_are_halved_without_a_full_copy() {
+        let (width, height, stride) = (128, 96, 137);
+        let mut rows = vec![231u8; stride * height];
+        for y in 0..height {
+            for x in 0..width {
+                rows[y * stride + x] = ((3 * x + 5 * y + x * y) % 251) as u8;
+            }
+        }
+        let copied = Image::from_rows(width, height, stride, &rows).half();
+        let direct = Image::half_rows(width, height, stride, &rows);
+        assert_eq!((direct.width, direct.height), (copied.width, copied.height));
+        assert_eq!(direct.data, copied.data);
     }
 
     #[test]

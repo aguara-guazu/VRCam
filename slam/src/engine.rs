@@ -94,6 +94,10 @@ pub struct Engine {
     doubt: f64,
     finished: bool,
     tracker: Option<Tracker>,
+    /// The tracker from just before a loss. For a few seconds its inertial
+    /// prediction is a much quicker and more discriminating way back than a
+    /// search through the whole map.
+    recovery: Option<(Nanos, Tracker)>,
     stage: Stage,
     /// Since when it waits for the phone to be still.
     waiting: Nanos,
@@ -148,6 +152,9 @@ const FASTEST: f64 = 6.0;
 const SPEED: f64 = 0.5;
 /// Images that can come meanwhile the answer to a search does.
 const LATE: usize = 60;
+/// Seconds for which the last locally predicted path is useful after declaring
+/// a loss. It often recovers the first sharp image after an occlusion or shake.
+const LOCAL: f64 = 4.0;
 /// Points of a finished map that are enough not to need new ones.
 const PLENTY: usize = 90;
 /// Seconds after which what the sensors say between two keys is worth nothing.
@@ -179,6 +186,7 @@ impl Engine {
             doubt: mapper.doubt,
             finished: mapper.finished,
             tracker: None,
+            recovery: None,
             stage: if mapper.finished { Stage::Lost } else { Stage::Waiting },
             waiting: Nanos::MAX,
             began: 0,
@@ -215,6 +223,7 @@ impl Engine {
         self.unasked += self.search.take().is_some() as usize;
         self.last = None;
         self.tracker = None;
+        self.recovery = None;
         self.sought = Nanos::MIN / 2;
         self.waiting = Nanos::MAX;
         self.stage = if matches!(self.stage, Stage::Moving | Stage::Lost) { Stage::Lost } else { Stage::Waiting };
@@ -319,7 +328,7 @@ impl Engine {
         }
         if let Some(view) = news.view {
             self.readings.skew = view.rig.skew;
-            if let Some(tracker) = &mut self.tracker {
+            for tracker in self.tracker.iter_mut().chain(self.recovery.iter_mut().map(|r| &mut r.1)) {
                 if let Some(shift) = &news.shift {
                     apply(&mut tracker.filter, shift);
                 }
@@ -352,6 +361,7 @@ impl Engine {
         let known = Known { still, spread: [if still { 0.03 } else { SPEED }, gyro, 0.15] };
         self.desk.give(Job::Begin { frame: Frame { node, ..frame }, known, again });
         self.tracker = None;
+        self.recovery = None;
         let news = loop {
             match self.desk.wait() {
                 Ok(news) if news.keys == 1 && news.shift.is_none() => break news,
@@ -474,12 +484,15 @@ impl Engine {
         if self.stage != Stage::Moving {
             // There is hardly a map to look at: from the beginning.
             self.tracker = None;
+            self.recovery = None;
             self.stage = Stage::Waiting;
             return None;
         }
         self.stage = Stage::Lost;
         self.sought = Nanos::MIN / 2;
-        let state = State { t, ..self.tracker.take()?.filter.now };
+        let tracker = self.tracker.take()?;
+        let state = State { t, ..tracker.filter.now };
+        self.recovery = Some((t, tracker));
         Some(self.astray(state))
     }
 
@@ -487,8 +500,37 @@ impl Engine {
         Outcome { stage: Stage::Lost, state, tried: 0, good: 0, new_key: false, doubt: self.doubt, vague: f64::INFINITY }
     }
 
+    /// Tries the path predicted from the last good image before resorting to a
+    /// descriptor search over the room. Geometry over a broad part of the image
+    /// must agree, so a repeated texture cannot bring tracking back by itself.
+    fn recover(&mut self, image: Nanos, pyramid: Arc<Pyramid>) -> Option<Outcome> {
+        let tracker = &mut self.recovery.as_mut()?.1;
+        let frame = tracker.follow(image, pyramid, &self.readings, false);
+        let enough = !frame.blind && frame.good >= 20 && frame.good * 6 >= frame.tried && frame.parts() >= 6;
+        if !enough {
+            return None;
+        }
+        let (_, tracker) = self.recovery.take().unwrap();
+        let state = tracker.filter.now;
+        let vague = tracker.filter.unsure().1;
+        self.unasked += self.search.take().is_some() as usize;
+        self.stage = Stage::Moving;
+        self.astray = Nanos::MAX;
+        self.seen = state.t;
+        self.lean = Lean { t: state.t, turn: Some(state.pose.turn) };
+        self.offs = (state.gyro_off, state.accel_off);
+        self.last = None;
+        self.tracker = Some(tracker);
+        Some(Outcome { stage: Stage::Moving, state, tried: frame.tried, good: frame.good, new_key: false, doubt: self.doubt, vague })
+    }
+
     /// Looks for the phone in the whole map.
     fn search(&mut self, image: Nanos, t: Nanos, pyramid: Arc<Pyramid>) -> Option<Outcome> {
+        if self.recovery.as_ref().is_some_and(|(lost, _)| seconds(*lost, t) > LOCAL) {
+            self.recovery = None;
+        } else if let Some(outcome) = self.recover(image, pyramid.clone()) {
+            return Some(outcome);
+        }
         let (gyro_off, accel_off) = self.offs;
         let turn = self.lean.follow(&self.readings, t, &gyro_off, &accel_off, self.view.rig.gravity)?;
         let state = State { t, pose: Pose::new(turn, V3::zeros()), speed: V3::zeros(), gyro_off, accel_off };
@@ -549,6 +591,7 @@ impl Engine {
         }
         let state = tracker.filter.now;
         self.stage = Stage::Moving;
+        self.recovery = None;
         self.astray = Nanos::MAX;
         self.seen = state.t;
         self.lean = Lean { t: state.t, turn: Some(state.pose.turn) };
@@ -735,7 +778,9 @@ mod tests {
         // know, and with light it finds itself.
         assert_eq!(stage(3.3), Some(Stage::Moving));
         assert_eq!(stage(6.1), Some(Stage::Lost));
-        assert_eq!(stage(6.8), Some(Stage::Moving));
+        let recovered = seen.iter().find(|s| s.0 >= 6.2 && s.1.is_some_and(|o| o.stage == Stage::Moving)).unwrap().0;
+        println!("found again after {:.0} ms", (recovered - 6.2) * 1000.0);
+        assert!(recovered <= 6.35, "recovered at {recovered:.2} s");
         assert_eq!(stage(8.9), Some(Stage::Moving));
         let lit: Vec<_> = seen.iter().filter(|s| s.0 < 3.3 || s.0 > 6.2).copied().collect();
         let (from, to) = known(&lit);

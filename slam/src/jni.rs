@@ -173,8 +173,8 @@ pub unsafe extern "system" fn Java_app_vrcam_phone_space_SlamNative_image(
         std::slice::from_raw_parts(start.cast::<u8>().cast_const(), stride * (height - 1) + width)
     };
     let said = with(engine, None, |live| {
-        let mut image = Image::from_rows(width, height, stride, light);
         let wanted = live.engine(|e| e.rig().camera.width) as usize;
+        let mut image = if width / 2 >= wanted { Image::half_rows(width, height, stride, light) } else { Image::from_rows(width, height, stride, light) };
         while image.width / 2 >= wanted {
             image = image.half();
         }

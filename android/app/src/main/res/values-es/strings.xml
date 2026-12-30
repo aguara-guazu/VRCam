@@ -33,7 +33,7 @@
     <string name="prepare_text">Mueva el celular despacio, como si filmara la habitación.</string>
     <string name="prepare_around">Mire hacia ambos lados</string>
     <string name="prepare_moved">Dé un paso hacia un lado</string>
-    <string name="prepare_matched">Inclínelo y gírelo</string>
+    <string name="prepare_matched">Inclínelo, gírelo y ladéelo</string>
     <string name="prepare_sized">Balancéelo hacia los lados y de arriba abajo</string>
     <string name="prepare_finishing">Siga apuntando a la habitación un momento.</string>
     <string name="prepare_finished">Afinando el mapa</string>

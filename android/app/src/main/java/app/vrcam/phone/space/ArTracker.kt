@@ -2,6 +2,7 @@ package app.vrcam.phone.space
 
 import android.content.Context
 import android.opengl.GLES20
+import android.os.Process
 import app.vrcam.phone.video.Egl
 import com.google.ar.core.Anchor
 import com.google.ar.core.Camera
@@ -69,6 +70,7 @@ class ArTracker(private val context: Context, private val axes: Axes, private va
     }
 
     private fun run() {
+        Process.setThreadPriority(Process.THREAD_PRIORITY_DISPLAY)
         var running = false
         var failures = 0
         val gl = try {
@@ -129,12 +131,16 @@ class ArTracker(private val context: Context, private val axes: Axes, private va
 
     private fun open(texture: Int): Session {
         val session = Session(context)
-        val filter = CameraConfigFilter(session)
-            .setFacingDirection(CameraConfig.FacingDirection.BACK)
-            .setTargetFps(EnumSet.of(CameraConfig.TargetFps.TARGET_FPS_30))
+        val filter = CameraConfigFilter(session).setFacingDirection(CameraConfig.FacingDirection.BACK)
+        // Sixty camera updates cut visual correction latency in half. ARCore only
+        // exposes this list on devices that can sustain it, otherwise use thirty.
+        val fast = session.getSupportedCameraConfigs(filter.setTargetFps(EnumSet.of(CameraConfig.TargetFps.TARGET_FPS_60)))
+        val configs = fast.ifEmpty {
+            session.getSupportedCameraConfigs(filter.setTargetFps(EnumSet.of(CameraConfig.TargetFps.TARGET_FPS_30)))
+        }
         // The more cameras and sensors it uses to place itself, the better;
         // and an image large enough to see the code on the monitor well.
-        session.getSupportedCameraConfigs(filter).maxByOrNull { config ->
+        configs.maxByOrNull { config ->
             var points = 0
             if (config.stereoCameraUsage == CameraConfig.StereoCameraUsage.REQUIRE_AND_USE) points += 4
             if (config.depthSensorUsage == CameraConfig.DepthSensorUsage.REQUIRE_AND_USE) points += 2
@@ -144,7 +150,7 @@ class ArTracker(private val context: Context, private val axes: Axes, private va
         session.configure(
             Config(session)
                 .setUpdateMode(Config.UpdateMode.BLOCKING)
-                .setFocusMode(Config.FocusMode.AUTO)
+                .setFocusMode(Config.FocusMode.FIXED)
                 .setPlaneFindingMode(Config.PlaneFindingMode.DISABLED)
                 .setLightEstimationMode(Config.LightEstimationMode.DISABLED)
                 .setDepthMode(Config.DepthMode.DISABLED),

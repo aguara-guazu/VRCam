@@ -9,7 +9,7 @@ import kotlin.math.pow
  * a camera prefers images without noise, which take long: the hand blurs them.
  * The engine does not mind the noise.
  */
-class Exposure(private val limits: Limits) {
+class Exposure(private val limits: Limits, private val frame: Long = 33_333_333L) {
     /** Nanoseconds, and the sensitivity as ISO says it. */
     class Limits(val shortest: Long, val longest: Long, val least: Int, val most: Int)
 
@@ -18,8 +18,13 @@ class Exposure(private val limits: Limits) {
     var gain = 0
         private set
 
-    /** It takes all the light there is, and it is not enough. */
-    val short get() = time >= min(LONGEST, limits.longest) && gain >= min(LOUDEST, limits.most)
+    /** It takes all the usable light there is, and it is not enough. */
+    val short get() = time >= longest && gain >= min(LOUDEST, limits.most)
+
+    /** Motion can make a shorter exposure worth more than a brighter blur. */
+    private var motionLimit = maximum
+    private val maximum get() = min(min(LONGEST, limits.longest), frame).coerceAtLeast(limits.shortest)
+    private val longest get() = min(maximum, motionLimit)
 
     /** Images that were asked for before the last change, and are still to come. */
     private var wait = 0
@@ -32,6 +37,23 @@ class Exposure(private val limits: Limits) {
 
     fun flicker(sixty: Boolean) {
         cycle = if (sixty) CYCLE_60 else CYCLE_50
+    }
+
+    /**
+     * Keeps the smear from a turn to a few pixels. The total light is preserved
+     * with gain when the sensor allows it. Says whether a new request is needed.
+     */
+    fun moving(spin: Double, focal: Double): Boolean {
+        val wanted = if (spin > 0.05 && focal > 1.0) (BLUR / (spin * focal) * 1.0e9).toLong() else maximum
+        val options = (MOTION_STEPS.asList() + maximum).map { it.coerceIn(limits.shortest, maximum) }.distinct().sorted()
+        val limit = options.lastOrNull { it <= wanted.coerceAtLeast(limits.shortest) } ?: options.first()
+        if (limit == motionLimit) return false
+        val light = time.toDouble() * gain
+        motionLimit = limit
+        if (time == 0L || gain == 0) return false
+        val before = time to gain
+        share(light)
+        return before != (time to gain)
     }
 
     /** How light an image came out, from 0 to 255. Whether what comes next has to change. */
@@ -52,8 +74,8 @@ class Exposure(private val limits: Limits) {
 
     private fun share(light: Double) {
         fun gain(time: Long) = (light / time).coerceIn(limits.least.toDouble(), min(LOUDEST, limits.most).toDouble()).toInt()
-        // Up to a cycle, only time; then amplifying; and at last, blurring.
-        val steps = listOf(cycle, LONGEST).map { it.coerceIn(limits.shortest, limits.longest) }
+        // Up to a lamp cycle, only time; then amplifying; and at last, blurring.
+        val steps = listOf(min(cycle, longest), longest).map { it.coerceIn(limits.shortest, longest) }
         val time = when {
             light <= steps[0].toDouble() * limits.least -> (light / limits.least).toLong()
             light <= steps[0].toDouble() * min(LOUDEST, limits.most) -> steps[0]
@@ -69,5 +91,8 @@ class Exposure(private val limits: Limits) {
         const val CYCLE_60 = 8_333_333L
         const val LONGEST = 20_000_000L
         const val LOUDEST = 6400
+        /** Pixels of angular smear that direct matching still resolves cheaply. */
+        const val BLUR = 6.0
+        val MOTION_STEPS = longArrayOf(1_000_000L, 2_000_000L, 4_000_000L, 8_000_000L, 10_000_000L, 16_000_000L, 20_000_000L)
     }
 }

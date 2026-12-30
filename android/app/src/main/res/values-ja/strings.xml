@@ -33,7 +33,7 @@
     <string name="prepare_text">部屋を撮影するように、スマホをゆっくり動かしてください。</string>
     <string name="prepare_around">左右を見回す</string>
     <string name="prepare_moved">横に一歩動く</string>
-    <string name="prepare_matched">傾けたり回したりする</string>
+    <string name="prepare_matched">傾けたり、回したり、ひねったりする</string>
     <string name="prepare_sized">左右と上下に振ってください</string>
     <string name="prepare_finishing">もう少し部屋に向けたままにしてください。</string>
     <string name="prepare_finished">地図を仕上げています</string>

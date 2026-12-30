@@ -36,7 +36,7 @@
     <string name="prepare_text">Move the phone slowly, as if you were filming the room.</string>
     <string name="prepare_around">Look to both sides</string>
     <string name="prepare_moved">Take a step to a side</string>
-    <string name="prepare_matched">Tilt it and turn it</string>
+    <string name="prepare_matched">Tilt, turn and roll it</string>
     <string name="prepare_sized">Swing it to the sides and up and down</string>
     <string name="prepare_finishing">Keep pointing at the room for a moment.</string>
     <string name="prepare_finished">Making the map exact</string>

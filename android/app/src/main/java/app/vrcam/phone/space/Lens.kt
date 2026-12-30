@@ -18,6 +18,11 @@ import kotlin.math.min
 /** A camera of the back of the phone, and how it is used to know where the phone is. */
 class Lens(
     val id: String,
+    /** The logical camera device to open, and the physical sensor pinned inside it. */
+    internal val device: String,
+    internal val physical: String?,
+    internal val requestKeys: Set<CaptureRequest.Key<*>>,
+    internal val physicalRequestKeys: Set<CaptureRequest.Key<*>>,
     /** Of the images it is asked for. */
     val size: Size,
     /** Those that go to the engine are this many times smaller. */
@@ -38,7 +43,12 @@ class Lens(
     /** The light it can take, or nothing if it decides that alone. */
     val exposure: Exposure.Limits?,
     val rates: List<Range<Int>>,
+    /** The fastest regular stream this sensor and size can sustain. */
+    val fps: Int,
+    val period: Long,
 ) {
+    /** Maps belong to an exact physical sensor, while settings keep the logical id. */
+    internal val room = physical?.let { "${device}p$it" } ?: id
     /** Degrees it sees along the long side. */
     val view get() = Math.toDegrees(2 * atan(size.width / 2.0 / focalX))
 
@@ -48,7 +58,7 @@ class Lens(
     /** Whether what moves leaves a streak while the light comes in. */
     val streaks get() = !drawn
 
-    override fun toString() = "camera $id, $size, focal %.1f %.1f, center %.1f %.1f, turned $degrees, at $at, rows %.3f, focus $focus, steady $steady".format(Locale.ROOT, focalX, focalY, centerX, centerY, rows)
+    override fun toString() = "camera $id, $size at $fps fps, focal %.1f %.1f, center %.1f %.1f, turned $degrees, at $at, rows %.3f, focus $focus, steady $steady".format(Locale.ROOT, focalX, focalY, centerX, centerY, rows)
 
     fun facts(sweep: Double) = LensFacts(
         size.width / times, size.height / times, focalX / times, focalY / times,
@@ -62,24 +72,66 @@ class Lens(
 
         /** Those that can be used: first the one that takes the photos. */
         fun all(manager: CameraManager): List<Lens> = try {
-            manager.cameraIdList.mapNotNull { id ->
-                val facts = manager.getCameraCharacteristics(id)
-                if (facts[CameraCharacteristics.LENS_FACING] == CameraMetadata.LENS_FACING_BACK) of(id, facts) else null
+            manager.cameraIdList.mapNotNull { device ->
+                val logical = manager.getCameraCharacteristics(device)
+                if (logical[CameraCharacteristics.LENS_FACING] != CameraMetadata.LENS_FACING_BACK) return@mapNotNull null
+                // A logical stream may silently change lenses. A map and its
+                // calibration only remain valid when the same physical sensor is
+                // used for every frame, so pin the one closest to the default lens.
+                val chosen = physical(manager, logical)
+                val keys = logical.availableCaptureRequestKeys.toSet()
+                val physicalKeys = logical.availablePhysicalCameraRequestKeys.toSet()
+                val deviceRates = logical[CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES].orEmpty().toList()
+                chosen?.let { (physical, facts) -> of(device, device, physical, keys, physicalKeys, deviceRates, facts) }
+                    ?: of(device, device, null, keys, physicalKeys, deviceRates, logical)
             }.distinctBy { (it.view / 8).toInt() }
         } catch (_: CameraAccessException) {
             emptyList()
         }
 
-        private fun of(id: String, c: CameraCharacteristics): Lens? {
+        private fun physical(manager: CameraManager, logical: CameraCharacteristics): Pair<String, CameraCharacteristics>? {
+            val wanted = field(logical)
+            return logical.physicalCameraIds
+                .sorted()
+                .map { it to manager.getCameraCharacteristics(it) }
+                .filter { (_, c) -> c[CameraCharacteristics.LENS_FACING].let { it == null || it == CameraMetadata.LENS_FACING_BACK } }
+                .minByOrNull { (_, c) -> if (wanted == null) 0.0 else abs((field(c) ?: wanted) - wanted) }
+        }
+
+        private fun field(c: CameraCharacteristics): Double? {
+            val length = c[CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS]?.firstOrNull()?.toDouble() ?: return null
+            val sensor = c[CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE] ?: return null
+            return if (length > 0.0 && sensor.width > 0f) 2 * atan(sensor.width.toDouble() / 2.0 / length) else null
+        }
+
+        private fun of(
+            id: String,
+            device: String,
+            physical: String?,
+            requestKeys: Set<CaptureRequest.Key<*>>,
+            physicalRequestKeys: Set<CaptureRequest.Key<*>>,
+            deviceRates: List<Range<Int>>,
+            c: CameraCharacteristics,
+        ): Lens? {
             val able = c[CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES] ?: return null
             // Those of depth or of heat do not give images.
             if (CameraMetadata.REQUEST_AVAILABLE_CAPABILITIES_BACKWARD_COMPATIBLE !in able) return null
             val streams = c[CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP] ?: return null
             val sizes = streams.getOutputSizes(ImageFormat.YUV_420_888).orEmpty()
-            val size = sizes[choose(sizes.map { it.width to it.height }) {
-                // Thirty a second, with some margin: some say 33.4 ms.
-                streams.getOutputMinFrameDuration(ImageFormat.YUV_420_888, sizes[it]) <= 34_000_000L
-            } ?: return null]
+            val offered = c[CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES].orEmpty().toList()
+            // A physical value is sent to both the physical and logical request;
+            // only exact ranges accepted by both are safe to ask for.
+            val rates = if (physical == null) offered else offered.filter { it in deviceRates }
+            fun quick(i: Int, limit: Long): Boolean {
+                val duration = streams.getOutputMinFrameDuration(ImageFormat.YUV_420_888, sizes[i])
+                return duration == 0L || duration <= limit
+            }
+            val atSixty = if (rates.any { 60 in it }) choose(sizes.map { it.width to it.height }) { quick(it, 17_000_000L) } else null
+            val fps = if (atSixty != null) 60 else 30
+            val index = atSixty ?: choose(sizes.map { it.width to it.height }) { quick(it, 34_000_000L) } ?: return null
+            val size = sizes[index]
+            val minimum = streams.getOutputMinFrameDuration(ImageFormat.YUV_420_888, size).coerceAtLeast(0L)
+            val period = max(1_000_000_000L / fps, minimum)
             val whole = c[CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE] ?: return null
             // What does not fit in the shape of the image is left out at both sides.
             val scale = max(size.width / whole.width().toDouble(), size.height / whole.height().toDouble())
@@ -109,12 +161,16 @@ class Lens(
             }
             val nearest = c[CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE] ?: 0f
             val modes = c[CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES] ?: intArrayOf()
-            val keys = c.availableCaptureRequestKeys
-            val moves = nearest > 0f && CameraMetadata.CONTROL_AF_MODE_OFF in modes && CaptureRequest.LENS_FOCUS_DISTANCE in keys
+            val writable = requestKeys + if (physical == null) emptySet() else physicalRequestKeys
+            val moves = nearest > 0f && CameraMetadata.CONTROL_AF_MODE_OFF in modes && CaptureRequest.CONTROL_AF_MODE in writable && CaptureRequest.LENS_FOCUS_DISTANCE in writable
             return Lens(
                 id = id,
+                device = device,
+                physical = physical,
+                requestKeys = requestKeys,
+                physicalRequestKeys = physicalRequestKeys,
                 size = size,
-                times = max(1, size.width / 640),
+                times = reduction(size.width),
                 focalX = focalX,
                 focalY = focalY,
                 centerX = centerX,
@@ -125,9 +181,18 @@ class Lens(
                 focus = if (moves) min(FOCUS, nearest) else null,
                 focusModes = modes,
                 steady = (c[CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION] ?: intArrayOf()).any { it != CameraMetadata.LENS_OPTICAL_STABILIZATION_MODE_OFF },
-                exposure = limits(c, able),
-                rates = c[CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES].orEmpty().toList(),
+                exposure = limits(c, able, writable),
+                rates = rates,
+                fps = fps,
+                period = period,
             )
+        }
+
+        /** The native engine reduces only by halves. */
+        internal fun reduction(width: Int): Int {
+            var times = 1
+            while (width / (times * 2) >= 640) times *= 2
+            return times
         }
 
         /**
@@ -155,8 +220,10 @@ class Lens(
             return V3(0.0, 0.03, -0.004)
         }
 
-        private fun limits(c: CameraCharacteristics, able: IntArray): Exposure.Limits? {
+        private fun limits(c: CameraCharacteristics, able: IntArray, writable: Set<CaptureRequest.Key<*>>): Exposure.Limits? {
             if (CameraMetadata.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR !in able) return null
+            val needed = setOf(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.SENSOR_EXPOSURE_TIME, CaptureRequest.SENSOR_SENSITIVITY, CaptureRequest.SENSOR_FRAME_DURATION)
+            if (!writable.containsAll(needed)) return null
             val times = c[CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE] ?: return null
             val gains = c[CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE] ?: return null
             return Exposure.Limits(times.lower, times.upper, gains.lower, gains.upper)

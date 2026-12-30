@@ -64,4 +64,24 @@ class ExposureTest {
         e.begin(16_000_000, 200)
         assertEquals(8_333_333, e.time)
     }
+
+    @Test
+    fun `a fast turn trades exposure for gain before it smears`() {
+        val e = Exposure(limits)
+        e.begin(10_000_000, 400)
+        assertTrue(e.moving(5.0, 500.0))
+        assertEquals(2_000_000, e.time)
+        assertEquals(2000, e.gain)
+        assertTrue(e.moving(0.0, 500.0))
+        assertEquals(10_000_000, e.time)
+        assertEquals(400, e.gain)
+    }
+
+    @Test
+    fun `sixty frames a second cap every exposure to its frame`() {
+        val e = Exposure(limits, 16_666_666)
+        e.begin(100_000_000, 3200)
+        settle(1.0e-5, e)
+        assertTrue(e.time <= 16_666_666)
+    }
 }

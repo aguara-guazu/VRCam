@@ -27,4 +27,12 @@ class LensTest {
         assertNull(chosen(emptyList()))
         assertNull(chosen(listOf(1280 to 960), setOf(1280 to 960)))
     }
+
+    @Test
+    fun nativeReductionIsAlwaysAWholeNumberOfHalves() {
+        assertEquals(1, Lens.reduction(960))
+        assertEquals(2, Lens.reduction(1280))
+        assertEquals(2, Lens.reduction(1920))
+        assertEquals(4, Lens.reduction(4000))
+    }
 }

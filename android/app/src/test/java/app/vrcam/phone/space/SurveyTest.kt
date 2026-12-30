@@ -33,4 +33,20 @@ class SurveyTest {
         survey.reset()
         assertEquals(0.0, survey.moved, 0.0)
     }
+
+    @Test
+    fun `calibration needs smooth turns around every axis`() {
+        val survey = Survey()
+        var turn = Quat.IDENTITY
+        survey.seen(Pose(V3.ZERO, turn))
+        for (axis in listOf(V3(1.0, 0.0, 0.0), V3(0.0, 1.0, 0.0), V3(0.0, 0.0, 1.0))) {
+            repeat(8) {
+                turn = (turn * Quat.of(axis * 0.05)).normalized()
+                survey.seen(Pose(V3.ZERO, turn))
+            }
+        }
+        assertEquals(1.0, survey.excited, 1e-9)
+        survey.reset()
+        assertEquals(0.0, survey.excited, 0.0)
+    }
 }

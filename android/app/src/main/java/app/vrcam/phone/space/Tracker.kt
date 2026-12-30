@@ -84,7 +84,7 @@ class Tracker(private val context: Context, private val axes: Axes, private val 
     val own get() = !arcore && !broken && Slam.present && lenses.isNotEmpty()
 
     /** Whether it has nothing to learn before it can tell where the phone is. */
-    val knows get() = !own || rooms.knows(chosen().id)
+    val knows get() = !own || rooms.knows(chosen().room)
 
     private fun chosen() = lenses.firstOrNull { it.id == lens } ?: lenses.first()
 
@@ -248,7 +248,7 @@ class Tracker(private val context: Context, private val axes: Axes, private val 
         val state = synchronized(timing) {
             TrackerState(
                 true, motion.tracking, trouble, survey.around.toFloat(), survey.moved.toFloat(),
-                (room?.sized ?: timing.sure).toFloat(), room?.learning, room?.finished?.toFloat() ?: 0f,
+                (room?.let { minOf(it.sized, survey.excited) } ?: timing.sure).toFloat(), room?.learning, room?.finished?.toFloat() ?: 0f,
             )
         }
         if (state != told) {
