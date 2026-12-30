@@ -287,7 +287,7 @@ Con la aplicación VRCam para Android, su celular ocupa el lugar de la cámara: 
 Hace falta Android 10 o posterior, VRCam Companion en la computadora, y el celular en la misma red que la computadora. El avatar tiene que estar subido con esta versión de la cámara o una posterior.
 
 1. **Conéctelo.** En VRCam Companion, presione *Conectar celular…* y lea el código con la aplicación. Una sola vez.
-2. **Deje que reconozca la habitación.** Mueva el celular despacio durante unos veinte segundos, como si filmara la habitación, y dé un paso hacia un lado. Solo la primera vez en cada habitación. Las imágenes de su cámara nunca salen del celular.
+2. **Deje que reconozca la habitación.** Dé un paso hacia un lado y una vuelta completa, despacio, como si filmara la habitación: unos treinta segundos. Si no puede dar toda la vuelta, *Terminar así* guarda lo que vio, pero el celular sabrá con menos precisión dónde está. Lo que ya reconoce se cubre con una malla de triángulos: apunte a lo que todavía no la tiene. Solo la primera vez en cada habitación. Las imágenes de su cámara nunca salen del celular.
 3. **Ubíquelo en el juego.** Sostenga el celular y un control bien juntos y muévalos durante cinco segundos, inclinándolos y girándolos, con el visor despierto. Al día siguiente el celular reconoce la habitación y este paso no hace falta. Si la cámara no está donde está el celular, por ejemplo después de volver a configurar el visor, repítalo desde los ajustes de la aplicación.
 4. Abra VRChat con el avatar y encienda la cámara, desde la aplicación o desde el menú.
 
@@ -297,7 +297,7 @@ Conviene saber:
 
 - **No minimice la ventana de VRChat.** La imagen sale de ahí. Puede estar detrás de otras ventanas. Mientras tanto, esa ventana muestra lo que ve la cámara; el visor muestra el juego como siempre.
 - En el visor, la cámara está donde está su celular, así que puede encontrarla con la mano.
-- Puede sostenerlo acostado o de pie: los signos y las fotos giran con él, y una foto tomada de pie se guarda vertical.
+- Puede sostenerlo de pie o acostado, desde que lee el código: todo se acomoda a cómo lo sostiene, aunque el giro automático de Android esté apagado, y una foto tomada de pie se guarda vertical.
 - **Sin visor**, o sin ubicarlo, la cámara empieza frente al avatar y desde ahí sigue los movimientos del celular. La palanca de la pantalla la lleva más lejos.
 - El celular sabe dónde está mirando la habitación. Con poca luz, frente a una pared lisa o con su cámara tapada pierde su lugar después de dos o tres segundos, y lo recupera en cuanto ve algo que conoce.
 - *Trípode → Celular real*, en el menú, le devuelve la cámara a su mano en cualquier momento.

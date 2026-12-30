@@ -549,7 +549,7 @@ impl Mapper {
         let key = &self.map.keys[&id];
         let glimpse = key.node.glimpse(rig, &point.at).filter(|g| rig.camera.sees(&g.px, 9.0))?;
         // A look compared with the image it was taken from says nothing.
-        let (face, apart) = best_face(rig, |k| self.map.keys.get(&k).filter(|_| k != id).map(|k| &k.node), &point.faces, &point.at, &glimpse)?;
+        let (face, apart) = best_face(rig, |k| self.map.keys.get(&k).filter(|_| k != id).map(|k| &k.node), &point.faces, &point.at, &glimpse.eye.at)?;
         if apart > 1.4 {
             return None;
         }
@@ -719,7 +719,7 @@ impl Mapper {
                 continue;
             }
             let Some(glimpse) = key.node.glimpse(&rig, &p.at) else { continue };
-            let Some((_, apart)) = best_face(&rig, |k| self.map.keys.get(&k).map(|k| &k.node), &p.faces, &p.at, &glimpse) else { continue };
+            let Some((_, apart)) = best_face(&rig, |k| self.map.keys.get(&k).map(|k| &k.node), &p.faces, &p.at, &glimpse.eye.at) else { continue };
             let miss = spot.px - glimpse.px;
             if apart > 0.5
                 && miss.dot(&(spot.trust * miss)) < 6.0

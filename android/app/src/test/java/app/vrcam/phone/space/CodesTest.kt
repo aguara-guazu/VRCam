@@ -17,13 +17,14 @@ class CodesTest {
     private val text = "vrcam://mark?i=BwcHBwcHBwc"
 
     /** The code as a camera sees it on a monitor, with its blur and its noise, and where its corners should be. */
-    private fun photo(camera: Pose, side: Double, focal: Double): Pair<Gray, List<Pair<Double, Double>>> {
-        val hints = mapOf(EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.L, EncodeHintType.MARGIN to 0, EncodeHintType.QR_VERSION to 2)
+    private fun photo(
+        camera: Pose, side: Double, focal: Double, w: Int = 1280, h: Int = 720, text: String = this.text, version: Int = 2,
+    ): Pair<Gray, List<Pair<Double, Double>>> {
+        val hints = mapOf(EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.L, EncodeHintType.MARGIN to 0, EncodeHintType.QR_VERSION to version)
         val code = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0, hints)
         val n = code.width
-        assertEquals(25, n)
+        assertEquals(17 + 4 * version, n)
         val module = side / n
-        val (w, h) = 1280 to 720
         val back = camera.inverse()
         fun light(px: Double, py: Double): Double {
             // From the camera to the plane of the monitor, at Z = 0.
@@ -68,6 +69,31 @@ class CodesTest {
             val off = truth.mapIndexed { c, (x, y) -> hypot(code.corners[2 * c] - x, code.corners[2 * c + 1] - y) }
             println("view $i: ${off.joinToString { "%.2f".format(it) }} px, %.0f ms".format(ms))
             assertTrue("view $i: $off", off.all { it.isNaN() || it < 0.5 } && off.take(3).none { it.isNaN() })
+        }
+    }
+
+    @Test
+    fun `the code is read however the phone is held`() {
+        for (degrees in listOf(0.0, 35.0, 90.0, 180.0, 270.0)) {
+            val (image, truth) = photo(Pose(V3(0.03, 0.02, -0.5), Quat.of(V3(0.0, 0.0, Math.toRadians(degrees)))), 0.15, 960.0)
+            val code = Codes.find(image)
+            assertEquals("$degrees", text, code?.text)
+            for ((c, at) in truth.take(3).withIndex()) assertTrue("$degrees", hypot(code!!.corners[2 * c] - at.first, code.corners[2 * c + 1] - at.second) < 0.5)
+        }
+    }
+
+    @Test
+    fun `a wide lens reads them too, with fewer pixels for each`() {
+        // 104 degrees in 1440 pixels, as the wide camera of a Galaxy S20 FE.
+        val focal = 564.0
+        val pairing = "vrcam://pair?v=1&i=BwcHBwcHBwc&k=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8&p=29570&a=192.168.1.20,10.0.0.5"
+        for ((written, version) in listOf(text to 2, pairing to 6)) for (away in listOf(0.3, 0.45, 0.6)) for (tilt in listOf(0.0, 0.3)) {
+            val (image, truth) = photo(Pose(V3(-tilt * away, 0.02, -away), Quat.of(V3(0.0, tilt, 0.0))), 0.12, focal, 1440, 1080, written, version)
+            val code = Codes.find(image)
+            val off = code?.let { c -> truth.take(3).mapIndexed { i, (x, y) -> hypot(c.corners[2 * i] - x, c.corners[2 * i + 1] - y) } }
+            println("version $version at $away m, turned $tilt: ${off?.joinToString { "%.2f".format(it) }} px")
+            assertEquals("version $version at $away m, turned $tilt", written, code?.text)
+            if (version == 2) assertTrue("$away m: $off", off!!.all { it < 0.5 })
         }
     }
 

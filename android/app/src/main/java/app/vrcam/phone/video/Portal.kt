@@ -43,13 +43,16 @@ class Portal(
     /** Sharp edges in red, as on the screen of the camera in the game. */
     @Volatile var peaking = false
 
+    /** What the phone knows of the room, over what its camera sees. */
+    @Volatile var marks = false
+
     /** While a photo is read there are no images of the game: the last one stays. */
     @Volatile var held = false
 
     /** Nanoseconds from an image of the screen to the next. */
     @Volatile var period = 16_666_667L
 
-    /** Quarters of a turn between the screen as it is now and the phone in landscape with its top edge at the left. */
+    /** Quarters of a turn to the right that what is straight along the phone in landscape needs on the screen: see `Grip`. */
     @Volatile var quarters = 0
 
     /** Where the images of the game have to be decoded to. Without one, there is nowhere to show them. */
@@ -89,6 +92,7 @@ class Portal(
 
     private lateinit var game: Program
     private lateinit var phone: Program
+    private lateinit var stars: Stars
     private val textures = IntArray(4)
 
     fun attach(target: Surface, width: Int, height: Int) {
@@ -136,6 +140,7 @@ class Portal(
         egl = Egl(target)
         game = Program(GAME_VERTEX, GAME_FRAGMENT)
         phone = Program(PHONE_VERTEX, PHONE_FRAGMENT)
+        stars = Stars()
         GLES20.glGenTextures(4, textures, 0)
         GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, textures[0])
         smooth(GLES11Ext.GL_TEXTURE_EXTERNAL_OES)
@@ -155,6 +160,7 @@ class Portal(
     private fun close() {
         if (egl == null) return
         onSurface(null)
+        stars.close()
         surface?.release()
         surface = null
         texture.release()
@@ -199,7 +205,7 @@ class Portal(
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
         when (scene) {
             Scene.Nothing -> {}
-            Scene.Phone -> drawPhone()
+            Scene.Phone -> drawPhone(vsync, passed)
             Scene.Game -> drawGame(vsync)
         }
         egl.swap()
@@ -232,16 +238,20 @@ class Portal(
         square(game)
     }
 
-    private fun drawPhone() {
+    private fun drawPhone(vsync: Long, passed: Float) {
         look.getAndSet(null)?.let { fresh ->
             looked = fresh
+            stars.take(fresh.marks.takeIf { marks }, vsync)
             val (w, h) = fresh.gray.width to fresh.gray.height
             upload(1, w, h, fresh.gray.data)
             upload(2, w / 2, h / 2, fresh.blue)
             upload(3, w / 2, h / 2, fresh.red)
         }
         val looked = looked ?: return
+        stars.pass(passed)
         phone.use()
+        // Under them it is a little darker and with less color.
+        GLES20.glUniform1f(phone["under"], stars.seen)
         listOf("light", "blue", "red").forEachIndexed { i, name ->
             GLES20.glActiveTexture(GLES20.GL_TEXTURE1 + i)
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textures[1 + i])
@@ -256,6 +266,7 @@ class Portal(
         GLES20.glUniform2f(phone["part"], wide, high)
         GLES20.glUniform2f(phone["turned"], COS[turned], SIN[turned])
         square(phone)
+        stars.draw(vsync, wide, high, COS[turned], SIN[turned])
     }
 
     private fun upload(texture: Int, width: Int, height: Int, data: ByteArray) {
@@ -300,8 +311,9 @@ class Portal(
             varying vec2 spot;
             void main() {
                 gl_Position = vec4(at, 0.0, 1.0);
-                spot = at * vec2(1.5, 1.0);
-                ray = vec2(at.x * turned.x - at.y * turned.y, at.x * turned.y + at.y * turned.x) * reach;
+                vec2 along = vec2(at.x * turned.x - at.y * turned.y, at.x * turned.y + at.y * turned.x);
+                spot = along * vec2(1.5, 1.0);
+                ray = along * reach;
             }
         """
 
@@ -388,11 +400,12 @@ class Portal(
             uniform sampler2D light;
             uniform sampler2D blue;
             uniform sampler2D red;
+            uniform float under;
             varying vec2 uv;
             void main() {
-                float y = texture2D(light, uv).r;
-                float u = texture2D(blue, uv).r - 0.5;
-                float v = texture2D(red, uv).r - 0.5;
+                float y = texture2D(light, uv).r * (1.0 - 0.4 * under);
+                float u = (texture2D(blue, uv).r - 0.5) * (1.0 - 0.6 * under);
+                float v = (texture2D(red, uv).r - 0.5) * (1.0 - 0.6 * under);
                 gl_FragColor = vec4(y + 1.402 * v, y - 0.344 * u - 0.714 * v, y + 1.772 * u, 1.0);
             }
         """

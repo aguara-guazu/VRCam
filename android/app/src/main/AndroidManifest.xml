@@ -34,10 +34,10 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:resizeableActivity="false"
-            android:screenOrientation="landscape"
-            tools:ignore="DiscouragedApi,NonResizeableActivity">
+            android:screenOrientation="portrait"
+            tools:ignore="DiscouragedApi,LockedOrientationActivity,NonResizeableActivity">
 
-            <!-- The image is fixed to the body of the phone: turning the screen would only bother. -->
+            <!-- The image is fixed to the body of the phone. What is read turns by itself, as in any camera: turning the screen would only bother. -->
             <property
                 android:name="android.window.PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY"
                 android:value="true" />

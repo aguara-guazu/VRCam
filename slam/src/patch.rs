@@ -2,14 +2,18 @@
 //! of a pixel.
 
 use crate::geometry::{M2, V2, longest};
-use crate::image::{LEVELS, Pyramid, down, up};
-use nalgebra::{Matrix4, Vector4};
+use crate::image::{Image, LEVELS, Pyramid, down, up};
+use crate::lanes::F4;
 
 /// Side of the square that is compared.
 const SIDE: usize = 11;
 const HALF: usize = SIDE / 2;
 /// The same with a border, for the slopes.
 const EDGE: usize = SIDE + 2;
+/// Fours that take a row of the square and one with its border. What is left over
+/// does not count.
+const FOURS: usize = SIDE.div_ceil(4);
+const LONG: usize = EDGE.div_ceil(4);
 /// Side of what is kept: enough to turn and stretch the square inside.
 const KEPT: usize = 25;
 const MIDDLE: usize = KEPT / 2;
@@ -23,6 +27,10 @@ const FINEST: f64 = 0.07;
 /// a smaller one first; and beyond the second, only there.
 const STREAK: f64 = 5.0;
 const LONGEST: f64 = 9.0;
+/// A step shorter than this says that the square is in its place, in pixels. In the
+/// smaller images it only has to be near: a finer one comes after them.
+const THERE: f32 = 0.04;
+const NEARLY: f32 = 0.05;
 
 /// A point as it was seen in an image: the pixels around it, at every size.
 #[derive(Clone, Debug)]
@@ -91,7 +99,7 @@ impl Look {
     /// The square as it would be seen through `warp`, which takes steps of the
     /// other image to steps of this one, both at `level` of the look, if it left
     /// `streak` in the other one.
-    fn seen_through(&self, warp: &[[f32; 2]; 2], level: usize, streak: [f32; 2]) -> Option<[f32; EDGE * EDGE]> {
+    fn seen_through(&self, warp: &[[f32; 2]; 2], level: usize, streak: [f32; 2]) -> Option<[[[f32; 4]; LONG]; EDGE]> {
         let pixels = &self.pixels[level];
         let center = [MIDDLE as f32 + self.off[level][0], MIDDLE as f32 + self.off[level][1]];
         let gone = [warp[0][0] * streak[0] + warp[0][1] * streak[1], warp[1][0] * streak[0] + warp[1][1] * streak[1]];
@@ -105,32 +113,46 @@ impl Look {
         }
         // It was in all these places for as long.
         let places = (gone[0].hypot(gone[1]) + 0.3).ceil().max(1.0) as usize;
-        let mut out = [0.0; EDGE * EDGE];
+        let mut out = [[[0.0; 4]; LONG]; EDGE];
+        let part_of = F4::all(1.0 / places as f32);
+        let (along_u, along_v) = (F4::all(warp[0][0]), F4::all(warp[1][0]));
         for place in 0..places {
             let part = (place as f32 + 0.5) / places as f32 - 0.5;
             let center = [center[0] + gone[0] * part, center[1] + gone[1] * part];
-            for (j, line) in out.chunks_exact_mut(EDGE).enumerate() {
+            for (j, line) in out.iter_mut().enumerate() {
                 let y = j as f32 - reach;
-                for (i, value) in line.iter_mut().enumerate() {
-                    let x = i as f32 - reach;
-                    let u = center[0] + warp[0][0] * x + warp[0][1] * y;
-                    let v = center[1] + warp[1][0] * x + warp[1][1] * y;
-                    let (iu, iv) = (u as usize, v as usize);
-                    let (fu, fv) = (u - iu as f32, v - iv as f32);
-                    let k = iv * KEPT + iu;
-                    let (a, b) = (&pixels[k..k + 2], &pixels[k + KEPT..k + KEPT + 2]);
-                    let top = a[0] as f32 + (a[1] as f32 - a[0] as f32) * fu;
-                    let bottom = b[0] as f32 + (b[1] as f32 - b[0] as f32) * fu;
-                    *value += top + (bottom - top) * fv;
+                let (u, v) = (F4::all(center[0] + warp[0][1] * y), F4::all(center[1] + warp[1][1] * y));
+                for (i, values) in line.iter_mut().enumerate() {
+                    let x = F4::load(&STEPS[i]);
+                    let (u, v) = (u.plus(along_u, x), v.plus(along_v, x));
+                    let (iu, iv) = (u.whole(), v.whole());
+                    let (fu, fv) = (u - iu, v - iv);
+                    // The four pixels around each place. Those that are left over may
+                    // be outside.
+                    let around = iu.plus(iv, F4::all(KEPT as f32)).integers().map(|k| {
+                        let k = (k.max(0) as usize).min(KEPT * (KEPT - 1) - 2);
+                        u32::from_le_bytes([pixels[k], pixels[k + 1], pixels[k + KEPT], pixels[k + KEPT + 1]])
+                    });
+                    let [a, b, c, d] = F4::split(around);
+                    let (top, bottom) = (a.plus(b - a, fu), c.plus(d - c, fu));
+                    F4::load(values).plus(top.plus(bottom - top, fv), part_of).store(values);
                 }
             }
-        }
-        if places > 1 {
-            out.iter_mut().for_each(|v| *v /= places as f32);
         }
         Some(out)
     }
 }
+
+/// Where each pixel of a row with its border is, from the middle.
+const STEPS: [[f32; 4]; LONG] = {
+    let mut steps = [[0.0; 4]; LONG];
+    let mut i = 0;
+    while i < 4 * LONG {
+        steps[i / 4][i % 4] = i as f32 - (EDGE / 2) as f32;
+        i += 1;
+    }
+    steps
+};
 
 /// Where a point was found.
 #[derive(Clone, Copy, Debug)]
@@ -142,67 +164,84 @@ pub struct Found {
     pub alike: f32,
 }
 
+type Square = [[[f32; 4]; FOURS]; SIDE];
+
+/// What of a row is part of the square.
+const ONES: [[f32; 4]; FOURS] = {
+    let mut ones = [[0.0; 4]; FOURS];
+    let mut i = 0;
+    while i < SIDE {
+        ones[i / 4][i % 4] = 1.0;
+        i += 1;
+    }
+    ones
+};
+
 /// What does not change while the square is moved over the other image.
+///
+/// The light and the contrast may be others there. What they do to the pixels is
+/// taken out of the slopes, once and for all: what is left tells only about the
+/// place, whatever they are.
 struct Template {
     /// Without its mean.
-    values: [f32; SIDE * SIDE],
-    dx: [f32; SIDE * SIDE],
-    dy: [f32; SIDE * SIDE],
-    inverse: Matrix4<f32>,
-    /// What the slopes say about the place, once brightness and contrast are taken out.
+    values: Square,
+    dx: Square,
+    dy: Square,
+    /// The sum of the squares of the values.
+    power: f32,
+    /// What of the slopes was as the values.
+    alike: [f32; 2],
+    /// What the slopes say about the place, and its inverse.
     place: nalgebra::Matrix2<f32>,
+    inverse: nalgebra::Matrix2<f32>,
 }
 
 impl Template {
-    fn new(edge: &[f32; EDGE * EDGE]) -> Option<Template> {
-        let mut t = Template {
-            values: [0.0; SIDE * SIDE],
-            dx: [0.0; SIDE * SIDE],
-            dy: [0.0; SIDE * SIDE],
-            inverse: Matrix4::zeros(),
-            place: nalgebra::Matrix2::zeros(),
-        };
-        let mut mean = 0.0;
+    fn new(edge: &[[[f32; 4]; LONG]; EDGE]) -> Option<Template> {
+        let count = (SIDE * SIDE) as f32;
+        let none = [[[0.0; 4]; FOURS]; SIDE];
+        let (mut values, mut dx, mut dy) = (none, none, none);
+        let zero = F4::all(0.0);
+        let half = F4::all(0.5);
+        let mut sums = [zero; 6];
         for j in 0..SIDE {
-            for i in 0..SIDE {
-                let (k, e) = (j * SIDE + i, (j + 1) * EDGE + i + 1);
-                t.values[k] = edge[e];
-                t.dx[k] = (edge[e + 1] - edge[e - 1]) * 0.5;
-                t.dy[k] = (edge[e + EDGE] - edge[e - EDGE]) * 0.5;
-                mean += edge[e];
+            let (above, here, below) = (edge[j].as_flattened(), edge[j + 1].as_flattened(), edge[j + 2].as_flattened());
+            let four = |line: &[f32], from: usize| line[from..].first_chunk().map_or(zero, F4::load);
+            for i in 0..FOURS {
+                let ones = F4::load(&ONES[i]);
+                let value = four(here, 4 * i + 1) * ones;
+                let x = (four(here, 4 * i + 2) - four(here, 4 * i)) * half * ones;
+                let y = (four(below, 4 * i + 1) - four(above, 4 * i + 1)) * half * ones;
+                value.store(&mut values[j][i]);
+                x.store(&mut dx[j][i]);
+                y.store(&mut dy[j][i]);
+                sums = [sums[0] + value, sums[1] + x, sums[2] + y, sums[3].plus(value, value), sums[4].plus(value, x), sums[5].plus(value, y)];
             }
         }
-        mean /= (SIDE * SIDE) as f32;
-        t.values.iter_mut().for_each(|v| *v -= mean);
-        let ones = [1.0f32; SIDE * SIDE];
-        let columns = [&t.dx, &t.dy, &t.values, &ones];
-        let mut h = Matrix4::<f32>::zeros();
-        for i in 0..4 {
-            for j in i..4 {
-                h[(i, j)] = dot(columns[i], columns[j]);
-                h[(j, i)] = h[(i, j)];
-            }
-        }
+        let [mean, mean_x, mean_y, square, by_x, by_y] = sums.map(|s| s.sum() / count);
+        let power = square - mean * mean;
         // Something flat looks the same everywhere.
-        if h[(2, 2)] < 2.0 * (SIDE * SIDE) as f32 {
+        if power < 2.0 {
             return None;
         }
-        t.inverse = h.try_inverse()?;
-        t.place = t.inverse.fixed_view::<2, 2>(0, 0).into_owned().try_inverse()?;
-        Some(t)
-    }
-}
-
-fn dot(a: &[f32; SIDE * SIDE], b: &[f32; SIDE * SIDE]) -> f32 {
-    let mut sums = [0.0f32; 8];
-    let (a8, b8) = (a.chunks_exact(8), b.chunks_exact(8));
-    let rest: f32 = a8.remainder().iter().zip(b8.remainder()).map(|(x, y)| x * y).sum();
-    for (x, y) in a8.zip(b8) {
-        for i in 0..8 {
-            sums[i] += x[i] * y[i];
+        let alike = [(by_x - mean * mean_x) / power, (by_y - mean * mean_y) / power];
+        let mut sums = [zero; 3];
+        for j in 0..SIDE {
+            for i in 0..FOURS {
+                let ones = F4::load(&ONES[i]);
+                let value = F4::load(&values[j][i]) - F4::all(mean) * ones;
+                let x = F4::load(&dx[j][i]) - F4::all(mean_x) * ones - F4::all(alike[0]) * value;
+                let y = F4::load(&dy[j][i]) - F4::all(mean_y) * ones - F4::all(alike[1]) * value;
+                value.store(&mut values[j][i]);
+                x.store(&mut dx[j][i]);
+                y.store(&mut dy[j][i]);
+                sums = [sums[0].plus(x, x), sums[1].plus(x, y), sums[2].plus(y, y)];
+            }
         }
+        let [xx, xy, yy] = sums.map(F4::sum);
+        let place = nalgebra::Matrix2::new(xx, xy, xy, yy);
+        Some(Template { values, dx, dy, power: power * count, alike, place, inverse: place.try_inverse()? })
     }
-    sums.iter().sum::<f32>() + rest
 }
 
 /// Looks for a point near `guess`. `warp` takes steps in this image to steps in
@@ -262,74 +301,103 @@ fn slide(t: &Template, pyramid: &Pyramid, level: usize, guess: V2) -> Option<(V2
     let image = &pyramid.levels[level];
     let start = down(&guess, level);
     let (mut x, mut y) = (start.x as f32, start.y as f32);
-    let (mut gain, mut offset) = (1.0f32, f32::NAN);
-    let mut seen = [0.0f32; SIDE * SIDE];
-    let mut miss = [0.0f32; SIDE * SIDE];
-    let mut settled = false;
-    let mut left = 0.0;
+    let mut gain = 1.0f32;
+    let enough = if level > 0 { NEARLY } else { THERE };
     for _ in 0..12 {
         if !image.holds(x, y, HALF as f32 + 0.01) || (x - start.x as f32).abs().max((y - start.y as f32).abs()) > 6.0 {
             return None;
         }
-        // The same fraction of a pixel for the whole square.
-        let (left_x, top_y) = (x - HALF as f32, y - HALF as f32);
-        let (ix, iy) = (left_x as usize, top_y as usize);
-        let (fx, fy) = (left_x - ix as f32, top_y - iy as f32);
-        let w = [(1.0 - fx) * (1.0 - fy), fx * (1.0 - fy), (1.0 - fx) * fy, fx * fy];
-        for (j, line) in seen.chunks_exact_mut(SIDE).enumerate() {
-            let k = (iy + j) * image.width + ix;
-            let (a, b) = (&image.data[k..k + SIDE + 1], &image.data[k + image.width..k + image.width + SIDE + 1]);
-            for i in 0..SIDE {
-                line[i] = w[0] * a[i] as f32 + w[1] * a[i + 1] as f32 + w[2] * b[i] as f32 + w[3] * b[i + 1] as f32;
-            }
-        }
-        if offset.is_nan() {
-            offset = seen.iter().sum::<f32>() / (SIDE * SIDE) as f32;
-        }
-        let mut sum = 0.0;
-        for i in 0..SIDE * SIDE {
-            miss[i] = seen[i] - gain * t.values[i] - offset;
-            sum += miss[i];
-        }
-        let step = t.inverse * Vector4::new(dot(&t.dx, &miss), dot(&t.dy, &miss), dot(&t.values, &miss), sum);
+        let square = Under::new(image, x, y);
+        let zero = F4::all(0.0);
+        let mut sums = [zero; 3];
+        square.each(|j, i, seen| {
+            sums[0] = sums[0].plus(F4::load(&t.dx[j][i]), seen);
+            sums[1] = sums[1].plus(F4::load(&t.dy[j][i]), seen);
+            sums[2] = sums[2].plus(F4::load(&t.values[j][i]), seen);
+        });
+        let [by_x, by_y, by_value] = sums.map(F4::sum);
+        let step = t.inverse * nalgebra::Vector2::new(by_x, by_y);
         // The slopes of this image are those of the template times the contrast.
-        let (dx, dy) = (-step[0] / gain, -step[1] / gain);
-        gain = (gain + step[2]).clamp(0.2, 5.0);
-        offset += step[3];
+        let (dx, dy) = (-step.x / gain, -step.y / gain);
         if !dx.is_finite() || !dy.is_finite() {
             return None;
         }
+        let here = by_value / t.power;
+        gain = (here - t.alike[0] * step.x - t.alike[1] * step.y).clamp(0.2, 5.0);
         x += dx.clamp(-1.5, 1.5);
         y += dy.clamp(-1.5, 1.5);
-        left = dot(&miss, &miss);
-        if dx * dx + dy * dy < 0.0004 {
-            settled = true;
-            break;
+        if dx * dx + dy * dy >= enough * enough {
+            continue;
+        }
+        let mut sums = [zero; 2];
+        square.each(|_, i, seen| {
+            let seen = seen * F4::load(&ONES[i]);
+            sums = [sums[0] + seen, sums[1].plus(seen, seen)];
+        });
+        let count = (SIDE * SIDE) as f32;
+        let [all, squares] = sums.map(F4::sum);
+        let spread = squares - all * all / count;
+        // What is not the same in both, whatever the light and the contrast.
+        let left = (spread - here * here * t.power).max(0.0);
+        let alike = (1.0 - left / spread.max(1.0)).max(0.0).sqrt();
+        if gain <= 0.21 || alike < 0.6 {
+            return None;
+        }
+        // What the slopes allow to know, given how much the pixels differ.
+        let noise = (left / (count - 4.0)).max(NOISE * NOISE);
+        let scale = (1u32 << level) as f64;
+        let trust = t.place.cast::<f64>() * (gain * gain / noise) as f64 / (scale * scale);
+        let blur = trust.try_inverse()? + M2::identity() * (FINEST * scale).powi(2);
+        return Some((up(&V2::new(x as f64, y as f64), level), blur.try_inverse()?, alike));
+    }
+    None
+}
+
+/// The square of an image whose middle is somewhere between its pixels.
+struct Under<'a> {
+    image: &'a Image,
+    first: usize,
+    /// The same fraction of a pixel for the whole square.
+    part: (F4, F4),
+}
+
+impl Under<'_> {
+    /// The image has to hold it.
+    #[inline(always)]
+    fn new(image: &Image, x: f32, y: f32) -> Under<'_> {
+        let (left, top) = (x - HALF as f32, y - HALF as f32);
+        let (ix, iy) = (left as usize, top as usize);
+        Under { image, first: iy * image.width + ix, part: (F4::all(left - ix as f32), F4::all(top - iy as f32)) }
+    }
+
+    /// Says the pixels of each row, four by four.
+    #[inline(always)]
+    fn each(&self, mut say: impl FnMut(usize, usize, F4)) {
+        let row = |j: usize| {
+            let from = &self.image.data[self.first + j * self.image.width..];
+            // At the end of the image there may be fewer than those that are read.
+            let [here, right] = match from.first_chunk() {
+                Some(bytes) => F4::row(bytes),
+                None => F4::row(&std::array::from_fn(|i| from.get(i).copied().unwrap_or(0))),
+            };
+            std::array::from_fn::<F4, FOURS, _>(|i| here[i].plus(right[i] - here[i], self.part.0))
+        };
+        let mut above = row(0);
+        for j in 0..SIDE {
+            let below = row(j + 1);
+            for i in 0..FOURS {
+                say(j, i, above[i].plus(below[i] - above[i], self.part.1));
+            }
+            above = below;
         }
     }
-    if !settled {
-        return None;
-    }
-    let count = (SIDE * SIDE) as f32;
-    let mean = seen.iter().sum::<f32>() / count;
-    let spread = dot(&seen, &seen) - count * mean * mean;
-    let alike = (1.0 - left / spread.max(1.0)).max(0.0).sqrt();
-    if gain <= 0.21 || alike < 0.6 {
-        return None;
-    }
-    // What the slopes allow to know, given how much the pixels differ.
-    let noise = (left / (count - 4.0)).max(NOISE * NOISE);
-    let scale = (1u32 << level) as f64;
-    let trust = t.place.cast::<f64>() * (gain * gain / noise) as f64 / (scale * scale);
-    let blur = trust.try_inverse()? + M2::identity() * (FINEST * scale).powi(2);
-    Some((up(&V2::new(x as f64, y as f64), level), blur.try_inverse()?, alike))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::geometry::{Dice, V3};
-    use crate::image::{Cells, Image, corners};
+    use crate::image::{Cells, corners};
     use crate::sim::Scenery;
 
     /// A texture that can be asked for anywhere.

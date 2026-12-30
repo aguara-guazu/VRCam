@@ -40,6 +40,9 @@ interface Eyes {
         /** It is not known where it is. */
         fun onTrouble(trouble: Trouble)
         fun onLook(look: Look)
+
+        /** It takes all the light it can, and it has not been enough for a while. */
+        fun onShort() = Unit
     }
 
     /** Whether the images are wanted too. */

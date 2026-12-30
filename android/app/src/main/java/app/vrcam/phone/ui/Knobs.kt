@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -22,6 +23,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -103,16 +106,16 @@ class Now(private val values: Map<String, Any>, private val live: Live?) {
         }
     }
 
-    fun text(knob: Knob, short: Boolean = false): String {
+    fun text(knob: Knob): String {
         val i = at(knob).roundToInt()
         return when (knob) {
             Knob.Mode -> "PASM"[mode.coerceIn(0, 3)].toString()
             Knob.Shutter -> Notation.shutter(i)
-            Knob.Aperture -> (if (short) "f" else "f/") + Notation.aperture(i + 3)
-            Knob.Iso -> (if (short) "" else "ISO ") + Notation.iso(i)
+            Knob.Aperture -> "f/" + Notation.aperture(i + 3)
+            Knob.Iso -> "ISO " + Notation.iso(i)
             // By hand there is nothing to compensate: it says how far it is.
             Knob.Bias -> Notation.stops(if (metered) live?.meter ?: 0f else (i - 9) / 3f)
-            Knob.Zoom -> Notation.millimeters(Notation.focal(at(knob) / knob.scale.steps)) + if (short) "" else " mm"
+            Knob.Zoom -> Notation.millimeters(Notation.focal(at(knob) / knob.scale.steps)) + " mm"
             Knob.Focus -> if (auto(knob)) Notation.distance(live?.focus ?: Float.NaN) else Notation.distance(Notation.focused(at(knob) / knob.scale.steps))
             Knob.Light -> "%.1f EV".format(java.util.Locale.ROOT, 4 + i / 3f)
         }
@@ -148,15 +151,17 @@ fun now(phone: Phone): Now {
     return Now(values, live)
 }
 
-/** The line under the image: what the photo will be taken with. */
+/** The line under the image, along the short side of the phone: what the photo will be taken with. */
 @Composable
 fun InfoLine(phone: Phone, chosen: Knob?, turn: Float, onChoose: (Knob?) -> Unit, modifier: Modifier = Modifier) {
     val now = now(phone)
-    val tall = abs(sin(Math.toRadians(turn.toDouble()))) > 0.7
-    Row(modifier.fillMaxWidth().height(48.dp), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
+    // With the phone lying down what it says goes across the line: "ISO 12800" has to fit in its height.
+    val across = abs(sin(Math.toRadians(turn.toDouble()))) > 0.7
+    val roomy = LocalWindowInfo.current.containerDpSize.width / LocalDensity.current.fontScale >= 400.dp
+    Row(modifier.fillMaxWidth().height(64.dp), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
         for (knob in listOf(Knob.Shutter, Knob.Aperture, Knob.Iso, Knob.Bias, Knob.Zoom, Knob.Focus)) {
             val name = stringResource(knob.title)
-            val text = now.text(knob, tall)
+            val text = now.text(knob)
             val color = when {
                 knob == chosen -> Ink.Accent
                 knob == Knob.Bias && now.wrong -> Ink.Warn
@@ -166,14 +171,14 @@ fun InfoLine(phone: Phone, chosen: Knob?, turn: Float, onChoose: (Knob?) -> Unit
             }
             Box(
                 Modifier
-                    .heightIn(min = 48.dp)
-                    .widthIn(min = 56.dp)
+                    .fillMaxHeight()
+                    .widthIn(min = 52.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .clickable(role = Role.Button) { onChoose(knob.takeIf { it != chosen }) }
                     .semantics { contentDescription = "$name, $text" }
-                    .padding(horizontal = 6.dp),
+                    .padding(horizontal = 3.dp),
                 Alignment.Center,
-            ) { Words(text, Modifier.graphicsLayer { rotationZ = turn }, if (tall) Type.Small else Type.Value, color, lines = 1) }
+            ) { Words(text, Modifier.graphicsLayer { rotationZ = turn }, if (across || !roomy) Type.Small else Type.Value, color, lines = 1) }
         }
     }
 }

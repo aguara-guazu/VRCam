@@ -47,4 +47,7 @@ class Rooms(context: Context) {
     }
 
     fun knows(lens: String) = file(lens).exists()
+
+    /** When it was last kept, in milliseconds: it is, now and then, while it is used. */
+    fun date(lens: String) = file(lens).lastModified()
 }

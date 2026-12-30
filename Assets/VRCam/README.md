@@ -287,7 +287,7 @@ With the app VRCam for Android your phone takes the place of the camera: where t
 It needs Android 10 or later, VRCam Companion on the computer, and the phone on the same network as the computer. The avatar has to be uploaded with this version of the camera or a later one.
 
 1. **Connect it.** In VRCam Companion, press *Connect phone…* and read the code with the app. Only once.
-2. **Let it learn the room.** Move the phone slowly for some twenty seconds, as if filming the room, with a step to the side. Only the first time in each room. The images of its camera never leave the phone.
+2. **Let it learn the room.** Take a step to the side and turn all the way around, slowly, as if filming the room: some thirty seconds. If you cannot turn all the way, *Finish now* keeps what was seen, but the phone will know its place less well. What it already knows is covered by a net of triangles: point at what does not have it yet. Only the first time in each room. The images of its camera never leave the phone.
 3. **Place it in the game.** Hold the phone and a controller firmly together and move them for five seconds, tilting and turning them, with the headset awake. The next day the phone recognizes the room and this step is not needed. If the camera is not where the phone is, for example after setting up the headset again, repeat it from the settings of the app.
 4. Open VRChat with the avatar and turn the camera on, from the app or from the menu.
 
@@ -297,7 +297,7 @@ Good to know:
 
 - **Do not minimize the window of VRChat.** The image comes from there. It can be behind other windows. Meanwhile, that window shows what the camera sees; the headset shows the game as always.
 - In the headset, the camera is where your phone is, so you can find it with your hand.
-- Hold it lying down or upright: the signs and the photos turn with it, and a photo taken upright is saved upright.
+- Hold it upright or lying down, from reading the code on: everything follows how you hold it, even with the auto-rotate of Android turned off, and a photo taken upright is saved upright.
 - **Without a headset**, or without placing it, the camera starts in front of the avatar and follows the movements of the phone from there. The stick on the screen takes it farther.
 - The phone knows where it is by looking at the room. With little light, in front of a plain wall or with its camera covered it loses its place after two or three seconds, and finds it again as soon as it sees something it knows.
 - *Tripod → Real phone*, in the menu, gives the camera back to your hand at any moment.

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -51,23 +52,32 @@ fun App(phone: Phone, act: Act) = Theme {
     var photos by rememberSaveable { mutableStateOf(false) }
     // Only once it is needed: the app does not use it otherwise.
     val ar by phone.ar.collectAsState()
+    val quarters by phone.upright.collectAsState()
     LaunchedEffect(ar) { if (ar == Ar.Checking) act.checkAr() }
     Box(Modifier.fillMaxSize().background(Ink.Back)) {
         Hole(phone.portal)
         AnimatedContent(screen, transitionSpec = { fadeIn(tween(220, 120)) togetherWith fadeOut(tween(120)) }, label = "screen") {
-            when (it) {
-                Screen.Connect -> ConnectScreen(phone, act)
-                Screen.Prepare -> PrepareScreen(phone, act)
-                Screen.Place -> PlaceScreen(phone, leaving = screen != it)
-                Screen.Camera -> CameraScreen(phone, act, { settings = true }, { photos = true })
+            // The camera is as its body is, with its signs turned; the rest is laid out as it is read.
+            if (it == Screen.Camera) CameraScreen(phone, act, { settings = true }, { photos = true }) else Upright(quarters) { place ->
+                when (it) {
+                    Screen.Connect -> ConnectScreen(phone, act, place)
+                    Screen.Prepare -> PrepareScreen(phone, act, place)
+                    else -> PlaceScreen(phone, place, leaving = screen != it)
+                }
             }
         }
-        AnimatedVisibility(settings && screen == Screen.Camera, enter = slideInHorizontally { -it / 3 } + fadeIn(), exit = slideOutHorizontally { -it / 3 } + fadeOut()) {
-            Preferences(phone) { settings = false }
+        Upright(quarters) { place ->
+            androidx.compose.animation.AnimatedVisibility(
+                settings && screen == Screen.Camera, enter = slideInHorizontally { -it / 3 } + fadeIn(), exit = slideOutHorizontally { -it / 3 } + fadeOut(),
+            ) { Preferences(phone, place) { settings = false } }
         }
         AnimatedVisibility(photos && screen == Screen.Camera, enter = fadeIn(), exit = fadeOut()) { Viewer(phone, act) { photos = false } }
-        Said(phone, Modifier.align(Alignment.BottomCenter))
-        Offer(phone)
+        Upright(quarters) { place ->
+            // Standing up, what is touched is at the bottom: over it, or away from it.
+            val low = !place.standing || screen == Screen.Camera
+            Said(phone, Modifier.align(if (low) Alignment.BottomCenter else Alignment.TopCenter).windowInsetsPadding(place.cutout).padding(16.dp, if (!low) 16.dp else if (place.standing) 172.dp else 64.dp))
+            Offer(phone)
+        }
     }
 }
 
@@ -121,7 +131,7 @@ private fun Said(phone: Phone, modifier: Modifier) {
         delay(3500)
         phone.noticed()
     }
-    AnimatedVisibility(notice != null, modifier.padding(bottom = 64.dp), fadeIn(), fadeOut()) {
+    AnimatedVisibility(notice != null, modifier, fadeIn(), fadeOut()) {
         Words(
             now ?: text,
             Modifier
@@ -141,7 +151,7 @@ private fun Offer(phone: Phone) {
         Modifier.fillMaxSize().background(Ink.Back.copy(alpha = 0.7f)).clickable(remember { MutableInteractionSource() }, null) {},
         Alignment.Center,
     ) {
-        Sheet(Modifier.widthIn(max = 460.dp)) {
+        Sheet(Modifier.padding(16.dp).widthIn(max = 460.dp)) {
             Words(stringResource(R.string.offer_title), style = Type.Title)
             Words(stringResource(R.string.offer_text, offered.addresses.firstOrNull().orEmpty()), color = Ink.Muted)
             Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(12.dp)) {

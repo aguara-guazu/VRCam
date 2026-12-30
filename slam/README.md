@@ -25,6 +25,13 @@ sharp because the phone was moving. A filter puts that together with the sensors
 Every point has its own moment, because the sensor of a phone reads the image
 row by row while the phone moves.
 
+**When to believe an image.** In one that is blurred, or when the phone could be
+anywhere, some points always seem to be somewhere: so it takes more of them the more
+it doubts, and what only a part of them says counts less. Then it is better to say
+that the phone is lost for a moment than to say that it is where it is not. In a sharp
+image, with a good idea of where the phone is, a few points are enough: with a hand in
+front there are no more.
+
 **From time to time** an image becomes a *key*: it stays in the map, with new
 points where there were none. Another thread makes everything agree: the last
 keys each time, and all of them when something known comes back into sight.
@@ -69,6 +76,7 @@ or more. What an image corrects is let out in 60 milliseconds, not at once.
 | `motion` | What the sensors say between two moments, and how sure that is |
 | `patch` | What a point looks like, and where that is in another image |
 | `image` | Gray images at several sizes, and the points worth following |
+| `lanes` | Four numbers at a time, on a phone and on a computer |
 | `camera` | How the lens draws the world on the sensor |
 | `map` | The keys and the points |
 | `mapper` | What enters the map and what leaves it; coming back to a place; finishing it |
@@ -118,6 +126,12 @@ who already knows the room; `--split 0.5` makes the map with the first half only
 `--live 1` does it in real time, with the threads of a phone. The rest is in the
 first lines of `src/bin/bench.rs`.
 
+One run says little: a hair of difference in a reading changes which images are kept,
+and with it all that follows. In the hard recordings that alone is as much as many
+improvements. To compare two versions, use several draws of luck (`--dice 1`, `2`…) of
+several recordings, and look at what is *lost* together with what is *wrong*: any of
+them gets better at the cost of the other.
+
 It reads the recordings of the benchmark that ZJU and SenseTime made with real phones
 ([page](http://www.zjucvg.net/eval-vislam/),
 [paper](http://www.cad.zju.edu.cn/home/gfzhang/projects/vrih-vislam-benchmark.pdf)):
@@ -136,8 +150,7 @@ camera saw. It takes up to 2 GB, some three minutes.
 
 ## Results
 
-Measured on 2026-12-29, on a desktop computer, with the recordings of the benchmark. No
-phone was measured yet with this engine inside.
+Measured on 2026-12-30, on a desktop computer, with the recordings of the benchmark.
 
 The engine was made with these same recordings at hand: in a new one it may do a
 little worse.
@@ -153,15 +166,15 @@ the next (RPE):
 
 | | This engine | SenseSLAM | VINS-Mono |
 | --- | --- | --- | --- |
-| A0 | 57.0 / 2.30 | 59.0 / 2.53 | 63.4 / 3.51 |
-| A1 | 16.2 / 0.50 | 55.1 / 2.88 | 80.7 / 3.47 |
-| A2 | 24.3 / 0.90 | 36.4 / 1.56 | 74.8 / 8.61 |
-| A3 | 19.9 / 0.82 | 17.8 / 0.78 | 20.0 / 1.23 |
-| A4 | 7.7 / 0.34 | 15.6 / 0.93 | 18.7 / 1.09 |
+| A0 | 57.1 / 2.30 | 59.0 / 2.53 | 63.4 / 3.51 |
+| A1 | 16.1 / 0.50 | 55.1 / 2.88 | 80.7 / 3.47 |
+| A2 | 25.3 / 0.86 | 36.4 / 1.56 | 74.8 / 8.61 |
+| A3 | 20.4 / 0.83 | 17.8 / 0.78 | 20.0 / 1.23 |
+| A4 | 7.4 / 0.34 | 15.6 / 0.93 | 18.7 / 1.09 |
 | A5 | 12.4 / 0.93 | 34.8 / 1.95 | 42.5 / 2.96 |
-| A6 | 17.6 / 0.51 | 20.5 / 0.57 | 26.2 / 1.17 |
-| A7 | 7.3 / 0.33 | 10.8 / 0.83 | 18.2 / 1.47 |
-| **Mean** | **20.3 / 0.83** | 31.2 / 1.50 | 43.1 / 2.94 |
+| A6 | 17.4 / 0.51 | 20.5 / 0.57 | 26.2 / 1.17 |
+| A7 | 7.1 / 0.33 | 10.8 / 0.83 | 18.2 / 1.47 |
+| **Mean** | **20.4 / 0.83** | 31.2 / 1.50 | 43.1 / 2.94 |
 
 It never got lost. For an idea of what the makers of phones offer, the
 [paper of RD-VIO](https://arxiv.org/pdf/2310.15072) gives from 17 to 40 mm for ARCore and
@@ -178,17 +191,17 @@ usual (rms), median and worst.
 
 | | First time in the room | The room is known | First time, in real time |
 | --- | --- | --- | --- |
-| A0 | 2.9 / 2.1 / 9 | 3.7 / 2.4 / 10 | 3.3 / 2.5 / 9 |
-| A1 | 5.5 / 2.9 / 21 | 2.4 / 1.9 / 6 | 5.9 / 2.7 / 29 |
-| A2 | 4.1 / 2.5 / 12 | 3.5 / 2.2 / 11 | 3.2 / 2.1 / 9 |
-| A3 | 1.1 / 0.9 / 3 | 0.9 / 0.8 / 2 | 1.2 / 0.9 / 3 |
-| A4 | 1.7 / 1.4 / 4 | 1.6 / 1.2 / 4 | 1.7 / 1.5 / 6 |
-| A5 | 3.6 / 3.4 / 6 | 3.5 / 3.1 / 7 | 3.3 / 3.1 / 6 |
-| A6 | 1.8 / 1.3 / 4 | 1.1 / 0.7 / 3 | 1.7 / 1.1 / 4 |
-| A7 | 1.8 / 1.2 / 6 | 1.5 / 1.3 / 3 | 1.9 / 1.3 / 6 |
-| **Mean** | **2.8 / 2.0 / 8** | **2.3 / 1.7 / 6** | **2.8 / 1.9 / 9** |
+| A0 | 3.4 / 2.2 / 10 | 4.0 / 2.6 / 10 | 3.7 / 2.6 / 15 |
+| A1 | 5.2 / 2.8 / 22 | 2.4 / 1.9 / 5 | 4.7 / 2.6 / 19 |
+| A2 | 2.9 / 1.9 / 7 | 2.7 / 1.7 / 10 | 3.2 / 2.0 / 9 |
+| A3 | 1.2 / 0.9 / 3 | 0.9 / 0.9 / 2 | 1.1 / 0.9 / 2 |
+| A4 | 1.8 / 1.5 / 5 | 1.3 / 1.0 / 3 | 1.7 / 1.4 / 4 |
+| A5 | 3.5 / 3.3 / 6 | 3.2 / 2.8 / 6 | 3.7 / 3.5 / 7 |
+| A6 | 1.6 / 1.3 / 4 | 1.2 / 0.7 / 3 | 1.6 / 1.1 / 4 |
+| A7 | 1.7 / 1.2 / 7 | 1.5 / 1.3 / 3 | 1.8 / 1.2 / 6 |
+| **Mean** | **2.7 / 1.9 / 8** | **2.2 / 1.6 / 5** | **2.7 / 1.9 / 8** |
 
-In real time (`--live 1`) each image took from 4 to 9 ms, and 2 of 15 324 were left out.
+In real time (`--live 1`) each image took from 2 to 4 ms, and none of 15 337 was left out.
 
 ### When it is made hard
 
@@ -198,18 +211,30 @@ the phone was lost, how badly it was found and how far off it was.
 
 | | What is done | APE | usual / median / worst | R | Best R of the paper |
 | --- | --- | --- | --- | --- | --- |
-| B0 | Turning fast | 7.4 | 6.9 / 3.7 / 38 | 0.037 | 0.306 (SenseSLAM) |
-| B1 | Moving fast | 15.0 | 10.9 / 8.1 / 32 | 0.075 | 0.199 (SenseSLAM) |
-| B2 | Shaking hard | 48.6 | 44.7 / 6.3 / 386 | 0.671 | 0.294 (ORB-SLAM2) |
-| B3 | People moving | 27.2 | 8.9 / 6.0 / 65 | 0.136 | 0.465 (SenseSLAM) |
-| B4 | Covering the camera | 11.0 | 9.7 / 6.4 / 34 | 0.055 | 0.326 (SenseSLAM) |
-| B5 | Dark for 1 s at a time | 5.4 | 3.8 / 2.7 / 15 | | |
-| B6 | Dark for 2 s at a time | 8.9 | 5.5 / 3.0 / 38 | | |
-| B7 | Dark for 3 s at a time | 13.9 | 11.1 / 4.0 / 69 | | |
+| B0 | Turning fast | 12.7 | 10.5 / 6.9 / 61 | 0.063 | 0.306 (SenseSLAM) |
+| B1 | Moving fast | 15.6 | 11.8 / 7.7 / 38 | 0.078 | 0.199 (SenseSLAM) |
+| B2 | Shaking hard | 23.8 | 19.4 / 5.5 / 126 | 0.372 | 0.294 (ORB-SLAM2) |
+| B3 | People moving | 29.0 | 11.9 / 7.5 / 36 | 0.145 | 0.465 (SenseSLAM) |
+| B4 | Covering the camera | 10.1 | 7.1 / 5.1 / 27 | 0.051 | 0.326 (SenseSLAM) |
+| B5 | Dark for 1 s at a time | 5.7 | 4.0 / 3.1 / 13 | | |
+| B6 | Dark for 2 s at a time | 8.8 | 5.1 / 3.2 / 28 | | |
+| B7 | Dark for 3 s at a time | 12.0 | 8.5 / 3.2 / 53 | | |
 
-In the dark it was off by at most 12, 50 and 66 mm, and it saw where it was with the first
-images that had something to see. While it is shaken hard it does worse than the best of
-the paper: it was lost seven times, for 7.6 % of the time in all.
+In the recordings with the light going out it was never off by more than 13, 28 and 53 mm,
+dark moments included. While it is shaken hard it does worse than the best of the paper: it
+was lost seven times, for 8.5 % of the time in all.
+
+Two of them depend on luck more than the others: with six more draws of it (`--dice`, and
+told for how long the light came in, as a phone does) the usual error went from 9 to 13 mm
+in B0, and from 23 to 45 mm in B2.
+
+### On a phone
+
+Following an image, on one of the middle cores of a phone of 2020 (Snapdragon 865) and with a
+map that was learned before, takes 3.5 ms in A7 and 3.8 ms in B2: half of the images less than
+that, and 95 % of them less than 4.4 and 9.7. Looking for the place in the whole map takes some
+tenths of a second, and is done in another thread. That is the engine alone, with the
+recordings: how far off it is inside of the app was not measured yet.
 
 ### The room another day
 
@@ -219,29 +244,67 @@ were not there. In millimeters, where the camera is:
 
 | Map of | Used in | It knew where it was after | usual / median / worst |
 | --- | --- | --- | --- |
-| A0 | A2 | 0.0 s | 4.8 / 3.8 / 14 |
-| A2 | A0 | 0.0 s | 3.4 / 2.2 / 11 |
-| A1 | A4 | 0.3 s | 2.5 / 1.7 / 13 |
-| A4 | A1 | 0.3 s | 2.9 / 2.4 / 7 |
+| A0 | A2 | 0.0 s | 5.3 / 4.2 / 14 |
+| A2 | A0 | 0.0 s | 3.6 / 2.5 / 11 |
+| A1 | A4 | 0.3 s | 2.4 / 1.7 / 8 |
+| A4 | A1 | 0.3 s | 2.8 / 2.4 / 7 |
 | A5 | A7 | 0.0 s | 1.8 / 1.7 / 4 |
-| A6 | A5 | 0.2 s | 1.3 / 1.0 / 15 |
-| A3 | A5 | 12.7 s | 3.5 / 3.4 / 6 |
-| A7 | A5 | 37.7 s | 2.9 / 0.8 / 26 |
-| B1 | B0 | 0.1 s | 6.2 / 3.8 / 40 |
-| B1 | B3 | 0.1 s | 10.0 / 7.9 / 25 |
-| B1 | B4 | 0.1 s | 4.4 / 3.7 / 10 |
-| B5 | B6 | 0.1 s | 3.8 / 2.4 / 20 |
-| B5 | B7 | 0.1 s | 6.9 / 2.6 / 45 |
+| A6 | A5 | 0.2 s | 1.3 / 1.0 / 12 |
+| A3 | A5 | 12.7 s | 3.1 / 2.8 / 6 |
+| A7 | A5 | 37.7 s | 2.1 / 0.8 / 26 |
+| B1 | B0 | 0.1 s | 7.6 / 3.4 / 62 |
+| B1 | B2 | 0.1 s | 8.0 / 3.9 / 62 |
+| B1 | B3 | 0.1 s | 9.2 / 7.9 / 23 |
+| B1 | B4 | 0.1 s | 4.7 / 4.1 / 11 |
+| B5 | B6 | 0.1 s | 3.6 / 2.2 / 22 |
+| B5 | B7 | 0.1 s | 6.8 / 2.6 / 46 |
 
 The two that took long begin looking at what the map does not have: with A3 there is
 little more in common than the floor, and with A7 nothing until a cloth comes into sight.
+In B2, where the phone is shaken, it said that it was lost for 12 % of the time.
 
 One image alone is often enough. With the map of B1 and one image of every ten, each one
-without the others (`--alone 10`), the place was found in 88 % of those of B0, 85 % of B2,
-80 % of B3 and 62 % of B4; most of the others are blurred, have a hand in front, or show a
+without the others (`--alone 10`), the place was found in 89 % of those of B0, 90 % of B2,
+83 % of B3 and 64 % of B4; most of the others are blurred, have a hand in front, or show a
 part of the room that the map hardly has. In up to 2 % it was another place, and that is
 why it is looked at again before it is believed. In nine recordings that look at other
 things, with the maps of A1 and B1, it never took them for known.
+
+### How much of the room to learn
+
+Once a map is finished it does not change: what was not seen is learned later, hanging from
+its edge, and nothing makes it agree with the rest. Ten recordings in which the phone turns
+all the way around (A0, A2, A6, and B0 to B7 without B2) were gone through with two maps of
+each: one finished when it had turned 137 degrees, and the other at 330. With two draws of
+luck, the usual error, without what is not of the tracking, goes from 6.9 to 5.2 mm, and is
+less in 18 of the 20; the worst, from 36 to 23 mm; and the size of the room is off by 0.8 %
+instead of 1.2 %. The second map also had more time. Going on to 400 degrees made no clear
+difference. That is why the app asks for a whole turn.
+
+### Which camera of the phone
+
+Many phones have another back camera that sees much more, with less light and fewer pixels
+for each degree. Both were compared with the same path and the same moments: three rooms of
+[TUM VI](https://cvg.cit.tum.de/data/datasets/visual-inertial-dataset)
+([paper](https://arxiv.org/abs/1804.06120), CC BY 4.0), whose fisheye was turned into what
+the two cameras of a Galaxy S20 FE would have seen, of 67 and 104 degrees. The room is
+learned in the first quarter and that map is used in the whole. In millimeters, APE, with two
+draws of luck:
+
+| | 67 degrees | 104 degrees |
+| --- | --- | --- |
+| Room 1 | 5.7, 5.4 | 4.7, 4.5 |
+| Room 4 | 9.8, 6.1 | 5.2, 5.6 |
+| Room 6 | 6.7, 6.3 | 6.4, 4.7 |
+| **Mean** | **6.7** | **5.2** |
+| Room 4, with the noise of little light | 29.0 | 8.1 |
+| Room 6, with the noise of little light | 6.5 | 5.1 |
+
+The wide one is better at the worst moments; at the usual ones there is no clear winner. The
+noise was drawn: twice as much for the wide one, that gets a quarter of the light for each
+pixel. A lens that bends the image does no harm, even if the engine is not told: with 8 %
+at the sides, and with the 10 % that this phone says of its own, the error was from 4.6 to
+5.9 mm in rooms 1 and 6. None of this was measured with the cameras of a real phone.
 
 ## What it does not do
 

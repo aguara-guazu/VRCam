@@ -19,6 +19,10 @@ data class TrackerState(
     val learning: RoomTracker.Learning? = null,
     /** From 0 to 1, while it is being finished. */
     val finished: Float = 0f,
+    /** Where there is something left to look at: -1 at the left, 1 at the right. */
+    val side: Int = 1,
+    /** Times that it began again from nothing. */
+    val restarts: Int = 0,
 )
 
 /** What a phone learns once about its own sensors. */
@@ -45,6 +49,9 @@ class Tracker(private val context: Context, private val axes: Axes, private val 
 
         /** What said where the phone is does not work on this one: ARCore, or the engine of the app. */
         fun onFailed(arcore: Boolean)
+
+        /** There is too little light for the camera in use: see [darken]. */
+        fun onShort()
     }
 
     /** With the engine, only for when it does not know where the phone is. */
@@ -60,6 +67,7 @@ class Tracker(private val context: Context, private val axes: Axes, private val 
         override fun onSeen(timeNs: Long, phone: Pose, space: Long, warning: Trouble?) = seen(timeNs, phone, space, warning)
         override fun onTrouble(trouble: Trouble) = lost(trouble)
         override fun onLook(look: Look) = listener.onLook(look)
+        override fun onShort() = listener.onShort()
     }
 
     /** The cameras that can be used to know where the phone is. */
@@ -70,7 +78,7 @@ class Tracker(private val context: Context, private val axes: Axes, private val 
     /** ARCore instead of the engine of the app. */
     var arcore = false
 
-    /** The camera to use, if it is not the first one. */
+    /** The camera to use, if it is not to be chosen here. */
     var lens: String? = null
 
     /** Where to keep everything the engine is given, if it is wanted. */
@@ -86,9 +94,19 @@ class Tracker(private val context: Context, private val axes: Axes, private val 
     /** Whether it has nothing to learn before it can tell where the phone is. */
     val knows get() = !own || rooms.knows(chosen().room)
 
-    private fun chosen() = lenses.firstOrNull { it.id == lens } ?: lenses.first()
+    private fun chosen() = lenses.firstOrNull { it.id == lens }
+        ?: pick(lenses.first(), Lens.widest(lenses), learning, dim, lenses.filter { rooms.knows(it.room) }.associateWith { rooms.date(it.room) })
+
+    /** Between [learn] and [leave]. */
+    private var learning = false
+
+    /** Too little light for the camera that sees the most. */
+    private var dim = false
 
     @Volatile private var broken = false
+
+    /** What it was started with: whether there is a camera, and ARCore. */
+    private var allowed: Pair<Boolean, Boolean>? = null
 
     /** What sees where the phone is gave up. */
     @Volatile private var failed = false
@@ -127,11 +145,27 @@ class Tracker(private val context: Context, private val axes: Axes, private val 
 
     /** Learns the room again, for the screen that shows how it goes. */
     fun learn() {
+        learning = true
+        dim = false
+        begin()
+    }
+
+    private fun begin() {
         synchronized(timing) {
             survey.reset()
             timing.reset()
         }
+        allowed?.let { (camera, arcore) -> start(camera, arcore) }
         room?.learn()
+    }
+
+    /** There was too little light for the camera in use: another one goes on, if there is one that can. */
+    fun darken() {
+        val now = room?.lens ?: return
+        if (dim) return
+        dim = true
+        if (chosen() === now) return
+        if (learning) begin() else allowed?.let { (camera, arcore) -> start(camera, arcore) }
     }
 
     /** The room was seen enough: it is made as good as it can be, and kept. */
@@ -141,6 +175,7 @@ class Tracker(private val context: Context, private val axes: Axes, private val 
 
     /** That screen is left: if the room was not finished, the one before is still good. */
     fun leave() {
+        learning = false
         room?.leave()
     }
 
@@ -149,6 +184,7 @@ class Tracker(private val context: Context, private val axes: Axes, private val 
      * the engine nor ARCore work, only with the motion sensors.
      */
     fun start(camera: Boolean, arcoreReady: Boolean) {
+        allowed = camera to arcoreReady
         sensors.start()
         val lens = if (own) chosen() else null
         val now = eyes
@@ -176,6 +212,8 @@ class Tracker(private val context: Context, private val axes: Axes, private val 
     }
 
     fun pause() {
+        allowed = null
+        dim = false
         sensors.stop()
         eyes?.pause()
         last = null
@@ -187,6 +225,21 @@ class Tracker(private val context: Context, private val axes: Axes, private val 
     fun close() {
         sensors.stop()
         eyes?.close()
+    }
+
+    internal companion object {
+        /**
+         * The room is known by one camera, and only that one recognizes it: until it is
+         * learned again it goes on being the same. To learn it, the one that sees the
+         * most: it always has something to hold on to, and what turns stays in view for
+         * longer. But the one that takes the photos sees in places where that one does not.
+         * `known` is when each one last kept the room.
+         */
+        fun <T> pick(photos: T, widest: T, learning: Boolean, dim: Boolean, known: Map<T, Long>): T {
+            val best = if (dim) photos else widest
+            if (learning || dim && best in known) return best
+            return known.maxByOrNull { it.value }?.key ?: best
+        }
     }
 
     private fun pushed(timeNs: Long, v: FloatArray) {
@@ -249,6 +302,7 @@ class Tracker(private val context: Context, private val axes: Axes, private val 
             TrackerState(
                 true, motion.tracking, trouble, survey.around.toFloat(), survey.moved.toFloat(),
                 (room?.let { minOf(it.sized, survey.excited) } ?: timing.sure).toFloat(), room?.learning, room?.finished?.toFloat() ?: 0f,
+                survey.side, room?.restarts ?: 0,
             )
         }
         if (state != told) {

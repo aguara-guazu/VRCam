@@ -1,10 +1,10 @@
 //! Follows the phone from image to image, with the points of the map.
 
 use crate::bundle::{Glimpse, Node, Rig};
-use crate::filter::{Filter, Seen, less};
-use crate::geometry::{M2, Nanos, V2, V3, log, nanos};
+use crate::filter::{Filter, JUMP, Seen, less};
+use crate::geometry::{M2, Nanos, Pose, V2, V3, log, nanos};
 use crate::image::{Cells, Pyramid};
-use crate::map::{KeyId, Landmark, PointId, Spot, Tally, View, best_face, warp};
+use crate::map::{ById, KeyId, Landmark, PointId, Sketch, Spot, Tally, View, warp};
 use crate::motion::{Readings, Sweep};
 use crate::patch::{Found, find};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -14,6 +14,8 @@ use std::sync::Arc;
 const CELL: usize = 32;
 /// Points looked for in each image, at most.
 const MOST: usize = 280;
+/// Rows of the image from which the camera is taken to choose them.
+const ROWS: usize = 64;
 /// What the map itself is wrong by, in pixels.
 const MAP: f64 = 0.2;
 /// Beyond this (it is squared) what was found is something else.
@@ -25,7 +27,25 @@ const JUNIOR: f64 = 0.1;
 /// Fewer than these have to be most of what was found to be believed; and of what
 /// is known for long, when it should be in sight, these are the least.
 const FEW: usize = 12;
-const RIGHT: usize = 8;
+const RIGHT: f64 = 8.0;
+/// When where the phone may be moves the points by more pixels than this, some of them
+/// may agree by chance.
+const LOOSE: f64 = 4.0;
+/// And by this many, or more, there have to be as many right as wrong, and these more.
+/// With less doubt, in proportion.
+const FREE: f64 = 8.0;
+const MORE: f64 = 12.0;
+/// And this many when a search in the whole map says the same.
+const TOLD: usize = 25;
+/// The part of what is known for long that agrees in a good image. With less, the
+/// image counts less.
+const MOSTLY: f64 = 0.7;
+/// With streaks longer than this, in pixels, an image is not sharp. Measured against
+/// the truth: up to here hardly any brings the phone further from where it is, and
+/// beyond some take it centimeters away.
+const BLURRED: f64 = 15.0;
+/// Seconds for which the light comes in, if it is not said.
+const USUAL: f64 = 0.02;
 
 /// One of the points found in an image.
 #[derive(Clone, Copy, Debug)]
@@ -69,9 +89,13 @@ impl Frame {
 pub struct Tracker {
     pub filter: Filter,
     pub view: Arc<View>,
+    /// The place it starts from was found apart from it, looking at the next image.
+    /// Until it is sure of it, to believe an image it is enough that `TOLD` of what is
+    /// known for long agree: in a room that changed, hardly half of it does.
+    pub told: bool,
     /// Distances that got better since the map was made.
-    better: HashMap<PointId, (f64, f64)>,
-    last: HashSet<PointId>,
+    better: HashMap<PointId, (f64, f64), ById>,
+    last: HashSet<PointId, ById>,
     /// Images in a row with most of what is known somewhere else.
     missed: u32,
     /// How it went with each point, since they were last asked for.
@@ -86,12 +110,21 @@ struct Target<'a> {
     glimpse: Glimpse,
     warp: M2,
     face: usize,
-    worth: f64,
 }
+
+/// A point that may be looked for, and from which of its faces.
+#[derive(Clone, Copy)]
+struct Chosen {
+    index: u32,
+    face: u32,
+    worth: f32,
+}
+
+const NOBODY: Chosen = Chosen { index: u32::MAX, face: 0, worth: f32::NEG_INFINITY };
 
 impl Tracker {
     pub fn new(filter: Filter, view: Arc<View>) -> Tracker {
-        Tracker { filter, view, better: HashMap::new(), last: HashSet::new(), missed: 0, tallies: BTreeMap::new() }
+        Tracker { filter, view, told: false, better: HashMap::default(), last: HashSet::default(), missed: 0, tallies: BTreeMap::new() }
     }
 
     /// Uses a newer map.
@@ -124,7 +157,7 @@ impl Tracker {
             // Some of them first, looked for further away.
             let some: Vec<&Target> = targets.iter().step_by((targets.len() / 60).max(1)).collect();
             let wide = if doubt(&self.filter) > 8.0 { 4 } else { 3 };
-            let (seen, _) = self.look(&view, &pyramid, some.into_iter(), wide);
+            let (seen, _) = self.look(&pyramid, some.into_iter(), wide);
             if seen.len() >= 8 {
                 let mut first = self.filter;
                 let odd = first.correct(rig, &node, &seen);
@@ -136,30 +169,60 @@ impl Tracker {
             }
             top = 2;
         }
-        let (mut seen, mut which) = self.look(&view, &pyramid, targets.iter(), top);
+        let (mut seen, mut which) = self.look(&pyramid, targets.iter(), top);
         if seen.len() * 3 < targets.len() && top == 1 {
-            (seen, which) = self.look(&view, &pyramid, targets.iter(), 3);
+            (seen, which) = self.look(&pyramid, targets.iter(), 3);
         }
+        // The streak that the middle one of the points should have left.
+        let blurred = {
+            let lit = Node { open: if pyramid.open > 0.0 { pyramid.open } else { USUAL }, ..node };
+            let mut streaks: Vec<f64> = targets.iter().step_by(4).filter_map(|t| Some(lit.glimpse(rig, &t.at)?.streak.norm())).collect();
+            let middle = streaks.len() / 2;
+            !streaks.is_empty() && *streaks.select_nth_unstable_by(middle, f64::total_cmp).1 > BLURRED
+        };
         let before = self.filter;
-        let mut odd = if seen.len() >= 2 { self.filter.correct(rig, &node, &seen) } else { vec![f64::INFINITY; seen.len()] };
-        let good = odd.iter().filter(|o| **o < ODD).count();
-        let right = which.iter().zip(&odd).filter(|((_, i), odd)| targets[*i].mark.senior && **odd < ODD).count();
         // In a blurred image something always looks like something, and some of it
-        // agrees. And what is new only says that the phone is where it was thought
-        // to be when it was new: what is known for long has to say it too.
+        // agrees by chance; and so it does in any other when the phone could be
+        // anywhere, because it can be put where they do. In a sharp one, with a good
+        // idea of where it is, the little that is found is true, even if most of what
+        // should be there is not.
+        let strict = blurred || doubt(&before) > LOOSE;
+        let mut odd = if seen.len() >= 2 { self.filter.correct(rig, &node, &seen) } else { vec![f64::INFINITY; seen.len()] };
+        let old: Vec<bool> = which.iter().map(|(_, i)| targets[*i].mark.senior).collect();
+        let olds = old.iter().filter(|old| **old).count();
+        let count = |odd: &[f64]| old.iter().zip(odd).filter(|(old, odd)| **old && **odd < ODD).count();
+        // When only a part of it agrees, what that part says is not so sure.
+        let part = count(&odd) as f64 / olds.max(1) as f64;
+        if strict && part < MOSTLY && olds >= SENIORS / 2 {
+            let less = (part / MOSTLY).powi(2).max(1.0e-4);
+            let weak: Vec<Seen> = seen.iter().map(|s| Seen { weight: s.weight * less, ..*s }).collect();
+            self.filter = before;
+            odd = self.filter.correct(rig, &node, &weak);
+        }
+        let good = odd.iter().filter(|o| **o < ODD).count();
+        // What is new only says that the phone is where it was thought to be when it was
+        // new: what is known for long has to say it too.
+        let right = count(&odd);
         let known = targets.iter().filter(|t| t.mark.senior).count() >= SENIORS;
-        let mut blind = if known { right < RIGHT } else { good < FEW && good * 2 < seen.len() };
+        let mut blind = if known { !enough(right, strict.then(|| (olds - right, doubt(&before)))) } else { good < FEW && good * 2 < seen.len() };
+        // Nor is one enough to say that the phone was not where it was thought to be.
+        let ((turn, place), (turns, places)) = (before.now.pose.apart(&self.filter.now.pose), before.unsure());
+        blind |= blurred && (turn > JUMP * turns || place > JUMP * places);
+        if self.told {
+            blind &= right < TOLD;
+            self.told = doubt(&before) > FREE;
+        }
         if blind {
             self.filter = before;
             odd.fill(f64::INFINITY);
         }
-        if let Some(filter) = self.regain(&view, &pyramid, &node, &targets, before, good) {
+        if let Some(filter) = if blurred { None } else { self.regain(&view, &pyramid, &node, &targets, before, good) } {
             // From there, as with any other image.
             self.filter = filter;
             node.pose = self.filter.now.pose;
             node.speed = self.filter.now.speed;
             targets = self.targets(&view, &node);
-            (seen, which) = self.look(&view, &pyramid, targets.iter(), 1);
+            (seen, which) = self.look(&pyramid, targets.iter(), 1);
             odd = self.filter.correct(rig, &node, &seen);
             blind = false;
         }
@@ -228,7 +291,7 @@ impl Tracker {
             return None;
         }
         filter.loosen([0.02, 0.08, 0.3, 0.0, 0.0]);
-        let (seen, _) = self.look(view, pyramid, old.into_iter(), 4);
+        let (seen, _) = self.look(pyramid, old.into_iter(), 4);
         if seen.len() < 20 {
             return None;
         }
@@ -241,59 +304,101 @@ impl Tracker {
     fn targets<'a>(&self, view: &'a View, node: &Node) -> Vec<Target<'a>> {
         let rig = &view.rig;
         let camera = &rig.camera;
-        let middle = node.eye(rig, 0.5);
-        // What is certainly out of view.
-        let wide = (camera.width as f64).hypot(camera.height as f64) / 2.0 / camera.numbers[0].min(camera.numbers[1]) * 1.25;
+        // Where exactly each point is seen, and by which row, takes a while to find
+        // out, and a map has thousands of them. To choose, it is enough to take the
+        // camera from some rows: that is off by a small part of a pixel.
+        let eyes: [Pose; ROWS + 1] = std::array::from_fn(|i| node.eye(rig, i as f64 / ROWS as f64));
+        let small = |v: &V3| [v.x as f32, v.y as f32, v.z as f32];
+        let places: [[f32; 3]; ROWS + 1] = std::array::from_fn(|i| small(&eyes[i].at));
+        let middle = &eyes[ROWS / 2];
+        // Radians that something can be from where the middle row would see it, and
+        // what of that depends on its distance.
+        let turned = [0, ROWS].map(|i| log(&middle.turn.tr_mul(&eyes[i].turn)).norm()).into_iter().fold(0.0, f64::max) as f32 * 1.7 + 0.02;
+        let gone = [0, ROWS].map(|i| (eyes[i].at - middle.at).norm()).into_iter().fold(0.0, f64::max) as f32;
+        // What is certainly out of view: to the left of the image, over it, and so on.
+        let (w, h) = (camera.width as f64 - 1.0, camera.height as f64 - 1.0);
+        let sides = [(0.0, 0.0), (0.5, 0.0), (1.0, 0.0), (1.0, 0.5), (1.0, 1.0), (0.5, 1.0), (0.0, 1.0), (0.0, 0.5)].map(|(x, y)| camera.ray(&V2::new(x * w, y * h)));
+        let reach = |of: fn(&V3) -> f64, way: f64| sides.iter().map(|s| way * of(s)).fold(f64::NEG_INFINITY, f64::max) as f32;
+        let reach = [reach(|s| s.x, -1.0), reach(|s| s.x, 1.0), reach(|s| s.y, -1.0), reach(|s| s.y, 1.0)];
+        let axes: [[f32; 3]; 3] = std::array::from_fn(|i| small(&middle.turn.column(i).into_owned()));
+        let from = places[ROWS / 2];
+        // By how much the row changes with the height, more or less.
+        let (tall, low) = ((camera.numbers[1] / camera.height as f64) as f32, ((camera.numbers[3] + 0.5) / camera.height as f64) as f32);
         let cells = Cells::new(camera.width as usize, camera.height as usize, (CELL * camera.width as usize / 640).max(8));
-        let mut best: Vec<Vec<Target>> = (0..cells.count()).map(|_| Vec::new()).collect();
-        for mark in &view.marks {
-            if self.tallies.get(&mark.id).is_some_and(Tally::restless) {
-                continue;
+        // The two best of each cell: the second one is for when there are few.
+        let mut best = vec![[NOBODY; 2]; cells.count()];
+        let mut weigh = |sketch: &Sketch, again: f32| {
+            let mark = || &view.marks[sketch.index as usize];
+            // Those that are well known do not get any better meanwhile.
+            let place = if sketch.settled { sketch.at } else { small(&self.at(mark()).0) };
+            let d = [place[0] - from[0], place[1] - from[1], place[2] - from[2]];
+            let [x, y, z] = axes.map(|a| a[0] * d[0] + a[1] * d[1] + a[2] * d[2]);
+            let more = turned * z + gone;
+            if z < 0.08 || -x > reach[0] * z + more || x > reach[1] * z + more || -y > reach[2] * z + more || y > reach[3] * z + more {
+                return;
             }
-            let (near, blur) = self.better.get(&mark.id).copied().unwrap_or((mark.near, mark.blur));
-            let at = if near == mark.near { mark.at } else { mark.with(near) };
-            let seen = middle.local(&at);
-            if seen.z < 0.08 || seen.xy().norm_squared() > (wide * seen.z).powi(2) {
-                continue;
+            let row = ((y / z * tall + low).clamp(0.0, 1.0) * ROWS as f32 + 0.5) as usize;
+            let at = V3::new(place[0] as f64, place[1] as f64, place[2] as f64);
+            let Some(px) = camera.project(&eyes[row].local(&at)).filter(|px| camera.sees(px, 9.0)) else { return };
+            let cell = &mut best[cells.of(&px)];
+            let most = sketch.promise + again;
+            if most <= cell[1].worth {
+                return;
             }
-            let Some(glimpse) = node.glimpse(rig, &at).filter(|g| camera.sees(&g.px, 9.0)) else { continue };
-            let Some((face, apart)) = best_face(rig, |k| view.nodes.get(&k), &mark.faces, &at, &glimpse) else { continue };
-            if apart > 1.4 {
-                continue;
+            let Some((face, apart)) = view.best_face(sketch, &place, &places[row], (2.0 * (most - cell[1].worth)).min(1.4)) else { return };
+            let worth = most - 0.5 * apart;
+            if worth <= cell[1].worth || self.tallies.get(&mark().id).is_some_and(Tally::restless) {
+                return;
             }
-            let sure = if mark.settled { 0.5 } else { 0.0 };
-            let again = if self.last.contains(&mark.id) { 0.4 } else { 0.0 };
-            let worth = mark.worth as f64 + sure + again - 0.5 * apart;
-            let cell = &mut best[cells.of(&glimpse.px)];
-            // The two best: the second one is for when there are few.
-            if cell.len() < 2 || worth > cell[1].worth {
-                let eye = mark.faces[face].eye(rig, |k| view.nodes.get(&k));
-                let Some(warp) = eye.and_then(|eye| warp(rig, &eye, &at, mark.normal.as_ref(), &glimpse.by_world)) else { continue };
-                let place = cell.partition_point(|t| t.worth >= worth);
-                cell.insert(place, Target { mark, at, near, blur, glimpse, warp, face, worth });
-                cell.truncate(2);
+            cell[1] = Chosen { index: sketch.index, face, worth };
+            if worth > cell[0].worth {
+                cell.swap(0, 1);
+            }
+        };
+        // First those that were seen last time, that will most likely be seen again:
+        // most of the others cannot be better than them, and that is seen at once.
+        let mut last = vec![false; view.marks.len()];
+        for id in &self.last {
+            if let Ok(i) = view.marks.binary_search_by_key(id, |m| m.id) {
+                last[i] = true;
             }
         }
-        let mut firsts = Vec::new();
-        let mut seconds = Vec::new();
-        for cell in best {
-            let mut cell = cell.into_iter();
-            firsts.extend(cell.next());
-            seconds.extend(cell.next());
-        }
+        let last = |sketch: &&Sketch| last[sketch.index as usize];
+        view.sketches.iter().filter(last).for_each(|s| weigh(s, 0.4));
+        view.sketches.iter().filter(|s| !last(s)).for_each(|s| weigh(s, 0.0));
+        let target = |chosen: &Chosen| {
+            let mark = view.marks.get(chosen.index as usize)?;
+            let (at, near, blur) = self.at(mark);
+            let glimpse = node.glimpse(rig, &at).filter(|g| camera.sees(&g.px, 9.0))?;
+            let eye = mark.faces[chosen.face as usize].eye(rig, |k| view.nodes.get(&k))?;
+            let warp = warp(rig, &eye, &at, mark.normal.as_ref(), &glimpse.by_world)?;
+            Some(Target { mark, at, near, blur, glimpse, warp, face: chosen.face as usize })
+        };
+        let mut firsts: Vec<Target> = best.iter().filter_map(|c| target(&c[0])).collect();
+        let mut seconds: Vec<Chosen> = best.iter().map(|c| c[1]).filter(|c| c.index != NOBODY.index).collect();
         seconds.sort_by(|a, b| b.worth.total_cmp(&a.worth));
         seconds.truncate(MOST.saturating_sub(firsts.len()));
-        firsts.extend(seconds);
+        firsts.extend(seconds.iter().filter_map(target));
         firsts
+    }
+
+    /// Where a point is, one over its distance and the error of that, as they are known now.
+    fn at(&self, mark: &Landmark) -> (V3, f64, f64) {
+        // Those that are well known do not get any better meanwhile.
+        match if mark.settled { None } else { self.better.get(&mark.id) } {
+            Some((near, blur)) => (mark.with(*near), *near, *blur),
+            None => (mark.at, mark.near, mark.blur),
+        }
     }
 
     /// Looks for some points, from the size `top` down. Says what was seen, and
     /// of which of the targets.
-    fn look<'a>(&self, view: &View, pyramid: &Pyramid, targets: impl Iterator<Item = &'a Target<'a>>, top: usize) -> (Vec<Seen>, Vec<(Found, usize)>) {
-        let _ = view;
+    fn look<'a>(&self, pyramid: &Pyramid, targets: impl Iterator<Item = &'a Target<'a>>, top: usize) -> (Vec<Seen>, Vec<(Found, usize)>) {
         let (mut seen, mut which): (Vec<Seen>, Vec<(Found, usize)>) = (Vec::new(), Vec::new());
         let mut juniors = Vec::new();
+        let mut seniors = 0;
         for (i, target) in targets.enumerate() {
+            seniors += target.mark.senior as usize;
             let Some(found) = find(&target.mark.faces[target.face].look, &target.warp, pyramid, target.glimpse.px, top, &target.glimpse.streak) else { continue };
             // The map is not exact either.
             let trust = less(&less(&found.trust, &V2::new(MAP, 0.0)), &V2::new(0.0, MAP));
@@ -304,12 +409,20 @@ impl Tracker {
             seen.push(Seen { at: target.at, vague, px: found.px, trust, weight: 1.0 });
             which.push((found, i));
         }
-        // What is new may be moving on its own.
-        if seen.len() - juniors.len() >= SENIORS {
+        // What is new may be moving on its own, or be where a mistake put it. It does
+        // not count more because what is known for long is not seen well.
+        if seniors >= SENIORS {
             juniors.into_iter().for_each(|i| seen[i].weight = JUNIOR);
         }
         (seen, which)
     }
+}
+
+/// Whether so many points known for long that are where they should be say where the
+/// phone is. If they could be so by chance, it depends on how many are not, and on how
+/// many pixels away the doubt of where it is may put them.
+fn enough(right: usize, chance: Option<(usize, f64)>) -> bool {
+    right as f64 >= RIGHT + chance.map_or(0.0, |(wrong, doubt)| (doubt / FREE).min(1.0) * (wrong as f64 + MORE))
 }
 
 /// The distance of a point, once seen again.
@@ -361,4 +474,25 @@ pub fn change(view: &View, then: &Node, frame: &Frame) -> (f64, f64, f64) {
     let middle = far.len() / 2;
     let far = *far.select_nth_unstable_by(middle, f64::total_cmp).1;
     (place, turn, place / far.max(0.1))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_more_it_doubts_the_more_it_asks_for() {
+        let enough = |right, wrong, doubt| super::enough(right, Some((wrong, doubt)));
+        // Something is in the way, but it is known where the phone is.
+        assert!(enough(12, 60, 0.1));
+        assert!(!enough(7, 0, 0.0));
+        // It could be anywhere: some always agree on something.
+        assert!(!enough(12, 60, 20.0) && !enough(40, 60, 20.0) && !enough(13, 3, 20.0));
+        assert!(enough(80, 60, 20.0));
+        // And what is enough with some doubt is enough with less.
+        for (right, wrong) in [(10, 2), (30, 20), (60, 100)] {
+            let first = (0..100).map(|i| 5.0 - i as f64 * 0.05).position(|doubt| enough(right, wrong, doubt)).unwrap();
+            assert!((first..100).all(|i| enough(right, wrong, 5.0 - i as f64 * 0.05)));
+        }
+        // If it is not by chance, how many are not there says nothing.
+        assert!(super::enough(8, None) && !super::enough(7, None));
+    }
 }

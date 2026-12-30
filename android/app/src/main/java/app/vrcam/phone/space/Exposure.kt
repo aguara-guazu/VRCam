@@ -26,6 +26,10 @@ class Exposure(private val limits: Limits, private val frame: Long = 33_333_333L
     private val maximum get() = min(min(LONGEST, limits.longest), frame).coerceAtLeast(limits.shortest)
     private val longest get() = min(maximum, motionLimit)
 
+    /** Images in a row that would bear more time than they get, and the least that one of them would. */
+    private var calm = 0
+    private var bearable = 0L
+
     /** Images that were asked for before the last change, and are still to come. */
     private var wait = 0
 
@@ -40,13 +44,29 @@ class Exposure(private val limits: Limits, private val frame: Long = 33_333_333L
     }
 
     /**
-     * Keeps the smear from a turn to a few pixels. The total light is preserved
-     * with gain when the sensor allows it. Says whether a new request is needed.
+     * Keeps the smear from a turn to a few pixels: `spin` is the fastest it turned
+     * since the last image, and `focal` is in pixels of what the engine sees. The
+     * total light is preserved with gain when the sensor allows it. Says whether a
+     * new request is needed.
+     *
+     * A hand that shakes stops at each end: the time gets shorter at once, and
+     * longer only after a while without the need. Otherwise nearly every image
+     * would ask the camera for a change, that comes when it is no longer true.
      */
     fun moving(spin: Double, focal: Double): Boolean {
         val wanted = if (spin > 0.05 && focal > 1.0) (BLUR / (spin * focal) * 1.0e9).toLong() else maximum
         val options = (MOTION_STEPS.asList() + maximum).map { it.coerceIn(limits.shortest, maximum) }.distinct().sorted()
         val limit = options.lastOrNull { it <= wanted.coerceAtLeast(limits.shortest) } ?: options.first()
+        if (limit > motionLimit) {
+            bearable = if (calm == 0) limit else min(bearable, limit)
+            if (++calm < CALM / frame) return false
+            return limit(bearable)
+        }
+        return limit(limit)
+    }
+
+    private fun limit(limit: Long): Boolean {
+        calm = 0
         if (limit == motionLimit) return false
         val light = time.toDouble() * gain
         motionLimit = limit
@@ -93,6 +113,8 @@ class Exposure(private val limits: Limits, private val frame: Long = 33_333_333L
         const val LOUDEST = 6400
         /** Pixels of angular smear that direct matching still resolves cheaply. */
         const val BLUR = 6.0
+        /** Nanoseconds without a fast turn until the images take their time again. */
+        const val CALM = 200_000_000L
         val MOTION_STEPS = longArrayOf(1_000_000L, 2_000_000L, 4_000_000L, 8_000_000L, 10_000_000L, 16_000_000L, 20_000_000L)
     }
 }

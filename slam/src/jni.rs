@@ -6,13 +6,14 @@
 //! taking the app with it.
 
 use crate::bundle::{Rig, UNKNOWN, later};
-use crate::camera::Camera;
+use crate::camera::{Camera, SKETCH};
 use crate::engine::Stage;
 use crate::geometry::{M3, Pose, V2, V3};
 use crate::image::{Image, Pyramid};
 use crate::live::Live;
+use crate::map::View;
 use crate::store;
-use jni_sys::{JNIEnv, jboolean, jbyteArray, jclass, jdouble, jdoubleArray, jint, jlong, jobject, jsize};
+use jni_sys::{JNIEnv, jboolean, jbyteArray, jclass, jdouble, jdoubleArray, jfloatArray, jint, jintArray, jlong, jobject, jsize};
 use nalgebra::{Rotation3, UnitQuaternion};
 use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -144,7 +145,9 @@ pub extern "system" fn Java_app_vrcam_phone_space_SlamNative_accel(_env: *mut JN
 /// points tried and found, the doubt about the size, how much of the map is
 /// finished, how much light there is (from 0 to 255), how late the camera dates
 /// its images and, as in `at`, where the camera is and how the phone and the
-/// camera are turned.
+/// camera are turned. After that, how many times the map changed: `cloud` has
+/// something new when it is another. Where nothing is known all that is left as
+/// it was.
 ///
 /// # Safety
 /// As [`Java_app_vrcam_phone_space_SlamNative_open`].
@@ -185,7 +188,7 @@ pub unsafe extern "system" fn Java_app_vrcam_phone_space_SlamNative_image(
         let small = pyramid.levels.last().map_or(&[][..], |l| &l.data);
         let light = small.iter().map(|v| *v as f64).sum::<f64>() / small.len().max(1) as f64;
         let outcome = live.image(time, pyramid);
-        let (stage, places, progress, rig, broken) = live.engine(|e| (e.stage(), e.places, e.progress(), *e.rig(), e.broken));
+        let (stage, places, progress, rig, told, broken) = live.engine(|e| (e.stage(), e.places, e.progress(), *e.rig(), e.told, e.broken));
         if broken {
             return None;
         }
@@ -203,6 +206,7 @@ pub unsafe extern "system" fn Java_app_vrcam_phone_space_SlamNative_image(
             said.extend(eye.at.iter());
             said.extend(turn(&o.state.pose.turn));
             said.extend(turn(&eye.turn));
+            said.push(told as f64);
         }
         Some(said)
     });
@@ -254,6 +258,41 @@ pub unsafe extern "system" fn Java_app_vrcam_phone_space_SlamNative_straight(env
     };
     unsafe { write(env, pixel, &seen) };
     true
+}
+
+/// The points that the engine holds on to, for who wants to draw them: in the
+/// order of their numbers, that go on being theirs while the map is the same.
+/// Four values of each one in a new list: its number, negative (with the highest
+/// bit) once it is well known how far it is, and the bits of its x, y and z. In
+/// `lens`, what [`Camera::sketch`] says. Null if there is no such engine.
+///
+/// # Safety
+/// As [`Java_app_vrcam_phone_space_SlamNative_open`].
+#[unsafe(no_mangle)]
+pub unsafe extern "system" fn Java_app_vrcam_phone_space_SlamNative_cloud(env: *mut JNIEnv, _class: jclass, engine: jlong, lens: jfloatArray) -> jintArray {
+    // The engine is let go of at once: the map that it told does not change.
+    let Some(view) = with(engine, None, |live| Some(live.engine(|e| e.view()))) else { return std::ptr::null_mut() };
+    let (points, sketch) = (cloud(&view), view.rig.camera.sketch());
+    unsafe {
+        let api = &(**env).v1_4;
+        if !lens.is_null() {
+            (api.SetFloatArrayRegion)(env, lens, 0, (api.GetArrayLength)(env, lens).min(SKETCH as jsize), sketch.as_ptr());
+        }
+        let array = (api.NewIntArray)(env, points.len() as jsize);
+        if !array.is_null() {
+            (api.SetIntArrayRegion)(env, array, 0, points.len() as jsize, points.as_ptr());
+        }
+        array
+    }
+}
+
+fn cloud(view: &View) -> Vec<jint> {
+    let mut out = Vec::with_capacity(view.marks.len() * 4);
+    for mark in &view.marks {
+        out.push((mark.id & 0x7fff_ffff | (mark.settled as u32) << 31) as jint);
+        out.extend(mark.at.iter().map(|v| (*v as f32).to_bits() as jint));
+    }
+    out
 }
 
 /// The map is as large as it has to be: `image` tells how finishing it goes.
@@ -352,6 +391,28 @@ mod tests {
         let q = UnitQuaternion::from_quaternion(nalgebra::Quaternion::new(w, x, y, z));
         let v = V3::new(0.1, 0.5, -0.7);
         assert!((q * v - m * v).norm() < 1.0e-12);
+    }
+
+    #[test]
+    fn points_are_written_as_the_app_reads_them() {
+        let mark = |id: u32, settled: bool| crate::map::Landmark {
+            id,
+            at: V3::new(1.5, -2.0, 0.25),
+            eye: V3::zeros(),
+            near: 1.0,
+            blur: 0.1,
+            faces: Arc::default(),
+            normal: None,
+            worth: 1.0,
+            settled,
+            senior: false,
+        };
+        let view = View::new(rig(&[640.0, 480.0, 493.0, 491.6, 318.0, 242.4, 90.0, 0.0, 0.0, 0.0, 0.02]), BTreeMap::new(), vec![mark(4, false), mark(9, true)]);
+        let out = cloud(&view);
+        assert_eq!(out.len(), 8);
+        assert_eq!((out[0], out[4] & i32::MAX), (4, 9));
+        assert!(out[4] < 0);
+        assert_eq!([1, 2, 3].map(|i| f32::from_bits(out[4 + i] as u32)), [1.5, -2.0, 0.25]);
     }
 
     #[test]

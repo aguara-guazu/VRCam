@@ -13,13 +13,21 @@ each other. `slam/README.md`, how the phone knows where it is.
 
 - Reads the code of the companion with the camera, once. Then it finds the
   computer by itself.
-- Learns the room the first time: some twenty seconds of looking around while
-  walking. The map stays in the phone and is recognized the next day.
+- Learns the room the first time: a step to a side and a whole turn, some thirty
+  seconds. Whoever cannot turn all the way can end before, with a map that is not
+  as good. The map stays in the phone and is recognized the next day. Meanwhile
+  what is already known is drawn over what the camera sees, each thing where it is
+  in the room: the points it finds its place by and, between them, a net of
+  triangles with the color of their distance. One thing is asked at a time.
 - Places the phone in the game with a controller, held together with the phone
   for a few seconds. If the room had to be learned again, looking at the code on
   the monitor is enough.
 - Shows the image of the camera with little delay, and turns it with the phone
   without waiting for the network.
+- Is held as any phone, standing up or lying down, whatever the auto-rotate of
+  Android says: the camera is laid out as the ones of phones, with the shutter at
+  the foot, and what is read turns with the hand. The words, the pictures and
+  the instructions are the same in every position: only their place changes.
 - Changes everything that is on the screen of the prop: shutter, aperture, ISO,
   compensation, mode, focus, zoom, sensor, selfie, self-timer, peaking, grid.
   Touching the image focuses there; holding it, follows whoever is there.
@@ -37,8 +45,13 @@ the place needs a 64-bit processor: without one, the phone only turns the
 camera.
 
 [ARCore](https://developers.google.com/ar/devices) is not needed. It is there as
-another way of tracking, in the settings, and the app only offers it on phones
-that have it.
+another way of tracking, hidden in the settings: touching the version seven times
+shows them (Advanced), with the camera that looks at the room too, for a phone
+where what is chosen alone does not work.
+
+The room is learned with the back camera that sees the most, or with the one that
+takes the photos if there is too little light for that one. A map is of one
+camera: until the room is learned again, the one that knows it is used.
 
 | Permission | For what |
 | --- | --- |
@@ -105,9 +118,9 @@ Kotlin and Compose, with one activity. `app/src/main/java/app/vrcam/phone/`:
 | --- | --- |
 | `Phone.kt` | Holds everything together: the link, the tracking, the image, what the screens show |
 | `link/` | `Wire` the messages, `Secure` the encryption, `ClockSync` the two clocks, `Link` the connection |
-| `space/` | Where the phone is. `Lens` chooses a camera, `Feed` gets its images, `Exposure` its light, `Sensors` the motion sensors; `Slam` is the door to the engine and `RoomTracker` uses it; `Survey` guides who learns a room; `ArTracker` is ARCore; `Tracker` chooses among all that, and `Fusion` carries the place to the present when it comes from ARCore or only from the sensors; `Codes` reads the codes |
-| `video/` | `H264` and `Decoder` decode with as little delay as the phone allows, `Portal` draws the image turned to where the phone is now |
-| `ui/` | The screens: `Steps` the ones of the beginning, `Camera` and `Knobs` the one of always, `Viewer` the photos, `Preferences` the settings |
+| `space/` | Where the phone is. `Grip` says how it is held; `Lens` chooses a camera, `Feed` gets its images, `Exposure` its light, `Sensors` the motion sensors; `Slam` is the door to the engine, `Cloud` the points it holds on to, and `RoomTracker` uses it; `Survey` guides who learns a room; `ArTracker` is ARCore; `Tracker` chooses among all that, and `Fusion` carries the place to the present when it comes from ARCore or only from the sensors; `Codes` reads the codes |
+| `video/` | `H264` and `Decoder` decode with as little delay as the phone allows, `Portal` draws the image turned to where the phone is now, and `Stars` what is known of the room over what the camera of the phone sees, with the net that `Mesh` makes |
+| `ui/` | The screens. The activity does not turn: `Upright` (`Style.kt`) turns what is read, and gives it a place taller or wider. `Steps` the ones of the beginning, `Camera` and `Knobs` the one of always, `Viewer` the photos, `Preferences` the settings |
 
 The numbers of the camera (`Notation.kt`) are the ones of the prop:
 `Assets/VRCam/Editor/VRCamSpec.cs`. A change there has to be made here.

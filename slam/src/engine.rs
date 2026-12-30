@@ -125,6 +125,8 @@ pub struct Engine {
     unasked: usize,
     /// How many places it has begun to know: the phone is somewhere in the last one.
     pub places: u32,
+    /// How many times the map was told anew.
+    pub told: u32,
     /// The thread of the map failed.
     pub broken: bool,
 }
@@ -146,10 +148,15 @@ const BLINDEST: f64 = 3.0;
 /// between the others.
 const SEARCH: f64 = 0.15;
 const EARLY: f64 = 0.35;
+/// The part of what is seen that has to be in its place for an image to add
+/// something to a finished map.
+const CLEAR: f64 = 0.7;
 /// Meters per second that nobody moves a phone at, and that it may be going at
 /// when it begins without being still.
 const FASTEST: f64 = 6.0;
 const SPEED: f64 = 0.5;
+/// And that what was thought of its speed can be wrong by, when it is found again.
+const FREE: f64 = 0.6;
 /// Images that can come meanwhile the answer to a search does.
 const LATE: usize = 60;
 /// Seconds for which the last locally predicted path is useful after declaring
@@ -203,6 +210,7 @@ impl Engine {
             search: None,
             unasked: 0,
             places: 0,
+            told: 0,
             broken: false,
             view,
             desk: desk(mapper),
@@ -240,6 +248,11 @@ impl Engine {
 
     pub fn rig(&self) -> &Rig {
         &self.view.rig
+    }
+
+    /// The map, as it was last told.
+    pub fn view(&self) -> Arc<View> {
+        self.view.clone()
     }
 
     pub fn stage(&self) -> Stage {
@@ -339,6 +352,7 @@ impl Engine {
                 last.node = shift.apply(&last.node);
             }
             self.view = view;
+            self.told += 1;
         }
         if news.kept.is_some() {
             self.kept = news.kept;
@@ -579,10 +593,16 @@ impl Engine {
             return;
         }
         let there = State { pose, ..state };
-        let filter = Filter::new(there, [0.01, 0.04, 0.6, 0.003, 0.1], self.noise, self.view.rig.gravity);
+        let filter = Filter::new(there, [0.01, 0.04, FREE, 0.003, 0.1], self.noise, self.view.rig.gravity);
         let mut tracker = Tracker::new(filter, self.view.clone());
+        tracker.told = true;
         for (i, (image, pyramid)) in images.into_iter().enumerate() {
             let frame = tracker.follow(image, pyramid, &self.readings, false);
+            if i == 0 {
+                // Each row is of another moment, so it seems that one image says how fast
+                // it goes too. But any error of what it sees looks like a speed.
+                tracker.filter.forget_speed(there.speed, FREE);
+            }
             // It has to see what should be seen from there.
             let (few, part) = if i == 0 { (25, 3) } else { (12, 6) };
             if frame.good < few || frame.good * part < frame.tried {
@@ -601,7 +621,10 @@ impl Engine {
 
     fn wants_key(&self, frame: &Frame, resting: bool) -> bool {
         // The map is behind already, or what is new would be put in the wrong place.
-        if self.pending >= 2 || self.closing || frame.blind {
+        // What is known well does not need an image in which half of it is not where
+        // it should be: whatever that adds to the map would stay there.
+        let odd = self.finished && (frame.good as f64) < CLEAR * frame.hits.len() as f64;
+        if self.pending >= 2 || self.closing || frame.blind || odd {
             return false;
         }
         let Some(last) = &self.last else { return !self.finished || self.wants_more(frame) };
@@ -667,6 +690,7 @@ fn apply(filter: &mut Filter, shift: &Shift) {
 mod tests {
     use super::*;
     use crate::bundle::UNKNOWN;
+    use crate::camera::Camera;
     use crate::geometry::{Dice, fit_points};
     use crate::sim::{Eye, Path, Scenery};
     use crate::place::Places;
@@ -722,6 +746,26 @@ mod tests {
 
     fn worst(from: &[V3], to: &[V3], fit: &(f64, Pose)) -> f64 {
         from.iter().zip(to).map(|(a, b)| (fit.1.out(&(a * fit.0)) - b).norm()).fold(0.0, f64::max)
+    }
+
+    /// The other camera that many phones have: it sees 104 degrees, and nobody says
+    /// that its image is a little bent.
+    #[test]
+    fn a_wide_lens_is_learned_with_its_curve() {
+        let mut walk = Walk::new(33, 1.2, 7.0);
+        let [focal, center] = [[125.3, 125.2], [159.2, 122.0]];
+        walk.eye.camera = Camera::plain(320, 240, focal, center, [-0.02, 0.0, 0.0, 0.0]);
+        let said = Camera::plain(320, 240, focal.map(|f| f * 1.01), center, [0.0; 4]);
+        let mut engine = Engine::new(Rig { camera: said, ..walk.rig() }, UNKNOWN, Noise::default());
+        let seen = walk.go(&mut engine, 0.0, 7.0, (0.0, 0.0));
+        let (from, to) = known(&seen);
+        assert!(from.len() > 70, "{}", from.len());
+        let fit = fit_points(&from, &to, true).unwrap();
+        let edge = |camera: &Camera| camera.project(&V3::new(1.1, 0.0, 1.0)).unwrap().x;
+        let (was, now) = [&said, &engine.view().rig.camera].map(|c| (edge(c) - edge(&walk.eye.camera)).abs()).into();
+        println!("size {:.4}, off by {:.1} mm at most; at its edge by {was:.1} px, and then by {now:.1}", fit.0, worst(&from, &to, &fit) * 1000.0);
+        assert!((fit.0 - 1.0).abs() < 0.03 && worst(&from, &to, &fit) < 0.025);
+        assert!(was > 3.0 && now < 1.0);
     }
 
     #[test]

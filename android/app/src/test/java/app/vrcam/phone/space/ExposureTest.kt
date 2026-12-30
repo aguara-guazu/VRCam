@@ -4,7 +4,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.pow
+import kotlin.math.sin
 
 class ExposureTest {
     private val limits = Exposure.Limits(20_000, 200_000_000, 50, 3200)
@@ -72,9 +75,32 @@ class ExposureTest {
         assertTrue(e.moving(5.0, 500.0))
         assertEquals(2_000_000, e.time)
         assertEquals(2000, e.gain)
+        // It only goes back once the turn is over for a while.
+        repeat(5) { assertFalse(e.moving(0.0, 500.0)) }
         assertTrue(e.moving(0.0, 500.0))
         assertEquals(10_000_000, e.time)
         assertEquals(400, e.gain)
+    }
+
+    @Test
+    fun `a shaking hand does not keep the camera changing`() {
+        val e = Exposure(limits, 16_666_666)
+        e.begin(10_000_000, 400)
+        // Five turns a second, that stop at each end.
+        val changes = (0 until 300).count { e.moving(8 * abs(sin(PI * 5 * it / 60)), 500.0) }
+        assertTrue("$changes changes", changes <= 4)
+        assertTrue(e.time <= 2_000_000)
+    }
+
+    @Test
+    fun `after a turn it takes what the last images would bear`() {
+        val e = Exposure(limits)
+        e.begin(10_000_000, 400)
+        assertTrue(e.moving(5.0, 500.0))
+        // Slower, though not still.
+        val spins = listOf(0.1, 2.5, 0.1, 0.1, 0.1, 0.1)
+        assertEquals(listOf(false, false, false, false, false, true), spins.map { e.moving(it, 500.0) })
+        assertEquals(4_000_000, e.time)
     }
 
     @Test

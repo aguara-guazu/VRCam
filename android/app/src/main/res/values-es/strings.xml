@@ -29,14 +29,12 @@
     <string name="offer_yes">Conectar</string>
 
     <!-- Learning the room and the sensors -->
-    <string name="prepare_title">Reconocer la habitación</string>
-    <string name="prepare_text">Mueva el celular despacio, como si filmara la habitación.</string>
-    <string name="prepare_around">Mire hacia ambos lados</string>
+    <string name="prepare_around">Dé una vuelta completa, despacio</string>
+    <string name="prepare_enough">Terminar así</string>
     <string name="prepare_moved">Dé un paso hacia un lado</string>
-    <string name="prepare_matched">Inclínelo, gírelo y ladéelo</string>
-    <string name="prepare_sized">Balancéelo hacia los lados y de arriba abajo</string>
-    <string name="prepare_finishing">Siga apuntando a la habitación un momento.</string>
-    <string name="prepare_finished">Afinando el mapa</string>
+    <string name="prepare_sized">Inclínelo y gírelo con suavidad</string>
+    <string name="prepare_again">Se perdió y empezó de nuevo: más despacio</string>
+    <string name="prepare_finishing">Siga apuntando a la habitación</string>
     <string name="prepare_done">Listo</string>
     <string name="prepare_turning_title">Solo sus giros</string>
     <string name="prepare_turning_text">Este celular no puede saber en qué lugar de la habitación está. Al girarlo gira la cámara; para trasladarse, use la palanca de la pantalla.</string>
@@ -80,9 +78,7 @@
     <string name="place_learn_text">Si ahora el celular mira el código del monitor, la próxima vez bastará con mirarlo. El monitor debe quedar donde está.</string>
     <string name="place_learn">Mostrar el código</string>
     <string name="hint_no_device">Ningún control se mueve. ¿Está encendido?</string>
-    <string name="hint_tilt">Inclínelos hacia arriba y hacia abajo</string>
-    <string name="hint_turn">Gírelos a la izquierda y a la derecha</string>
-    <string name="hint_roll">Gírelos como un volante</string>
+    <string name="hint_move">Inclínelos, gírelos y ladéelos</string>
     <string name="hint_hold_together">Sosténgalos bien juntos</string>
     <string name="failed_title">No funcionó</string>
     <string name="failed_no_device">Ningún control ni rastreador se estaba moviendo.</string>
@@ -158,7 +154,7 @@
     <string name="desktop_view">Vista en PC</string>
     <string name="settings_phone">Celular</string>
     <string name="volume_shoots">Los botones de volumen disparan</string>
-    <string name="shutter_left">Botón de disparo a la izquierda</string>
+    <string name="shutter_left">Acostado, botón de disparo a la izquierda</string>
     <string name="vibration">Vibración</string>
     <string name="keep_photos">Guardar las fotos también en el celular</string>
     <string name="settings_place">Lugar en el juego</string>
@@ -169,6 +165,8 @@
     <string name="place_none">Todavía no</string>
     <string name="learn_room">Reconocer la habitación de nuevo</string>
     <string name="room_camera">Cámara que mira la habitación</string>
+    <string name="settings_advanced">Avanzado</string>
+    <string name="room_camera_auto">Automática</string>
     <string name="use_arcore">Usar ARCore de Google</string>
     <string name="use_arcore_text">VRCam sabe por sí mismo dónde está el celular. Si en este pierde su lugar a menudo, pruebe ARCore.</string>
     <string name="settings_computer">Computadora</string>

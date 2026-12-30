@@ -19,9 +19,11 @@ import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Process
+import java.util.concurrent.atomic.DoubleAccumulator
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.thread
 import kotlin.concurrent.withLock
+import kotlin.math.sqrt
 
 /**
  * The images of a camera for the engine: always with the same focus, as sharp
@@ -55,13 +57,13 @@ class Feed(context: Context, private val lens: Lens, private val listener: Liste
 
     private val manager = context.getSystemService(CameraManager::class.java)
     private val exposure = lens.exposure?.let { Exposure(it, lens.period) }
-    @Volatile private var spin = 0.0
+    private val spin = DoubleAccumulator(::maxOf, 0.0)
     private var watch: Watch? = null
 
-    /** Latest angular speed, so the next frames do not smear during a quick turn. */
+    /** How fast it turns, so the next images do not smear during a quick turn. */
     fun motion(turning: FloatArray) {
         val (x, y, z) = turning
-        spin = kotlin.math.sqrt((x * x + y * y + z * z).toDouble())
+        spin.accumulate(sqrt((x * x + y * y + z * z).toDouble()))
     }
 
     /** Needs the permission to use the camera. */
@@ -318,7 +320,7 @@ class Feed(context: Context, private val lens: Lens, private val listener: Liste
         /** Less time and more amplification than what the camera would choose. */
         private fun decide(now: Facts, light: Double, images: Int) {
             val exposure = exposure ?: return
-            val moved = exposure.moving(spin, lens.focal)
+            val moved = exposure.moving(spin.thenReset, lens.focalSeen)
             if (!own) {
                 // Only once it was tried and went wrong it is left alone.
                 if (odd < 0 || now.exposure <= 0 || now.gain <= 0 || !(now.settled || images > lens.fps / 2) || images < 8) return

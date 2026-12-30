@@ -22,12 +22,12 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -77,7 +77,10 @@ fun upright(phone: Phone): Float {
     return turn
 }
 
-/** The phone is the camera. */
+/**
+ * The phone is the camera. Everything is fixed to its body, as in the camera of any phone, and
+ * only the signs turn: standing up, the shutter is at the foot; lying down, at one end.
+ */
 @Composable
 fun CameraScreen(phone: Phone, act: Act, onSettings: () -> Unit, onPhotos: () -> Unit) {
     val choices by phone.settings.choices.collectAsState()
@@ -97,39 +100,42 @@ fun CameraScreen(phone: Phone, act: Act, onSettings: () -> Unit, onPhotos: () ->
     val target = (phone.values.collectAsState().value["UiTarget"] as? Number)?.toInt()
     LaunchedEffect(target) { if (on && knob?.target != null) Knob.entries.firstOrNull { it.target == target }?.let { knob = it } }
 
-    Row(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)).padding(horizontal = 6.dp)) {
+    Column(
+        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Vertical)).padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         val less = @Composable { SettingsRail(phone, knob, turn, onSettings, { knob = it }) }
         val more = @Composable { ShutterRail(phone, turn, loose, sticky, { stick = !sticky }, onPhotos) }
-        if (choices.left) more() else less()
-        Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.weight(1f).padding(top = 6.dp), Alignment.Center) {
-                Box(
-                    Modifier.aspectRatio(1.5f).onGloballyPositioned {
-                        val at = it.boundsInWindow()
-                        phone.portal.frame = Rect(at.left.roundToInt(), at.top.roundToInt(), at.right.roundToInt(), at.bottom.roundToInt())
-                    },
-                ) {
-                    Touch(phone)
-                    if (choices.grid) Grid()
-                    if (attention == null) {
-                        if (choices.level) Level(phone)
-                        FocusFrame(phone)
+        // Lying down with its top edge at the left, the foot is at the right: who asked for the button at the left has it at the other end.
+        val swapped = choices.left && quarters == 1
+        if (swapped) more() else less()
+        Box(Modifier.weight(1f), Alignment.Center) {
+            Box(
+                Modifier.aspectRatio(1 / 1.5f).onGloballyPositioned {
+                    val at = it.boundsInWindow()
+                    phone.portal.frame = Rect(at.left.roundToInt(), at.top.roundToInt(), at.right.roundToInt(), at.bottom.roundToInt())
+                },
+            ) {
+                Touch(phone)
+                if (choices.grid) Grid()
+                if (attention == null) {
+                    if (choices.level) Level(phone)
+                    FocusFrame(phone)
+                }
+                Curtain(phone)
+                Count(phone, turn)
+                Upright(quarters) {
+                    // They would be one over the other.
+                    androidx.compose.animation.AnimatedVisibility(sticky && knob == null, Modifier.align(Alignment.BottomStart).padding(12.dp), fadeIn(), fadeOut()) {
+                        Stick(phone)
                     }
-                    Curtain(phone)
-                    Count(phone, turn)
-                    Upright(quarters) {
-                        // They would be one over the other.
-                        androidx.compose.animation.AnimatedVisibility(sticky && knob == null, Modifier.align(Alignment.BottomStart).padding(12.dp), fadeIn(), fadeOut()) {
-                            Stick(phone)
-                        }
-                        if (attention != null) Banner(attention, Modifier.align(Alignment.TopCenter).padding(12.dp))
-                        knob?.let { KnobPanel(phone, it, Modifier.align(Alignment.BottomCenter)) }
-                    }
+                    if (attention != null) Banner(attention, Modifier.align(Alignment.TopCenter).padding(12.dp))
+                    knob?.let { KnobPanel(phone, it, Modifier.align(Alignment.BottomCenter)) }
                 }
             }
-            InfoLine(phone, knob, turn, { knob = it })
         }
-        if (choices.left) less() else more()
+        InfoLine(phone, knob, turn, { knob = it })
+        if (swapped) less() else more()
     }
 }
 
@@ -137,33 +143,33 @@ fun CameraScreen(phone: Phone, act: Act, onSettings: () -> Unit, onPhotos: () ->
 private fun SettingsRail(phone: Phone, knob: Knob?, turn: Float, onSettings: () -> Unit, onKnob: (Knob?) -> Unit) {
     val now = now(phone)
     val choices by phone.settings.choices.collectAsState()
-    Column(Modifier.width(56.dp).fillMaxHeight().padding(vertical = 8.dp), Arrangement.SpaceBetween, Alignment.CenterHorizontally) {
-        RoundButton(R.drawable.ic_settings, stringResource(R.string.settings), turn = turn, onClick = onSettings)
-        RoundButton(stringResource(R.string.mode), turn = turn, on = knob == Knob.Mode, onClick = { onKnob(Knob.Mode.takeIf { knob != it }) }) {
-            Words(now.text(Knob.Mode), style = Type.Large, color = it)
-        }
+    Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        RoundButton(R.drawable.ic_peaking, stringResource(R.string.peaking), turn = turn, on = now.flag("Peaking")) { phone.set("Peaking", !now.flag("Peaking")) }
+        RoundButton(R.drawable.ic_selfie, stringResource(R.string.selfie), turn = turn, on = now.flag("Selfie")) { phone.set("Selfie", !now.flag("Selfie")) }
         RoundButton(
             stringResource(R.string.self_timer), turn = turn, on = choices.timer > 0,
             onClick = { phone.prefer { copy(timer = TIMERS[(TIMERS.indexOf(timer) + 1) % TIMERS.size]) } },
         ) {
             if (choices.timer == 0) Sign(R.drawable.ic_timer_off, color = it) else Words("${choices.timer}\"", style = Type.Head, color = it)
         }
-        RoundButton(R.drawable.ic_selfie, stringResource(R.string.selfie), turn = turn, on = now.flag("Selfie")) { phone.set("Selfie", !now.flag("Selfie")) }
-        RoundButton(R.drawable.ic_peaking, stringResource(R.string.peaking), turn = turn, on = now.flag("Peaking")) { phone.set("Peaking", !now.flag("Peaking")) }
+        RoundButton(stringResource(R.string.mode), turn = turn, on = knob == Knob.Mode, onClick = { onKnob(Knob.Mode.takeIf { knob != it }) }) {
+            Words(now.text(Knob.Mode), style = Type.Large, color = it)
+        }
+        RoundButton(R.drawable.ic_settings, stringResource(R.string.settings), turn = turn, onClick = onSettings)
     }
 }
 
 @Composable
 private fun ShutterRail(phone: Phone, turn: Float, loose: Boolean, sticky: Boolean, onStick: () -> Unit, onPhotos: () -> Unit) {
-    Column(Modifier.width(100.dp).fillMaxHeight().padding(vertical = 8.dp), Arrangement.SpaceBetween, Alignment.CenterHorizontally) {
+    Row(Modifier.fillMaxWidth().height(100.dp).padding(horizontal = 12.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Box(Modifier.size(100.dp, 72.dp), Alignment.Center) { LastPhoto(phone, turn, onPhotos) }
+        Shutter(phone)
         Row(Modifier.size(100.dp, 72.dp), Arrangement.Center, Alignment.CenterVertically) {
             if (loose) {
-                RoundButton(R.drawable.ic_center, stringResource(R.string.recenter), turn = turn, onClick = phone::recenter)
                 RoundButton(R.drawable.ic_move, stringResource(R.string.stick), turn = turn, on = sticky, onClick = onStick)
+                RoundButton(R.drawable.ic_center, stringResource(R.string.recenter), turn = turn, onClick = phone::recenter)
             }
         }
-        Shutter(phone)
-        LastPhoto(phone, turn, onPhotos)
     }
 }
 

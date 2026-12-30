@@ -32,14 +32,12 @@
     <string name="offer_yes">Connect</string>
 
     <!-- Learning the room and the sensors -->
-    <string name="prepare_title">Getting to know the room</string>
-    <string name="prepare_text">Move the phone slowly, as if you were filming the room.</string>
-    <string name="prepare_around">Look to both sides</string>
-    <string name="prepare_moved">Take a step to a side</string>
-    <string name="prepare_matched">Tilt, turn and roll it</string>
-    <string name="prepare_sized">Swing it to the sides and up and down</string>
-    <string name="prepare_finishing">Keep pointing at the room for a moment.</string>
-    <string name="prepare_finished">Making the map exact</string>
+    <string name="prepare_around">Turn all the way around, slowly</string>
+    <string name="prepare_enough">Finish now</string>
+    <string name="prepare_moved">Take a step to one side</string>
+    <string name="prepare_sized">Tilt it and turn it gently</string>
+    <string name="prepare_again">It got lost and began again: more slowly</string>
+    <string name="prepare_finishing">Keep pointing at the room</string>
     <string name="prepare_done">Ready</string>
     <string name="prepare_turning_title">Only its turns</string>
     <string name="prepare_turning_text">This phone cannot tell where it is in the room. Turning it turns the camera; to travel, use the stick on the screen.</string>
@@ -83,9 +81,7 @@
     <string name="place_learn_text">If the phone looks at the code on the monitor now, next time looking at it will be enough. The monitor has to stay where it is.</string>
     <string name="place_learn">Show the code</string>
     <string name="hint_no_device">No controller is moving. Is it on?</string>
-    <string name="hint_tilt">Tilt them up and down</string>
-    <string name="hint_turn">Turn them left and right</string>
-    <string name="hint_roll">Roll them like a steering wheel</string>
+    <string name="hint_move">Tilt, turn and roll them</string>
     <string name="hint_hold_together">Hold them firmly together</string>
     <string name="failed_title">It did not work</string>
     <string name="failed_no_device">No controller or tracker was moving.</string>
@@ -161,7 +157,7 @@
     <string name="desktop_view">Desktop view</string>
     <string name="settings_phone">Phone</string>
     <string name="volume_shoots">The volume buttons shoot</string>
-    <string name="shutter_left">Shutter button on the left</string>
+    <string name="shutter_left">Lying down, shutter button on the left</string>
     <string name="vibration">Vibration</string>
     <string name="keep_photos">Keep the photos on the phone too</string>
     <string name="settings_place">Place in the game</string>
@@ -172,6 +168,8 @@
     <string name="place_none">Not yet</string>
     <string name="learn_room">Get to know the room again</string>
     <string name="room_camera">Camera that looks at the room</string>
+    <string name="settings_advanced">Advanced</string>
+    <string name="room_camera_auto">Automatic</string>
     <string name="use_arcore">Use Google’s ARCore</string>
     <string name="use_arcore_text">VRCam tells by itself where the phone is. If on this one it often loses its place, try ARCore.</string>
     <string name="settings_computer">Computer</string>

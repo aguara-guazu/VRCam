@@ -1,6 +1,6 @@
 //! What is known of the room: some of the images, and the points seen in them.
 
-use crate::bundle::{Glimpse, Node, Prior, RIG, Rig};
+use crate::bundle::{Node, Prior, RIG, Rig};
 use crate::geometry::{M2, M23, Nanos, Pose, V2, V3, seconds};
 use crate::image::Pyramid;
 use crate::motion::{Step, Stretch};
@@ -10,6 +10,26 @@ use std::sync::Arc;
 
 pub type KeyId = u32;
 pub type PointId = u32;
+/// Ids are given in order: to tell them apart quickly nothing better is needed.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Plain(u64);
+
+impl std::hash::Hasher for Plain {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        bytes.iter().for_each(|b| self.write_u32(*b as u32));
+    }
+
+    fn write_u32(&mut self, id: u32) {
+        self.0 = (self.0.rotate_left(5) ^ id as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    }
+}
+
+pub type ById = std::hash::BuildHasherDefault<Plain>;
+
 /// Instead of a key, for the points that do not depend on any.
 pub const NONE: KeyId = 0;
 
@@ -264,20 +284,17 @@ impl Map {
 
     /// What is needed to follow the phone.
     pub fn view(&self) -> View {
-        View {
-            rig: self.rig,
-            nodes: self.keys.iter().map(|(id, k)| (*id, k.node)).collect(),
-            marks: self
-                .points
-                .iter()
-                .map(|(id, p)| {
-                    let eye = self.keys.get(&p.host).map_or(p.eye, |k| k.node.eye(&self.rig, self.rig.part(&p.px)).at);
-                    let luck = (p.tally.found + 3) as f32 / (p.tally.tried + 3) as f32;
-                    let known = p.known.max(p.seen.len() as u32) as f32;
-                    Landmark { id: *id, at: p.at, eye, near: p.near, blur: p.blur, faces: p.faces.clone(), normal: p.normal, worth: luck * (1.0 - (-0.35 * known).exp()), settled: p.settled(), senior: self.senior(p) }
-                })
-                .collect(),
-        }
+        let marks: Vec<Landmark> = self
+            .points
+            .iter()
+            .map(|(id, p)| {
+                let eye = self.keys.get(&p.host).map_or(p.eye, |k| k.node.eye(&self.rig, self.rig.part(&p.px)).at);
+                let luck = (p.tally.found + 3) as f32 / (p.tally.tried + 3) as f32;
+                let known = p.known.max(p.seen.len() as u32) as f32;
+                Landmark { id: *id, at: p.at, eye, near: p.near, blur: p.blur, faces: p.faces.clone(), normal: p.normal, worth: luck * (1.0 - (-0.35 * known).exp()), settled: p.settled(), senior: self.senior(p) }
+            })
+            .collect();
+        View::new(self.rig, self.keys.iter().map(|(id, k)| (*id, k.node)).collect(), marks)
     }
 }
 
@@ -312,6 +329,71 @@ pub struct View {
     pub nodes: BTreeMap<KeyId, Node>,
     /// In the order of their ids.
     pub marks: Vec<Landmark>,
+    /// The same, with only what it takes to choose which ones to look for: those
+    /// that promise the most first.
+    pub sketches: Vec<Sketch>,
+    /// From where each of their faces was seen.
+    eyes: Vec<[f32; 3]>,
+}
+
+/// A point, in a few bytes that are next to those of the others: a map has thousands
+/// of them, and with each image all have to be gone through.
+#[derive(Clone, Copy, Debug)]
+pub struct Sketch {
+    pub at: [f32; 3],
+    pub promise: f32,
+    /// Its place in the list of marks.
+    pub index: u32,
+    /// Where its faces begin in the list of eyes, and how many they are.
+    first: u32,
+    count: u16,
+    pub settled: bool,
+}
+
+impl View {
+    pub fn new(rig: Rig, nodes: BTreeMap<KeyId, Node>, marks: Vec<Landmark>) -> View {
+        let mut eyes = Vec::new();
+        let small = |v: V3| [v.x as f32, v.y as f32, v.z as f32];
+        let mut sketches: Vec<Sketch> = marks
+            .iter()
+            .enumerate()
+            .map(|(i, mark)| {
+                let first = eyes.len() as u32;
+                // One that is not known is never the nearest.
+                eyes.extend(mark.faces.iter().map(|f| f.eye.map(|e| e.at).or_else(|| Some(nodes.get(&f.key)?.pose.out(&rig.mount.at))).map_or([f32::NAN; 3], small)));
+                let promise = mark.worth + if mark.settled { 0.5 } else { 0.0 };
+                Sketch { at: small(mark.at), promise, index: i as u32, first, count: mark.faces.len() as u16, settled: mark.settled }
+            })
+            .collect();
+        sketches.sort_by(|a, b| b.promise.total_cmp(&a.promise));
+        View { rig, nodes, marks, sketches, eyes }
+    }
+
+    /// As [`best_face`], for one of the sketches: `at` is where it is now. Only
+    /// if it is less than `most` apart.
+    pub fn best_face(&self, sketch: &Sketch, at: &[f32; 3], eye: &[f32; 3], most: f32) -> Option<(u32, f32)> {
+        let to = |eye: &[f32; 3]| [eye[0] - at[0], eye[1] - at[1], eye[2] - at[2]];
+        let dot = |a: &[f32; 3], b: &[f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        let now = to(eye);
+        let far = dot(&now, &now);
+        let mut best = (u32::MAX, most);
+        for (i, face) in self.eyes[sketch.first as usize..][..sketch.count as usize].iter().enumerate() {
+            let then = to(face);
+            let size = dot(&then, &then);
+            let cos = (dot(&now, &then) / (far * size).sqrt()).clamp(-1.0, 1.0);
+            // An angle is never less than the straight line between its ends, which
+            // takes much less to find out.
+            let least = best.1 * 0.7;
+            if 2.0 - 2.0 * cos > least * least {
+                continue;
+            }
+            let apart = cos.acos() / 0.7 + (far / size).log2().abs() * 0.3;
+            if apart < best.1 {
+                best = (i as u32, apart);
+            }
+        }
+        (best.0 != u32::MAX).then_some(best)
+    }
 }
 
 /// How steps in the image of now become steps in the image of a face, taken by a
@@ -326,10 +408,10 @@ pub fn warp(rig: &Rig, eye: &Pose, at: &V3, normal: Option<&V3>, now: &M23) -> O
     Some(steps(&theirs) * steps(now).try_inverse()?)
 }
 
-/// The face that looks the most like what is seen from `glimpse`, and how
+/// The face that looks the most like what is seen from `eye`, and how
 /// different it is: 1 is about as much as can be compared.
-pub fn best_face<'a>(rig: &Rig, node_of: impl Fn(KeyId) -> Option<&'a Node>, faces: &[Face], at: &V3, glimpse: &Glimpse) -> Option<(usize, f64)> {
-    let now = glimpse.eye.at - at;
+pub fn best_face<'a>(rig: &Rig, node_of: impl Fn(KeyId) -> Option<&'a Node>, faces: &[Face], at: &V3, eye: &V3) -> Option<(usize, f64)> {
+    let now = eye - at;
     let far = now.norm();
     let mut best: Option<(usize, f64)> = None;
     for (i, face) in faces.iter().enumerate() {

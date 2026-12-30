@@ -8,9 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,8 +24,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,9 +46,9 @@ import app.vrcam.phone.Updates
 import app.vrcam.phone.link.LinkState
 import kotlin.math.roundToInt
 
-/** The settings, at the left, over the image. */
+/** The settings, over the image: at the left, or the whole screen with the phone standing up. */
 @Composable
-fun Preferences(phone: Phone, onClose: () -> Unit) {
+fun Preferences(phone: Phone, place: Place, onClose: () -> Unit) {
     var licenses by remember { mutableStateOf(false) }
     BackHandler { if (licenses) licenses = false else onClose() }
     Row(Modifier.fillMaxSize()) {
@@ -56,8 +56,8 @@ fun Preferences(phone: Phone, onClose: () -> Unit) {
             Modifier
                 .fillMaxHeight()
                 .background(Ink.Panel)
-                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Start))
-                .width(420.dp),
+                .windowInsetsPadding(if (place.standing) place.cutout else place.cutout.only(WindowInsetsSides.Left))
+                .then(if (place.standing) Modifier.fillMaxWidth() else Modifier.width(420.dp)),
         ) {
             Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 8.dp, top = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Words(stringResource(if (licenses) R.string.licenses else R.string.settings), Modifier.semantics { heading() }, Type.Title)
@@ -105,6 +105,9 @@ private fun Options(phone: Phone, onClose: () -> Unit, onLicenses: () -> Unit) {
     val now = now(phone)
     var sure by remember { mutableStateOf(false) }
 
+    /** Times that the version was touched. */
+    var touched by rememberSaveable { mutableIntStateOf(0) }
+
     @Composable
     fun InGame(text: Int, name: String) = SwitchRow(stringResource(text), now.flag(name)) { phone.set(name, it) }
 
@@ -151,14 +154,6 @@ private fun Options(phone: Phone, onClose: () -> Unit, onLicenses: () -> Unit) {
             onClose()
             phone.go(Screen.Prepare)
         }
-        val lenses = remember { phone.lenses }
-        if (!choices.arcore && lenses.size > 1) {
-            Words(stringResource(R.string.room_camera), Modifier.padding(top = 10.dp, bottom = 8.dp))
-            // How much each one sees.
-            Choice(lenses.map { it.id to "${it.view.roundToInt()}°" }, choices.lens ?: lenses.first().id, onChoose = phone::lookWith)
-        }
-        SwitchRow(stringResource(R.string.use_arcore), choices.arcore, onChange = phone::useArCore)
-        Words(stringResource(R.string.use_arcore_text), style = Type.Small, color = Ink.Muted)
     }
     Part(R.string.settings_computer) {
         val connected = link == LinkState.Connected
@@ -182,11 +177,22 @@ private fun Options(phone: Phone, onClose: () -> Unit, onLicenses: () -> Unit) {
         }
     }
     Part(R.string.settings_about) {
-        Words(stringResource(R.string.project_page, BuildConfig.VERSION_NAME), Modifier.padding(top = 6.dp))
+        Words(stringResource(R.string.project_page, BuildConfig.VERSION_NAME), Modifier.clickable(remember { MutableInteractionSource() }, null) { touched++ }.padding(vertical = 6.dp))
         Update(phone)
         SwitchRow(stringResource(R.string.updates_alone), choices.updates) { phone.settings.change { copy(updates = it) } }
         Words(stringResource(R.string.arcore_notice), Modifier.padding(top = 6.dp), Type.Small, Ink.Muted)
         Go(stringResource(R.string.licenses), onClick = onLicenses)
+    }
+    // Nobody should need these: they are for a phone where what is chosen alone does not work.
+    if (touched >= 7 || choices.arcore || choices.lens != null) Part(R.string.settings_advanced) {
+        val lenses = remember { phone.lenses }
+        if (!choices.arcore && lenses.size > 1) {
+            Words(stringResource(R.string.room_camera), Modifier.padding(top = 10.dp, bottom = 8.dp))
+            // How much each one sees.
+            Choice(listOf(null to stringResource(R.string.room_camera_auto)) + lenses.map { it.id to "${it.view.roundToInt()}°" }, choices.lens, onChoose = phone::lookWith)
+        }
+        SwitchRow(stringResource(R.string.use_arcore), choices.arcore, onChange = phone::useArCore)
+        Words(stringResource(R.string.use_arcore_text), style = Type.Small, color = Ink.Muted)
         if (BuildConfig.DEBUG) {
             val recording by phone.recording.collectAsState()
             SwitchRow("Development: keep what the camera and the sensors see", recording, onChange = phone::record)

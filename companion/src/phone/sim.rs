@@ -650,7 +650,8 @@ fn run(stop: &AtomicBool, world: &Mutex<World>, head: &Movement, drawn: &dyn Fn(
                 page: page as u8,
                 meter_ev: meter as f32,
                 compensation_ev: compensation as f32,
-                followed: [prop.real("AFX") as f32, prop.real("AFY") as f32],
+                // Touched on a mirror: the strip says it on the image of the lens.
+                followed: [if selfie { 1.0 - prop.real("AFX") } else { prop.real("AFX") } as f32, prop.real("AFY") as f32],
             };
             let row: Vec<u8> = strip::encode(&strip).chunks_exact(3).flat_map(|p| [p[2], p[1], p[0], 255]).collect();
             let at = Area { x: strip::X as u32, y: strip::Y as u32, width: strip::PIXELS as u32, height: strip::ROWS as u32 };

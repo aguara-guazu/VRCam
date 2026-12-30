@@ -13,6 +13,8 @@ class Look(
     val quarters: Int,
     /** Where it was taken from, if that is known. */
     val from: From?,
+    /** What is known of the room, if it is known where in it this was taken. */
+    val marks: Marks? = null,
 ) {
     class From(
         val timeNs: Long,
@@ -28,13 +30,13 @@ class Look(
 
     companion object {
         /** Copies what the camera gives, so that it can be given back at once. */
-        fun of(image: Image, quarters: Int, from: From?): Look {
+        fun of(image: Image, quarters: Int, from: From?, marks: Marks? = null): Look {
             val (width, height) = image.width to image.height
             val (y, u, v) = image.planes
             val gray = plane(y.buffer, y.rowStride, y.pixelStride, width, height)
             val blue = plane(u.buffer, u.rowStride, u.pixelStride, width / 2, height / 2)
             val red = plane(v.buffer, v.rowStride, v.pixelStride, width / 2, height / 2)
-            return Look(Gray(width, height, gray), blue, red, quarters, from)
+            return Look(Gray(width, height, gray), blue, red, quarters, from, marks)
         }
 
         private fun plane(from: ByteBuffer, rowStride: Int, pixelStride: Int, width: Int, height: Int): ByteArray {

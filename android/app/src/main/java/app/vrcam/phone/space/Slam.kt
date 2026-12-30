@@ -24,6 +24,7 @@ internal object SlamNative {
     @JvmStatic external fun image(engine: Long, time: Long, open: Long, pixels: ByteBuffer, stride: Int, width: Int, height: Int, out: DoubleArray): Boolean
     @JvmStatic external fun at(engine: Long, time: Long, out: DoubleArray): Boolean
     @JvmStatic external fun straight(engine: Long, width: Int, pixel: DoubleArray, plain: DoubleArray): Boolean
+    @JvmStatic external fun cloud(engine: Long, lens: FloatArray): IntArray?
     @JvmStatic external fun finish(engine: Long)
     @JvmStatic external fun keep(engine: Long)
     @JvmStatic external fun kept(engine: Long): ByteArray?
@@ -89,9 +90,11 @@ class Slam private constructor(private val engine: Long, private val axes: Axes)
         /** The camera, with the axes of the phone, and with those of its image. */
         val phone: Pose,
         val camera: Pose,
+        /** How many times the map has changed: 0 if it is not known where in it the phone is. */
+        val told: Int,
     )
 
-    private val frame = DoubleArray(19)
+    private val frame = DoubleArray(20)
     private val now = ThreadLocal.withInitial { DoubleArray(13) }
 
     /** What the gyroscope says, as Android gives it. */
@@ -113,7 +116,7 @@ class Slam private constructor(private val engine: Long, private val axes: Axes)
         val at = place(f, 8)
         return Seen(
             Stage.entries[f[0].toInt()], f[1].toInt(), f[2].toInt(), f[3].toInt(), f[4], f[5], f[6], f[7],
-            Pose(at, turn(f, 11, phone(axes))), Pose(at, turn(f, 15, CAMERA)),
+            Pose(at, turn(f, 11, phone(axes))), Pose(at, turn(f, 15, CAMERA)), f[19].toInt(),
         )
     }
 
@@ -141,6 +144,12 @@ class Slam private constructor(private val engine: Long, private val axes: Axes)
             pixels[i] = if (known) one[0].toFloat() else Float.NaN
             pixels[i + 1] = if (known) one[1].toFloat() else Float.NaN
         }
+    }
+
+    /** The points of the room that it holds on to. */
+    fun cloud(): Cloud? {
+        val lens = FloatArray(Cloud.LENS)
+        return SlamNative.cloud(engine, lens)?.let { Cloud(it, lens) }
     }
 
     /** The map is as large as it has to be: from now on it does not change. */

@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -49,6 +51,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -60,6 +63,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -220,13 +224,20 @@ fun Ring(part: Float, modifier: Modifier = Modifier, color: Color = Ink.Accent, 
     ) { content() }
 }
 
+/** A place that is read upright. */
+class Place(
+    /** The phone stands up: it is taller than wide. */
+    val standing: Boolean,
+    /** What the camera of the front takes from each side, as they are read. */
+    val cutout: WindowInsets,
+)
+
 /**
  * It fills the same place turned by quarters, so that what is inside is read upright however
- * the phone is held. It fades out as it was and comes back turned. The content is told if
- * the phone stands up, and the place is then taller than wide.
+ * the phone is held. It fades out as it was and comes back turned.
  */
 @Composable
-fun Upright(quarters: Int, modifier: Modifier = Modifier, content: @Composable BoxScope.(standing: Boolean) -> Unit) {
+fun Upright(quarters: Int, modifier: Modifier = Modifier, content: @Composable BoxScope.(Place) -> Unit) {
     var now by remember { mutableIntStateOf(quarters) }
     val seen = remember { Animatable(1f) }
     LaunchedEffect(quarters) {
@@ -247,7 +258,19 @@ fun Upright(quarters: Int, modifier: Modifier = Modifier, content: @Composable B
                 }
             }
         },
-    ) { content(now % 2 != 0) }
+    ) { content(place(now)) }
+}
+
+@Composable
+private fun place(quarters: Int): Place {
+    val tall = LocalWindowInfo.current.containerSize.run { height > width }
+    val density = LocalDensity.current
+    val cutout = WindowInsets.displayCutout.run {
+        listOf(getLeft(density, LayoutDirection.Ltr), getTop(density), getRight(density, LayoutDirection.Ltr), getBottom(density))
+    }
+    // What is read at the left of something turned once to the right is at the top of the screen.
+    fun side(i: Int) = cutout[(i + quarters) % 4]
+    return Place(tall == (quarters % 2 == 0), WindowInsets(side(0), side(1), side(2), side(3)))
 }
 
 /** A sheet of the app over the image. */

@@ -55,6 +55,9 @@ class Lens(
     /** Focal length of a camera without errors, in pixels of its images. */
     val focal get() = focalX
 
+    /** The same, in pixels of the images as the engine gets them. */
+    val focalSeen get() = focalX / times
+
     /** Whether what moves leaves a streak while the light comes in. */
     val streaks get() = !drawn
 
@@ -80,7 +83,8 @@ class Lens(
                 // used for every frame, so pin the one closest to the default lens.
                 val chosen = physical(manager, logical)
                 val keys = logical.availableCaptureRequestKeys.toSet()
-                val physicalKeys = logical.availablePhysicalCameraRequestKeys.toSet()
+                // Phones whose cameras are not made of others may say nothing here.
+                val physicalKeys = logical.availablePhysicalCameraRequestKeys.orEmpty().toSet()
                 val deviceRates = logical[CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES].orEmpty().toList()
                 chosen?.let { (physical, facts) -> of(device, device, physical, keys, physicalKeys, deviceRates, facts) }
                     ?: of(device, device, null, keys, physicalKeys, deviceRates, logical)
@@ -88,6 +92,12 @@ class Lens(
         } catch (_: CameraAccessException) {
             emptyList()
         }
+
+        /**
+         * The one that sees the most. Beyond a point, what an image gains at its
+         * edges it loses everywhere else, and no lens of a phone draws it well.
+         */
+        fun widest(lenses: List<Lens>) = lenses.filter { it.view < WIDEST && it.fps >= lenses.first().fps }.maxByOrNull { it.view } ?: lenses.first()
 
         private fun physical(manager: CameraManager, logical: CameraCharacteristics): Pair<String, CameraCharacteristics>? {
             val wanted = field(logical)
@@ -228,6 +238,9 @@ class Lens(
             val gains = c[CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE] ?: return null
             return Exposure.Limits(times.lower, times.upper, gains.lower, gains.upper)
         }
+
+        /** Degrees along the long side. */
+        private const val WIDEST = 115.0
 
         /** Diopters: from some 60 centimeters to the end of the room everything is sharp enough. */
         private const val FOCUS = 0.8f

@@ -18,8 +18,10 @@ import app.vrcam.phone.link.Tracking
 import app.vrcam.phone.link.Wire
 import app.vrcam.phone.space.Axes
 import app.vrcam.phone.space.Codes
+import app.vrcam.phone.space.Grip
 import app.vrcam.phone.space.Look
 import app.vrcam.phone.space.Motion
+import app.vrcam.phone.space.Plumb
 import app.vrcam.phone.space.SensorClock
 import app.vrcam.phone.space.Tracker
 import app.vrcam.phone.space.TrackerState
@@ -35,11 +37,6 @@ import kotlinx.coroutines.flow.update
 import org.json.JSONObject
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.math.PI
-import kotlin.math.abs
-import kotlin.math.atan2
-import kotlin.math.hypot
-import kotlin.math.roundToInt
 
 enum class Screen {
     /** Reads the code of the computer. */
@@ -125,7 +122,7 @@ class Phone(private val context: Context) {
     /** Seconds left for the self-timer. */
     val counting = countingNow.asStateFlow()
 
-    /** Quarters of a turn to the right the icons need to be read upright. */
+    /** Quarters of a turn to the right that what is on the screen needs to be read upright, as the phone is held. */
     val upright = uprightNow.asStateFlow()
 
     /** The camera went back to the hand, from the menu of the game. */
@@ -150,6 +147,10 @@ class Phone(private val context: Context) {
     val updates = Updates(context, CoroutineScope(SupervisorJob())) { noticeNow.value = Notice.NewVersion }
 
     private val axes = if (standsUp(context)) Axes.Tall else Axes.Wide
+    private val plumb = Plumb(context, axes, ::leans)
+
+    /** How it is held ([Grip]). Until that is known, as the screen is. */
+    @Volatile private var held: Int? = null
     private val sensing = Tracker(context, axes, Sensing()).apply { settings.tuning?.let(::tune) }
     private var arSaid = Ar.Checking
     val hasSensors get() = sensing.hasSensors
@@ -214,9 +215,17 @@ class Phone(private val context: Context) {
         arrange()
     }
 
-    /** Quarters of a turn the screen is from the phone in landscape with its top at the left. */
     fun screenTurned(rotation: Int) {
-        portal.quarters = rotation - if (axes == Axes.Tall) Surface.ROTATION_90 else Surface.ROTATION_0
+        portal.quarters = Grip.screen(rotation, axes)
+        held?.let { uprightNow.value = (it + portal.quarters).mod(4) }
+    }
+
+    private fun leans(up: V3) {
+        // Joined with a controller it has to be rolled: what is read stays as it was.
+        if (calibrationNow.value?.state == Calibration.State.Moving) return
+        val now = Grip.held(up, held ?: (-portal.quarters).mod(4))
+        held = now
+        uprightNow.value = (now + portal.quarters).mod(4)
     }
 
     // ---- Moving between screens ----
@@ -242,7 +251,8 @@ class Phone(private val context: Context) {
         sensing.tapes = if (on) context.getExternalFilesDir("tapes") else null
     }
 
-    fun lookWith(lens: String) = look { copy(lens = lens) }
+    /** Nothing: the phone chooses. */
+    fun lookWith(lens: String?) = look { copy(lens = lens) }
     fun useArCore(on: Boolean) = look { copy(arcore = on) }
 
     /** What is new in this phone has to learn the room first. */
@@ -284,8 +294,10 @@ class Phone(private val context: Context) {
         sensing.lens = settings.choices.value.lens
         arNow.value = if (sensing.own) Ar.Unneeded else arSaid
         if (sensed) sensing.start(permitted, arSaid == Ar.Ready) else sensing.pause()
+        plumb.on = awake && !(sensed && hasSensors)
         val mark = calibrationNow.value?.looking == true
         sensing.looks = sensed && (screen == Screen.Prepare || screen == Screen.Place && mark)
+        portal.marks = screen == Screen.Prepare
         portal.scene = when {
             screen == Screen.Camera -> Portal.Scene.Game
             scanning || sensing.looks -> Portal.Scene.Phone
@@ -436,13 +448,7 @@ class Phone(private val context: Context) {
             connection?.pose(Wire.pose((motion.time * 1.0e9).toLong(), motion.tracking, motion.pose, motion.velocity, motion.turning))
             if (motion.time - checkedAt < 0.1) return
             checkedAt = motion.time
-            val up = motion.pose.turn.inverse().rotate(V3.UP)
-            // Lying on its back it has no side up: the last one stays.
-            if (hypot(up.x, up.y) < 0.5) return
-            val quarters = atan2(up.x, up.y) / (PI / 2)
-            val now = uprightNow.value
-            val off = abs((quarters - now).mod(4.0).let { if (it > 2) it - 4 else it })
-            if (off > 0.62) uprightNow.value = quarters.roundToInt().mod(4)
+            leans(motion.pose.turn.inverse().rotate(V3.UP))
         }
 
         override fun onSpace(space: Long) {
@@ -454,6 +460,10 @@ class Phone(private val context: Context) {
 
         override fun onState(state: TrackerState) {
             trackerNow.value = state
+        }
+
+        override fun onShort() {
+            main.post { sensing.darken() }
         }
 
         override fun onFailed(arcore: Boolean) {
@@ -521,7 +531,9 @@ class Phone(private val context: Context) {
         val old = calibrationNow.value
         // It was stopped here before it was there.
         if (old == null || old.how != new.how) return
-        calibrationNow.value = new
+        // Only the last seconds count for the companion, but what was done is not taken back.
+        val done = maxOf(old.progress, new.progress)
+        calibrationNow.value = if (new.state == Calibration.State.Moving) new.copy(progress = done) else new
         when (new.state) {
             Calibration.State.Done -> buzz.done()
             Calibration.State.Failed -> buzz.failed()

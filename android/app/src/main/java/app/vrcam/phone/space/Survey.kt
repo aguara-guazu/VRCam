@@ -24,6 +24,10 @@ class Survey {
     /** From 0 to 1. */
     val around get() = ((right - left) / ENOUGH_AROUND).coerceIn(0.0, 1.0)
 
+    /** Where what is left to look at is nearer: -1 at the left, 1 at the right. */
+    var side = 1
+        private set
+
     /** From 0 to 1: all camera/IMU axes were excited enough to calibrate them. */
     val excited get() = (min(min(axes.x, axes.y), axes.z) / ENOUGH_AXIS).coerceIn(0.0, 1.0)
 
@@ -48,6 +52,8 @@ class Survey {
         heading = now
         left = min(left, turned)
         right = max(right, turned)
+        val (toRight, toLeft) = right - turned to turned - left
+        if (abs(toRight - toLeft) > TURNED_BACK) side = if (toRight < toLeft) 1 else -1
     }
 
     fun reset() {
@@ -57,6 +63,7 @@ class Survey {
         right = 0.0
         low = V3(1e9, 1e9, 1e9)
         high = V3(-1e9, -1e9, -1e9)
+        side = 1
         lastTurn = null
         axes = V3.ZERO
     }
@@ -67,8 +74,13 @@ class Survey {
     }
 
     private companion object {
-        /** Radians: about 140 degrees, without getting up from the chair. */
-        const val ENOUGH_AROUND = 2.4
+        /**
+         * Radians: a whole turn, but for what is seen of the beginning when it ends. It
+         * is by coming back to it that the errors of the way are found out and shared.
+         */
+        const val ENOUGH_AROUND = 6.0
+        /** Radians to the other side that are not only the hand. */
+        const val TURNED_BACK = 0.15
         /** Meters. */
         const val ENOUGH_MOVED = 0.45
         /** Radians accumulated around every local axis. */

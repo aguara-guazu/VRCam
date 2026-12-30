@@ -47,12 +47,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.vrcam.phone.Phone
 import app.vrcam.phone.R
+import app.vrcam.phone.space.Grip
 import app.vrcam.phone.space.V3
-import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 /** Touching the image: focus there, follow what is there, and the zoom with two fingers. */
 @Composable
@@ -79,7 +80,8 @@ fun Touch(phone: Phone, modifier: Modifier = Modifier) {
             }
             .pointerInput(Unit) {
                 fun focus(at: Offset, follow: Boolean) {
-                    if (!byHand) phone.focus(at.x / size.width, at.y / size.height, follow)
+                    val (x, y) = Grip.toImage(at.x / size.width, at.y / size.height, phone.portal.quarters)
+                    if (!byHand) phone.focus(x, y, follow)
                 }
                 detectTapGestures(onTap = { focus(it, false) }, onLongPress = { focus(it, true) })
             },
@@ -103,7 +105,8 @@ fun FocusFrame(phone: Phone, modifier: Modifier = Modifier) {
     val live = phone.live.collectAsState().value ?: return
     if (live.af == 2) return
     // A selfie is seen as in a mirror.
-    val at by animateOffsetAsState(Offset(if (live.selfie) 1 - live.x else live.x, live.y), tween(if (live.following) 60 else 160), label = "at")
+    val (x, y) = Grip.toScreen(if (live.selfie) 1 - live.x else live.x, live.y, phone.portal.quarters)
+    val at by animateOffsetAsState(Offset(x, y), tween(if (live.following) 60 else 160), label = "at")
     val color by animateColorAsState(
         when {
             live.locked -> Ink.Good
@@ -140,7 +143,7 @@ fun Level(phone: Phone, modifier: Modifier = Modifier) {
                 lean = Float.NaN
                 continue
             }
-            val angle = Math.toDegrees(atan2(up.x, up.y)).toFloat()
+            val angle = Math.toDegrees(atan2(up.x, up.y)).toFloat() + phone.portal.quarters * 90
             side = (angle / 90).roundToInt() * 90f
             lean = angle - side
         }

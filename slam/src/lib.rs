@@ -13,6 +13,7 @@ pub mod hands;
 pub mod image;
 #[cfg(feature = "android")]
 mod jni;
+mod lanes;
 pub mod live;
 pub mod map;
 pub mod mapper;

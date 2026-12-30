@@ -24,7 +24,6 @@ ICONS = {
     "move": "move",
     "next": "chevron-right",
     "peaking": "highlighter",
-    "phone": "smartphone",
     "save": "download",
     "scan": "scan-qr-code",
     "selfie": "user-round",

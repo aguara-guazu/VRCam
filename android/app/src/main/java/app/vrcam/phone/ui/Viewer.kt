@@ -63,7 +63,8 @@ fun Viewer(phone: Phone, act: Act, onClose: () -> Unit) {
     LaunchedEffect(shot.number, shot.available) { phone.fetch(shot.number) }
 
     // A photo taken with the phone standing up is seen whole without turning it.
-    Upright(quarters, Modifier.background(Ink.Back).windowInsetsPadding(WindowInsets.displayCutout)) { standing ->
+    Upright(quarters, Modifier.background(Ink.Back).windowInsetsPadding(WindowInsets.displayCutout)) { place ->
+        val standing = place.standing
         val about = @Composable { modifier: Modifier ->
             Column(modifier) {
                 Words(shot.caption, style = Type.Value, lines = 1)

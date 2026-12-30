@@ -8,6 +8,7 @@ import java.io.File
 import java.security.SecureRandom
 import kotlin.concurrent.thread
 import kotlin.math.ln
+import kotlin.math.max
 
 /**
  * The tracking engine of the app, with one camera of the phone. The first time it
@@ -40,8 +41,15 @@ class RoomTracker(
     @Volatile var finished = 0.0
         private set
 
-    /** How well it knows the size of things, from 0 to 1: enough to keep the room. */
+    /**
+     * How well it knew the size of things at best, from 0 to 1: enough to keep the
+     * room. What is lost of it by looking away for a moment comes back by itself.
+     */
     @Volatile var sized = 0.0
+        private set
+
+    /** How many times it lost its place for so long that it began again from nothing. */
+    @Volatile var restarts = 0
         private set
 
     /** Where to keep everything it is given, for who develops it. Nothing if it is not wanted. */
@@ -57,6 +65,11 @@ class RoomTracker(
     private var places = 0
     private var failures = 0
     private var dimmed = 0
+    private var short = 0
+
+    /** What it knows of the room, and which of the times that it was told it is. */
+    private var cloud: Cloud? = null
+    private var told = 0
 
     /** The map was asked for, to keep it. */
     private var asked = false
@@ -130,6 +143,10 @@ class RoomTracker(
         learning = if (known != null) Learning.Known else Learning.Going
         places = 0
         dimmed = 0
+        short = 0
+        cloud = null
+        told = 0
+        restarts = 0
         asked = false
         askedNs = 0
         finished = 0.0
@@ -172,16 +189,23 @@ class RoomTracker(
         val time = taken.timeNs + (seen.delay * 1.0e9).toLong()
         val here = seen.stage == Slam.Stage.Moving
         if (here && learning != Learning.Known && (space == 0L || seen.places != places)) {
+            if (places != 0 && learning == Learning.Going) {
+                restarts++
+                sized = 0.0
+            }
             places = seen.places
             space = number()
         }
-        if (learning == Learning.Going) sized = if (here) (ln(ROUGH / seen.doubt) / ln(ROUGH / FINE)).coerceIn(0.0, 1.0) else 0.0
+        if (learning == Learning.Going && here) sized = max(sized, (ln(ROUGH / seen.doubt) / ln(ROUGH / FINE)).coerceIn(0.0, 1.0))
         if (learning == Learning.Finishing) finish(slam, seen)
         if (learning == Learning.Known && here) keep(slam, taken.timeNs)
         if (here) failures = 0
 
         dimmed = if (seen.light < DARK && taken.dark) dimmed + 1 else 0
         val weak = here && seen.good < FEW
+        // Another camera may take more light. Once this one learned something it is late to change.
+        short = if (seen.light < SHORT && taken.dark) short + 1 else 0
+        if (short == lens.fps && (weak || !here || learning == Learning.Going && sized < LITTLE)) listener.onShort()
         val trouble = when {
             dimmed > 10 && (weak || !here) -> Trouble.Dark
             weak -> if (moves(slam, taken.timeNs) > QUICK) Trouble.Fast else Trouble.Plain
@@ -197,9 +221,19 @@ class RoomTracker(
                 Look.From(time, seen.camera, lens.focal.toFloat(), lens.focal.toFloat(), width / 2f, height / 2f, straighten)
             }
             val upright = if (axes == Axes.Tall) 90 else 0
-            listener.onLook(Look.of(image, ((lens.degrees - upright) / 90).mod(4), from))
+            listener.onLook(Look.of(image, ((lens.degrees - upright) / 90).mod(4), from, marks(slam, seen)))
         }
         return seen.light
+    }
+
+    /** What it knows of the room, to be drawn over the image it was seen in. */
+    private fun marks(slam: Slam, seen: Slam.Seen): Marks? {
+        if (seen.told == 0) return null
+        if (seen.told != told) {
+            told = seen.told
+            cloud = slam.cloud()
+        }
+        return cloud?.let { Marks(it, seen.camera, learning) }
     }
 
     private fun finish(slam: Slam, seen: Slam.Seen) {
@@ -261,6 +295,12 @@ class RoomTracker(
         /** Points of the room that are too few to be sure. */
         const val FEW = 25
         const val DARK = 32.0
+
+        /** An image that a camera that takes four times as much light would see well. */
+        const val SHORT = 55.0
+
+        /** Of `sized`: what is lost by beginning again is not much. */
+        const val LITTLE = 0.3
         const val LIGHT = 105.0
 
         /** Radians per second. */

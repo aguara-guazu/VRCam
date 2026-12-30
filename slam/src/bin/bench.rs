@@ -3,7 +3,16 @@
 //!
 //! `slam-bench FOLDER [NAME…] [--out FOLDER] [--sweep SECONDS] [--until SECONDS]
 //! [--noise GYRO,ACCEL,GYRO_DRIFT,ACCEL_DRIFT,SIGHT] [--finish ROUNDS]
-//! [--save-rigs FILE] [--rigs FILE] [--again] [--maps DIR] [--with NAME] [--alone N] [--split PART] [--live SPEED] [--wrong SEED] [--thin N] [--focal TIMES] [--from S] [--light MS]`
+//! [--save-rigs FILE] [--rigs FILE] [--again] [--maps DIR] [--with NAME] [--alone N] [--split PART] [--live SPEED] [--wrong SEED] [--thin N] [--focal TIMES] [--from S] [--light MS]
+//! [--dice SEED] [--every N] [--jobs N] [--csv FILE]`
+//!
+//! What comes out of one pass says little by itself: a hair of difference in one
+//! reading changes which images become keys, and with it all that follows. `--dice 3`
+//! adds to the readings a noise much smaller than what they have, another with each
+//! number: two versions are compared with several of them, never with one.
+//! `--csv FILE` adds there a line for each recording, to put them together.
+//! `--every 2` uses one of each two images. `--jobs 4` goes through that many
+//! recordings at a time: 1 for the times to mean something.
 //!
 //! `--maps DIR` keeps there the maps that `--again` finished. With `--with NAME`,
 //! the recordings only go through the map of that one, kept before (`--with own`:
@@ -69,6 +78,9 @@ use vrcam_slam::tape::{self, Item};
 
 /// Seconds the light came in for, when somebody says so.
 static LIGHT: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
+/// The noise that is added, and one of how many images is used.
+static DICE: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+static EVERY: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
 
 struct Recording {
     images: Vec<f64>,
@@ -110,9 +122,21 @@ fn decode(path: &Path) -> (usize, usize, Vec<u8>) {
 }
 
 impl Recording {
+    fn open(folder: &Path, sweep: f64) -> Recording {
+        let mut r = Recording::whole(folder, sweep);
+        if let Some(seed) = DICE.get() {
+            let mut dice = Dice::new(seed * 7919 + 13);
+            for reading in &mut r.readings {
+                reading.gyro += dice.vector() * 2.0e-4;
+                reading.accel += dice.vector() * 2.0e-3;
+            }
+        }
+        r
+    }
+
     /// The images are kept decoded in one file next to the folder, because
     /// decoding them takes longer than everything else.
-    fn open(folder: &Path, sweep: f64) -> Recording {
+    fn whole(folder: &Path, sweep: f64) -> Recording {
         if folder.extension().is_some_and(|e| e == "tape") {
             return Recording::tape(folder);
         }
@@ -215,6 +239,11 @@ impl Recording {
         Arc::new(Pyramid::new(Image { width, height, data }).lit(self.light[i]))
     }
 
+    /// Those that are used, and when each was taken.
+    fn times(&self) -> impl Iterator<Item = (usize, f64)> {
+        self.images.iter().map(|t| t - self.start).enumerate().step_by(EVERY.get().copied().unwrap_or(1))
+    }
+
     /// Seconds from the first image to the last one.
     fn length(&self) -> f64 {
         self.images.last().map_or(0.0, |t| t - self.start)
@@ -241,6 +270,12 @@ struct Errors {
     own_turn: f64,
     own_median: f64,
     own_worst: f64,
+    own_most: f64,
+    /// Of all the images since the first one it was known in, in how many it is not
+    /// known, and in how many it is and by less than one and two and a half
+    /// centimeters: the errors alone are better the more hard images are given up.
+    lost: f64,
+    near: [f64; 2],
     /// And with the size as well.
     own_sized: f64,
     lag: f64,
@@ -377,6 +412,10 @@ fn measure(found: &[(f64, Option<Pose>)], truth: impl Fn(f64) -> Option<Pose>) -
     places.sort_by(f64::total_cmp);
     e.own_median = places.get(places.len() / 2).copied().unwrap_or(0.0);
     e.own_worst = places.last().copied().unwrap_or(0.0);
+    e.own_most = places.get(places.len() * 95 / 100).copied().unwrap_or(0.0);
+    let part = |count: usize| count as f64 / found.len().max(1) as f64 * 100.0;
+    e.lost = part(found.iter().filter(|f| f.1.is_none()).count());
+    e.near = [10.0, 25.0].map(|most| part(places.iter().filter(|p| **p < most).count()));
     e.own_sized = rms(far(&sized).iter().map(|m| m.1 * 1000.0));
     e.size = sized.size;
     e.lag = own.lag * 1000.0;
@@ -432,8 +471,8 @@ fn follow(engine: &mut Engine, r: &Recording, until: f64) -> (Vec<(f64, Option<P
     // The camera too: where it is in the phone is learned meanwhile.
     let mut path = Vec::new();
     let (mut keys, mut lost, mut first, mut took, mut slowest) = (0, 0, None, 0.0, 0.0f64);
-    let mut good = Vec::new();
-    for (i, t) in r.images.iter().map(|t| t - r.start).enumerate() {
+    let (mut good, mut followed) = (Vec::new(), Vec::new());
+    for (i, t) in r.times() {
         if t > until {
             break;
         }
@@ -441,11 +480,16 @@ fn follow(engine: &mut Engine, r: &Recording, until: f64) -> (Vec<(f64, Option<P
             engine.reading(r.readings[next]);
             next += 1;
         }
+        let moving = engine.stage() == Stage::Moving;
         let begin = std::time::Instant::now();
         let outcome = engine.image(nanos(t), r.image(i));
         let time = begin.elapsed().as_secs_f64() * 1000.0;
         took += time;
         slowest = slowest.max(time);
+        // A phone looks for the place in another thread.
+        if moving {
+            followed.push(time);
+        }
         let Some(o) = outcome else { continue };
         keys += o.new_key as usize;
         if o.stage == Stage::Moving {
@@ -459,9 +503,11 @@ fn follow(engine: &mut Engine, r: &Recording, until: f64) -> (Vec<(f64, Option<P
         }
     }
     good.sort();
+    followed.sort_by(f64::total_cmp);
+    let of = |part: f64| followed.get((followed.len() as f64 * part) as usize).copied().unwrap_or(f64::NAN);
     let text = format!(
-        "from {:.2} s, {lost} images lost, {keys} new keys, {} points seen; image {:.1} ms, the slowest {:.0} ms",
-        first.unwrap_or(f64::NAN), good.get(good.len() / 2).unwrap_or(&0), took / r.images.len() as f64, slowest
+        "from {:.2} s, {lost} images lost, {keys} new keys, {} points seen; image {:.1} ms, the slowest {:.0} ms; to follow it {:.1} ms, 95 % under {:.1}",
+        first.unwrap_or(f64::NAN), good.get(good.len() / 2).unwrap_or(&0), took / r.images.len() as f64, slowest, of(0.5), of(0.95)
     );
     // The app says where the camera is, and not the sensors: how far one is from
     // the other gets better known meanwhile.
@@ -497,6 +543,7 @@ fn live(folder: &Path, until: f64, speed: f64, rigs: Option<&Path>) -> (String, 
     let end = until.min(r.length());
     let (mut found, mut ahead): (Vec<(f64, Option<Pose>)>, Vec<(f64, Option<Pose>)>) = Default::default();
     let (mut skipped, mut took, mut slowest, mut lost, mut keys) = (0, 0.0, 0.0f64, 0, 0);
+    let (mut sure, mut surest) = (f64::NAN, f64::INFINITY);
     std::thread::scope(|s| {
         s.spawn(|| {
             for reading in r.readings.iter().take_while(|r| r.t <= nanos(end + 0.1)) {
@@ -515,7 +562,7 @@ fn live(folder: &Path, until: f64, speed: f64, rigs: Option<&Path>) -> (String, 
                 }
             }
         });
-        for (i, t) in r.images.iter().map(|t| t - r.start).enumerate().take_while(|(_, t)| *t <= end) {
+        for (i, t) in r.times().take_while(|(_, t)| *t <= end) {
             // What the camera takes to give it.
             wait(t + 0.03);
             if now() > t + 0.03 + 0.05 {
@@ -529,6 +576,10 @@ fn live(folder: &Path, until: f64, speed: f64, rigs: Option<&Path>) -> (String, 
             slowest = slowest.max(time);
             let Some(o) = outcome else { continue };
             keys += o.new_key as usize;
+            surest = surest.min(o.doubt);
+            if o.doubt < 0.0045 {
+                sure = sure.min(t);
+            }
             if o.stage == Stage::Moving {
                 found.push((t, Some(o.state.pose)));
             } else if !found.is_empty() {
@@ -548,7 +599,7 @@ fn live(folder: &Path, until: f64, speed: f64, rigs: Option<&Path>) -> (String, 
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
     let text = format!(
-        "from {:.1} s, {} images, {skipped} left out, {lost} lost, {keys} keys, {:.1} ms each, the slowest {slowest:.0} ms; asked at any moment {:.2} mm, median {:.2}, worst {:.1}, {:.3}°; finished in {:.1} s{}",
+        "from {:.1} s, {} images, {skipped} left out, {lost} lost, {keys} keys, {:.1} ms each, the slowest {slowest:.0} ms; sure of the size at {sure:.1} s, doubt {surest:.4}; asked at any moment {:.2} mm, median {:.2}, worst {:.1}, {:.3}°; finished in {:.1} s{}",
         found.first().map_or(f64::NAN, |f| f.0), found.len(), took / (r.images.len() as f64), other.own, other.own_median, other.own_worst, other.own_turn, begin.elapsed().as_secs_f64(), if live.engine(|e| e.broken) { ", BROKEN" } else { "" }
     );
     (name, errors, text)
@@ -669,7 +720,7 @@ fn run(folder: &Path, out: Option<&Path>, sweep: f64, bad: Option<u64>, focal: f
     let mut lines = String::from("t,x,y,z,tried,good,key,stage,doubt,vague\n");
     let (mut times, mut keys) = (Vec::new(), Vec::new());
     let mut started = None;
-    for (i, t) in r.images.iter().map(|t| t - r.start).enumerate().filter(|(_, t)| *t >= from) {
+    for (i, t) in r.times().filter(|(_, t)| *t >= from) {
         if t > until {
             break;
         }
@@ -705,6 +756,8 @@ fn run(folder: &Path, out: Option<&Path>, sweep: f64, bad: Option<u64>, focal: f
         if o.stage == Stage::Moving {
             started = started.or(Some(t));
             found.push((t, Some(o.state.pose)));
+        } else if started.is_some() {
+            found.push((t, None));
         }
         let p = o.state.pose.at;
         let _ = writeln!(lines, "{t:.4},{:.5},{:.5},{:.5},{},{},{},{},{:.4},{:.5}", p.x, p.y, p.z, o.tried, o.good, o.new_key as u8, o.stage as u8, o.doubt, o.vague);
@@ -799,6 +852,7 @@ fn main() {
     let (mut noise, mut trace, mut finish) = (Noise::default(), None, 0);
     let (mut save, mut rigs, mut again) = (None, None, false);
     let mut single = None;
+    let (mut jobs, mut csv) = (usize::MAX, None::<PathBuf>);
     let (mut maps, mut with, mut split, mut speed, mut bad, mut thin, mut focal, mut from) = (None::<PathBuf>, None::<String>, None, None, None, 1, 1.0, 0.0);
     while let Some(arg) = args.next() {
         let mut value = || args.next().expect("a value");
@@ -807,6 +861,10 @@ fn main() {
             "--light" => LIGHT.set(value().parse::<f64>().unwrap() * 1.0e-3).unwrap(),
             "--focal" => focal = value().parse().unwrap(),
             "--from" => from = value().parse().unwrap(),
+            "--dice" => DICE.set(value().parse().unwrap()).unwrap(),
+            "--every" => EVERY.set(value().parse().unwrap()).unwrap(),
+            "--jobs" => jobs = value().parse().unwrap(),
+            "--csv" => csv = Some(PathBuf::from(value())),
             "--thin" => thin = value().parse().unwrap(),
             "--wrong" => bad = Some(value().parse().unwrap()),
             "--sweep" => sweep = value().parse().unwrap(),
@@ -835,10 +893,8 @@ fn main() {
         names.sort();
     }
     if let Some(speed) = speed {
-        let results: Vec<(String, Errors, String)> = std::thread::scope(|s| {
-            let all: Vec<_> = names.iter().map(|n| (root.join(n), rigs.clone())).map(|(f, r)| s.spawn(move || live(&f, until, speed, r.as_deref()))).collect();
-            all.into_iter().zip(&names).filter_map(|(t, n)| t.join().map_err(|_| eprintln!("{n} failed")).ok()).collect()
-        });
+        let results = several(&names, jobs, |n| live(&root.join(n), until, speed, rigs.as_deref()));
+        note(csv.as_deref(), "live", results.iter().map(|r| (r.0.as_str(), &r.1)));
         show(results.iter().map(|r| (r.0.as_str(), r.1)));
         results.iter().for_each(|r| println!("{}: {}", r.0, r.2));
         return;
@@ -849,18 +905,15 @@ fn main() {
             names.iter().for_each(|n| println!("{n}: {}", alone(&root.join(n), &map(n), noise, step)));
             return;
         }
-        let results: Vec<(String, Errors, String)> = std::thread::scope(|s| {
-            let all: Vec<_> = names.iter().map(|n| (root.join(n), map(n), out.clone())).map(|(f, m, o)| s.spawn(move || through(&f, &m, o.as_deref(), until, noise, split))).collect();
-            all.into_iter().zip(&names).filter_map(|(t, n)| t.join().map_err(|_| eprintln!("{n} failed")).ok()).collect()
-        });
+        let results = several(&names, jobs, |n| through(&root.join(n), &map(n), out.as_deref(), until, noise, split));
+        note(csv.as_deref(), with, results.iter().map(|r| (r.0.as_str(), &r.1)));
         show(results.iter().map(|r| (r.0.as_str(), r.1)));
         results.iter().for_each(|r| println!("{}: {}", r.0, r.2));
         return;
     }
-    let results: Vec<Result> = std::thread::scope(|s| {
-        let all: Vec<_> = names.iter().map(|n| (root.join(n), out.clone(), rigs.clone(), maps.clone())).map(|(f, o, r, m)| s.spawn(move || run(&f, o.as_deref(), sweep, bad, focal, from, thin, until, noise, trace, finish, r.as_deref(), again, m.as_deref(), split))).collect();
-        all.into_iter().zip(&names).filter_map(|(t, n)| t.join().map_err(|_| eprintln!("{n} failed")).ok()).collect()
-    });
+    let results = several(&names, jobs, |n| run(&root.join(n), out.as_deref(), sweep, bad, focal, from, thin, until, noise, trace, finish, rigs.as_deref(), again, maps.as_deref(), split));
+    note(csv.as_deref(), "new", results.iter().map(|r| (r.name.as_str(), &r.errors)));
+    note(csv.as_deref(), "again", results.iter().filter_map(|r| Some((r.name.as_str(), r.again.as_ref()?))));
     if let Some(file) = save {
         let line = |r: &Result| std::iter::once(r.name.clone()).chain(r.rig.iter().map(|x| format!("{x:.8}"))).collect::<Vec<_>>().join(",");
         std::fs::write(file, results.iter().map(line).collect::<Vec<_>>().join("\n")).unwrap();
@@ -873,6 +926,37 @@ fn main() {
     for r in &results {
         println!("{}: {}", r.name, r.log);
     }
+}
+
+/// Goes through the recordings, some at a time. One that fails does not stop the others.
+fn several<T: Send>(names: &[String], jobs: usize, work: impl Fn(&str) -> T + Sync) -> Vec<T> {
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let done: Vec<std::sync::Mutex<Option<T>>> = names.iter().map(|_| std::sync::Mutex::new(None)).collect();
+    std::thread::scope(|s| {
+        for _ in 0..jobs.clamp(1, names.len().max(1)) {
+            s.spawn(|| {
+                while let Some(i) = Some(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)).filter(|i| *i < names.len()) {
+                    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| work(&names[i]))) {
+                        Ok(result) => *done[i].lock().unwrap() = Some(result),
+                        Err(_) => eprintln!("{} failed", names[i]),
+                    }
+                }
+            });
+        }
+    });
+    done.into_iter().filter_map(|d| d.into_inner().unwrap()).collect()
+}
+
+/// Adds a line for each recording to a table.
+fn note<'a>(to: Option<&Path>, how: &str, rows: impl Iterator<Item = (&'a str, &'a Errors)>) {
+    let Some(to) = to else { return };
+    let mut text = if to.exists() { String::new() } else { String::from("how,name,dice,ape,own,median,p95,worst,turn,lost,near10,near25,size,sized\n") };
+    for (name, e) in rows {
+        let dice = DICE.get().copied().unwrap_or(0);
+        let _ = writeln!(text, "{how},{name},{dice},{:.4},{:.4},{:.4},{:.4},{:.4},{:.5},{:.4},{:.3},{:.3},{:.5},{:.4}", e.ape, e.own, e.own_median, e.own_most, e.own_worst, e.own_turn, e.lost, e.near[0], e.near[1], e.size, e.own_sized);
+    }
+    use std::io::Write as _;
+    std::fs::OpenOptions::new().create(true).append(true).open(to).unwrap().write_all(text.as_bytes()).unwrap();
 }
 
 fn show<'a>(rows: impl Iterator<Item = (&'a str, Errors)>) {

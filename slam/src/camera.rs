@@ -16,6 +16,8 @@ pub enum Lens {
 pub const CURVE: usize = 8;
 /// How many they are.
 const KNOTS: usize = 9;
+/// How many come out of [`Camera::sketch`].
+pub const SKETCH: usize = 26;
 /// How many numbers describe a camera.
 pub const NUMBERS: usize = CURVE + KNOTS;
 
@@ -160,6 +162,23 @@ impl Camera {
             return (by, 0.0);
         }
         (more / r, (by - more / r) / (r * r))
+    }
+
+    /// What it takes to draw something over the image, whatever its size is: the
+    /// focal lengths and the center, as parts of it; the four of the lens; how
+    /// far the curve goes, and what it adds at that many steps on the way there.
+    /// It is only for the lenses that are `Plain`, as those of phones.
+    pub fn sketch(&self) -> [f32; SKETCH] {
+        let n = &self.numbers;
+        let (w, h) = (self.width as f64, self.height as f64);
+        let mut out = [0.0; SKETCH];
+        let start = [n[0] / w, n[1] / h, (n[2] + 0.5) / w, (n[3] + 0.5) / h, n[4], n[5], n[6], n[7], self.span];
+        let steps = SKETCH - start.len();
+        let curve = (0..steps).map(|i| self.curve(self.span * i as f64 / (steps - 1) as f64).0);
+        for (to, from) in out.iter_mut().zip(start.into_iter().chain(curve)) {
+            *to = from as f32;
+        }
+        out
     }
 
     /// [`Camera::project`], and how it changes with the point.
@@ -325,6 +344,26 @@ mod tests {
             c.measure();
             c
         })
+    }
+
+    /// As the app does it when it draws over the image: see `Stars.kt`.
+    #[test]
+    fn a_sketch_is_enough_to_draw_over_the_image() {
+        let camera = cameras()[0];
+        let s = camera.sketch().map(|v| v as f64);
+        for i in 0..400 {
+            let px = V2::new((i % 20) as f64 * 33.5 + 1.0, (i / 20) as f64 * 25.0 + 1.0);
+            let ray = camera.ray(&px);
+            let (x, y) = (ray.x / ray.z, ray.y / ray.z);
+            let r = x * x + y * y;
+            let bend = 1.0 + r * (s[4] + r * s[5]);
+            let (u, v) = (x * bend + 2.0 * s[6] * x * y + s[7] * (r + 2.0 * x * x), y * bend + s[6] * (r + 2.0 * y * y) + 2.0 * s[7] * x * y);
+            let at = (u.hypot(v) / s[8]).min(1.0) * 16.0;
+            let k = at.min(15.0) as usize;
+            let more = 1.0 + s[9 + k] + (s[10 + k] - s[9 + k]) * (at - k as f64);
+            let seen = V2::new((u * more * s[0] + s[2]) * 640.0 - 0.5, (v * more * s[1] + s[3]) * 480.0 - 0.5);
+            assert!((seen - px).norm() < 0.1, "{px} {seen}");
+        }
     }
 
     #[test]
