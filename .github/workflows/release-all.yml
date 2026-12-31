@@ -1,0 +1,26 @@
+# Everything in one release: a tag `v1.2.3` puts together the installer, the APK
+# and the Unity package that the other three workflows already published, and
+# marks it as the latest one. It is where people download from: the README links
+# to these names, so they do not carry the version.
+#
+# The apps do not look here for their updates: each one looks for its own tag.
+name: Release everything
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash tools/release/publish-all.sh
+        env:
+          GH_TOKEN: ${{ github.token }}

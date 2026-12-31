@@ -233,7 +233,7 @@ Commands, `{"do": …}`:
 | `hello` | `model` | the first one |
 | `clock` | `offset` | nanoseconds from the clock of the phone to the one of the computer |
 | `delay` | `ms` | from when an image leaves the computer until it is seen, twice a second |
-| `camera`, `video` | `on` | take or give back the camera; send the image or not |
+| `camera`, `video` | `on`; and `touch` and `spanish`, with `camera` | take or give back the camera; send the image or not. `touch`: whether the screen of the prop answers to being touched meanwhile. Without it, it does not. `spanish`: the language of the app is Spanish, and so are the texts of that screen meanwhile |
 | `key` | | a key frame is needed |
 | `space` | `id` | the number of the space of the poses that follow |
 | `set` | `name`, `value` | a parameter of the prop, of a list of allowed ones |
@@ -261,17 +261,57 @@ Events, `{"is": …}`:
 
 ### The two screens
 
-What is changed on the phone is seen on the screen of the prop, and the other way round:
-the settings, the focus and also what only has to do with the screen.
+The screen of the prop is the one of the app: the same parts, in the same places, with
+the same texts and the same letters. The app is the model. The measures are in dp in
+both, 360 across; the ones of the prop are in `Editor/VRCamSpec.cs` and reach its shader
+and its contacts from there, and its texts are drawn from the `strings.xml` of the app
+(`tools/dev/make-labels.py`). A change of a screen of the app has its other half there.
+
+What is done on one is seen at once on the other: the settings of the camera, the focus,
+and also what only has to do with the screen.
 
 | On the phone | On the prop |
 | --- | --- |
-| the dial that is open | `UiTarget`: what the slider moves |
+| what is open | `UiOpen`: 0 nothing, 1 to 6 a dial, 7 the modes, 8 the settings, 9 the photo (`Phone.open`, `Spec.Dials`) |
+| how far the settings were scrolled | `UiScroll`, in thousands of dp. The first three parts of the settings are in the same order in both; the app has more under them |
+| which way it is held | `UiTurn`: the quarters its signs are turned, and one more. 0: nobody says it, and the prop reads it by itself |
+| what it has to say | `UiSay`: the number of the message (`Attention.say`, `MESSAGES` in `make-labels.py`) |
+| the stick, without a headset | `UiMove`: 0 there is no need of it, 1 the buttons are there, 2 it is open. The prop writes 3 to ask for the camera in front of the avatar, and the app answers with 1 or 2 |
+| how much of the photo was read | `UiRead`, which the companion writes |
 | self-timer | `Timer`. The prop counts and shoots, whoever starts it; the phone shows `TimerLeft`, and `Count` stops it |
-| grid | `UiGrid` |
-| level | `UiDisp`: 1, the detailed view, has the level, and always the grid and the histogram too |
+| what is hidden for being near | `Near`: 0 nothing, 1 to 3 what is closer than 5, 10 or 20 cm |
+| grid, level, button that shoots at the left | `UiGrid`, `UiLevel`, `UiLeft` |
+| steady camera, volume buttons, vibration, photos kept | `UiSteady`, `UiButtons`, `UiVibrate`, `UiKeep` |
+| the credits, over the image when there is nothing else to say | `Credits`, which the other players receive too: they read them on the screen on standby. The license asks to keep the switch and the message ([`LICENSE.md`](../Assets/VRCam/LICENSE.md), part 4) |
 
-When the phone takes the camera, what was chosen on the phone counts.
+When the phone takes the camera, what was chosen on the phone counts. The exception is
+what belongs to the camera and not to the phone, as `Near`, `Credits` or the zoom: that stays as it is.
+
+The app does not listen to a parameter for half a second after changing it (`Phone.QUIET`):
+what arrives meanwhile is the echo of its own changes. The prop puts away what the app was
+showing a second after phone mode ends, and not at once, because the companion turns it off
+for a moment to freeze the stage closer.
+
+Not on the prop: the parts of the settings that are only of the phone (its place, the
+computer, the version), the notices, and the photos before the last one.
+
+The screen of the prop does not answer to being touched meanwhile (`UiTouch`): the
+hand of the avatar is where the phone is held, and its fingers would press things.
+Whoever wants it turns it on, in the app or in the menu of the prop, and that is
+remembered. When the camera goes back to the hand, `UiTouch` is again as it was, and so is
+the language of the screen (`Lang`), also if the companion was closed in between: what
+they were is kept in `vrcam-phone.json`.
+
+### Steady camera
+
+An option of the app, off by default. The place that goes to the computer, and with
+which the image is turned, is not the one of the hand but one that follows it with a
+spring (`space/Steady.kt`): soft with what the hand shakes, firmer the farther it
+stays behind, and without going past. With recordings of hands of the
+ZJU-SenseTime data set it leaves between a third and a sixth of the shaking, and
+arrives a third of a second after the hand. It is only between the engine and the
+link: the engine never sees it, and neither do the calibration and the survey of the
+room.
 
 ### Pace
 

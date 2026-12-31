@@ -17,8 +17,22 @@ The three parts are published on their own. A tag starts the workflow, which bui
 - A tag that is not the one of the version in the files stops the workflow (`check-tag.sh`).
 - The notes are the commits that touched that part since its version before (`publish.sh`). They can be edited on GitHub afterwards.
 - *Run workflow*, in the Actions tab, does everything except publishing.
+- Those three releases are where the apps look for their updates. People download from the one with everything, below.
 - The names of the tags and of the files are what the apps look for: changing them leaves the versions that are already installed without updates.
 - Before a version of the camera, run `python tools/release/release.py --prop` and `tools/release/check-package.sh` with the package and the manifest it leaves in `dist/`: the workflow does not open Unity.
+
+### The release with everything
+
+The README links to the *latest* release, which carries the three files with names that never change: `VRCam.unitypackage`, `VRCamCompanion-Setup.exe` and `VRCam.apk`. Once the parts that changed are published:
+
+1. Add a section `## 1.2.3` to [`CHANGELOG.md`](../../CHANGELOG.md), written for whoever uses VRCam, and commit it.
+2. `git tag v1.2.3 && git push origin v1.2.3`
+
+The workflow (`publish-all.sh`) takes the files of the version each part has in that commit, checks them and publishes them together. It builds nothing: a part that is not published yet stops it. **After publishing one part, publish this one too**, or the links of the README keep giving the version before. `GITHUB_REF_NAME=v1.2.3 DRY_RUN=1 bash tools/release/publish-all.sh` leaves everything in `out/` without publishing.
+
+### Who can publish
+
+Two rulesets of the repository (*Settings → Rules*) let only its owner write to `main` and create, move or delete tags. The workflows only publish from a tag.
 
 The apps look for the versions without identifying themselves, so this only works while the repository is public: in a private one GitHub answers 404 and they find nothing.
 
@@ -33,10 +47,11 @@ What follows is another way of delivering it, for a store: the camera and the ap
 | File | What it is for |
 | --- | --- |
 | `release.py` | Puts together the folder and the zip that are delivered |
-| `check-tag.sh`, `publish.sh`, `fetch_packages.py` | What the workflows of `.github/workflows` use |
+| `check-tag.sh`, `publish.sh`, `publish-all.sh`, `fetch_packages.py` | What the workflows of `.github/workflows` use |
 | `make_unitypackage.py` | Builds the Unity package without opening Unity. `release.py` uses it |
 | `zip-readme.txt` | The `README.txt` of the zip: what each file is and the steps, in the three languages |
-| `extras/` | Optional. Whatever is in it goes into the zip as it is: the terms of use, for example |
+| `licenses.py` | Writes the texts of the licenses that travel with the companion and with the app for Android. To be run when `LICENSE-NONCOMMERCIAL.md` or the packages of the companion change; with `--check` it only says whether they are up to date |
+| `extras/` | Optional. Whatever is in it goes into the zip as it is |
 | `check-package.sh` | Imports the Unity package into a project that never had VRCam and checks it there |
 | `VRCamReleaseCheck.cs` | The check itself. The script copies it to the clean project |
 
@@ -56,6 +71,7 @@ dist/VRCam-<version>/
     VRCam-<version>.unitypackage          the camera, for Unity
     VRCamCompanion-Setup-<version>.exe    the installer of the app
     Guide.en.html  Guide.es.html  Guide.ja.html
+    LICENSE-Companion.txt  LICENSE-Camera.md
     README.txt
     SHA256SUMS.txt
 dist/VRCam-<version>.zip                  that folder, zipped: what is uploaded to the store
@@ -95,7 +111,6 @@ What it does not cover: the installation window itself (the check calls the same
 
 ## Still open before selling
 
-- **Terms of use.** The license is not defined. When there is a text, it goes in `extras/` with a name that starts with `TERMS` or `LICENSE`.
 - **Who publishes the app**, and whether the installer and the app are signed (see "Installing" in [`companion/README.md`](../../companion/README.md)).
 - **The Japanese texts** were not reviewed by a native speaker: the menu, the app, the installer, the guide and `zip-readme.txt`.
 - The guides have no images.

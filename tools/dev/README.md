@@ -7,10 +7,12 @@ They are not part of the package that is distributed. They live outside `Assets`
 | `unity-test.sh` | Tests the prop in Unity without a window, on a temporary copy of the project |
 | `VRCamDevTest.cs` | The test itself. The script copies it to `Assets/VRCam/Editor/Dev` of the temporary copy |
 | `VRCamPhoneTest.cs` | The one of phone mode, which can be run on its own |
+| `VRCamScreenTest.cs` | The ones of the screen: its drawing, and what it answers to the pen. Each can be run on its own |
 | `sync_meta.py` | Takes the Unity identifiers (`.meta`) of the real project to the copy. `unity-test.sh` uses it |
 | `apply-generated.py` | Takes the prefab and the files the test generated in the copy to the real project |
 | `make-android-icons.py` | Turns the icons of Lucide that the app for Android uses into its format |
 | `phone-vectors.py` | Writes the messages and keys that both ends of the link with the phone are tested against. Needs `cryptography` |
+| `make-labels.py` | Draws the texts of the screen, from the `strings.xml` of the app for Android and the Roboto font. Needs `uharfbuzz` and the font, which is not in the project: the script says where it is |
 | `make-icons.py` | Draws the icons of the screen and of the expression menu, from the files of Lucide in `icons/lucide` and its own table |
 | `check_dng.py` | Lists the tags of a DNG and checks that LibRaw opens it. Needs `numpy`, `tifffile` and `rawpy` |
 | `vrchat_sim.py` | Simulated VRChat, to test the OSCQuery connection without opening the game. Needs `dnspython` |
@@ -50,6 +52,10 @@ cargo test --test phone_strip
 ```
 
 Without that variable, `phone_strip` still runs the shader of the strip, with the software renderer of Windows, and reads what it draws. It does not need Unity.
+
+`unity-test.sh screen` draws the screen by itself, with every dial, the settings, the messages and the stick, in the four ways of holding the phone, and leaves the images (`ui_*.png`) in `testout-screen`, at three pixels per dp: the size of a screenshot of a phone 1,080 pixels wide, to put them side by side. `unity-test.sh touch` moves a pen of its own over the animator: every control, every row of the settings, the dials from one end to the other, in every way of holding it, and what must not answer.
+
+The parts can run at the same time, each on a copy of the project of its own: `VRCAM_TEST_PROJECT` says where it is.
 
 What the test does not cover: the window itself (it would take the focus from whoever is using the computer) and how VRChat shows each language in its menu.
 
@@ -169,20 +175,20 @@ powershell -File companion\installer\build.ps1 -DevTest
 python tools/dev/installer_test.py companion\installer\dist\VRCamCompanion-Setup-<version>-devtest.exe companion\target\release\vrcam-companion.exe WORK_FOLDER
 ```
 
-The variant (the `!ifdef DEV_TEST` block of `vrcam-companion.nsi`) installs in the folder given with `/D=`, records in `HKCU\Software\VRCamCompanionInstallerTest` (the test deletes that key at the end), leaves the shortcut in the installation folder and, instead of `netsh`, runs the command of the `VRCAM_TEST_NETSH` environment variable: a program that writes down the arguments it receives. Everything runs with `/S`, without opening windows ([options of an NSIS installer](https://nsis.sourceforge.io/Docs/Chapter3.html)).
+The variant (the `!ifdef DEV_TEST` block of `vrcam-companion.nsi`) installs in the folder given with `/D=`, records in `HKCU\Software\VRCamCompanionInstallerTest` (the test deletes that key at the end), leaves the shortcut in the installation folder and, instead of `netsh` and `regsvr32`, runs the commands of the `VRCAM_TEST_NETSH` and `VRCAM_TEST_REGSVR32` environment variables: a program that writes down the arguments it receives. Everything runs with `/S`, without opening windows ([options of an NSIS installer](https://nsis.sourceforge.io/Docs/Chapter3.html)).
 
-The test makes 29 checks:
+The test makes 35 checks:
 
-- **New installation, in Japanese** (`/LANG=ja`): the files, the data it records, the language it leaves for the app and the commands for `netsh`, with their exact arguments (it removes the previous rules and adds the new ones).
-- **Update with the app open**: the installer asks it to close with the `VRCamCompanion.Quit` window message, replaces it, does not duplicate the rules and keeps the language of the previous installation.
-- **Uninstallation with the app open**: nothing is left in the folder, the rules, the language record and the start with Windows entry of that installation are removed, and the configuration stays as it was.
+- **New installation, in Japanese** (`/LANG=ja`): the files, the data it records, the language it leaves for the app and the commands for `netsh`, with their exact arguments (it removes the previous rules and adds the new ones) and for `regsvr32`, which adds the virtual camera.
+- **Update with the app open**, and with the library of the virtual camera open in another program, which goes on with the one it had: the installer asks it to close with the `VRCamCompanion.Quit` window message, replaces it, does not duplicate the rules and keeps the language of the previous installation.
+- **Uninstallation with the app open**: nothing is left in the folder, the virtual camera, the rules, the language record and the start with Windows entry of that installation are removed, and the configuration stays as it was.
 - **A start entry of another copy** of the app: it stays as it was.
 - **A `netsh` that fails**: the installation finishes anyway.
 - **Language**: without `/LANG` it records one of the three, and `/LANG=es` changes the one of an installation.
 
 The class of the window, the closing message and the name of the start entry are repeated in `vrcam-companion.nsi` and in the code (`gui.rs`, `autostart.rs`); the registry key and value of the language, in `vrcam-companion.nsi` and `i18n.rs`. If they change on one side, this test fails.
 
-What it does not cover: that the real `netsh` accepts the rules, the copy to "Program Files", the list of installed apps, the warnings of Windows about an unsigned installer, and the pages of the installer in each language, starting with the language dialog, which a silent installation does not show. For that the real installer has to be run.
+What it does not cover: that the real `netsh` accepts the rules and the real `regsvr32` adds the camera, the copy to "Program Files", the list of installed apps, the warnings of Windows about an unsigned installer, and the pages of the installer in each language, starting with the language dialog, which a silent installation does not show. For that the real installer has to be run.
 
 ### The OSCQuery connection against a simulated VRChat
 

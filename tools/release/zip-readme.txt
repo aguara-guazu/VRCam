@@ -11,6 +11,8 @@ In this folder
   VRCam-{version}.unitypackage         The camera. It goes on your avatar, in Unity.
   VRCamCompanion-Setup-{version}.exe   VRCam Companion: the Windows app that saves the photos.
   Guide.en.html                    The user guide. It opens in your browser.
+  LICENSE-Camera.md, LICENSE-Companion.txt
+                                   What you may do with the camera and with the app.
   SHA256SUMS.txt                   Checksums of these files.
 
 Your avatar project needs, added with the VRChat Creator Companion:
@@ -43,6 +45,8 @@ En esta carpeta
   VRCam-{version}.unitypackage         La cámara. Va en el avatar, en Unity.
   VRCamCompanion-Setup-{version}.exe   VRCam Companion: la aplicación de Windows que guarda las fotos.
   Guide.es.html                    La guía de uso. Se abre en el navegador.
+  LICENSE-Camera.md, LICENSE-Companion.txt
+                                   Qué se puede hacer con la cámara y con la aplicación.
   SHA256SUMS.txt                   Sumas de comprobación de estos archivos.
 
 El proyecto del avatar necesita, agregados con VRChat Creator Companion:
@@ -75,6 +79,8 @@ Windowsアプリが付属します。
   VRCam-{version}.unitypackage         カメラ本体。Unityでアバターに導入します。
   VRCamCompanion-Setup-{version}.exe   VRCam Companion：写真を保存するWindowsアプリ。
   Guide.ja.html                    ユーザーガイド。ブラウザーで開きます。
+  LICENSE-Camera.md, LICENSE-Companion.txt
+                                   カメラとアプリの利用条件（英語）。
   SHA256SUMS.txt                   各ファイルのチェックサム。
 
 アバターのプロジェクトには、VRChat Creator Companionで次を追加してください。

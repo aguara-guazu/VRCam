@@ -444,7 +444,8 @@ namespace VRCam.ReleaseCheck
                 ? descriptor.expressionParameters.parameters.Where(parameter => parameter.name.StartsWith("VRCam/", StringComparison.Ordinal)).ToList()
                 : new List<VRCExpressionParameters.Parameter>();
             int synced = parameters.Where(parameter => parameter.networkSynced).Sum(parameter => VRCExpressionParameters.TypeCost(parameter.valueType));
-            Say(parameters.Count > 0 && synced == 9, name + ": " + parameters.Count + " VRCam/ parameters, " + synced + " synced bits (the guide says 9)");
+            Say(parameters.Count > 0 && synced == 10, name + ": " + parameters.Count + " VRCam/ parameters, " + synced + " synced bits (the guide says 10)");
+            Say(entries.Count == 1 && HasToggle(entries[0].subMenu, "VRCam/Credits"), name + ": the menu has the switch of the credits, which the license asks to keep");
 
             AnimatorController fx = null;
             foreach (var layer in descriptor.baseAnimationLayers)
@@ -468,6 +469,14 @@ namespace VRCam.ReleaseCheck
                 .ToList();
             Say(lost == 0 && leftovers.Count == 0, name + ": the other two menus and the samples of the editor do not reach the uploaded avatar" + First(leftovers));
             UnityEngine.Object.DestroyImmediate(clone);
+        }
+
+        // Whether a switch for `parameter` is in the menu or in one of the menus it opens.
+        static bool HasToggle(VRCExpressionsMenu menu, string parameter)
+        {
+            return menu != null && menu.controls.Any(control =>
+                control.type == VRCExpressionsMenu.Control.ControlType.Toggle && control.parameter != null && control.parameter.name == parameter
+                || control.type == VRCExpressionsMenu.Control.ControlType.SubMenu && HasToggle(control.subMenu, parameter));
         }
 
         static float Distance(GameObject prop, string part, Transform bone)

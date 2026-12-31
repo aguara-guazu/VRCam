@@ -25,6 +25,8 @@ jobs:
           lfs: true
       - run: cargo test --locked
         working-directory: companion
+      - name: The licenses that travel with it are up to date
+        run: python tools/release/licenses.py --check
 
   build:
     runs-on: windows-latest
@@ -61,6 +63,11 @@ jobs:
           $said = (Get-ItemProperty $key).DisplayVersion
           if ($said -ne $env:VERSION) { throw "It says that it installed $said." }
           if (-not (Get-NetFirewallRule -DisplayName "VRCam Companion (phone)")) { throw "The firewall rules are missing." }
+          $class = "{9FCB7FEC-0A87-4FEF-93C0-6615F85E3D2D}"
+          $camera = (Get-ItemProperty "HKLM:\Software\Classes\CLSID\$class\InprocServer32")."(default)"
+          if (-not (Test-Path $camera)) { throw "The virtual camera is missing." }
+          $cameras = "HKLM:\Software\Classes\CLSID\{860BB310-5D01-11D0-BD3B-00A0C911CE86}\Instance\$class"
+          if ((Get-ItemProperty $cameras).FriendlyName -ne "VRCam") { throw "Windows does not list the virtual camera." }
         env:
           VERSION: ${{ steps.version.outputs.version }}
       - uses: actions/upload-artifact@v7

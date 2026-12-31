@@ -73,6 +73,10 @@ PAGE = """<!DOCTYPE html>
 """
 
 
+# What the zip carries of the licenses: the one of the app and the one of the camera.
+LICENSES = [("companion/installer/LICENSE.txt", "LICENSE-Companion.txt"), ("Assets/VRCam/LICENSE.md", "LICENSE-Camera.md")]
+
+
 def run(*command, cwd=ROOT):
     return subprocess.run(command, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace")
 
@@ -212,15 +216,14 @@ def main():
         render_guide(lang, source, os.path.join(folder, "Guide.%s.html" % lang))
     write_readme(number, os.path.join(folder, "README.txt"))
 
+    for source, target in LICENSES:
+        shutil.copy2(os.path.join(ROOT, source), os.path.join(folder, target))
+
     extras = os.path.join(HERE, "extras")
-    carried = []
     if os.path.isdir(extras):
         for each in sorted(os.listdir(extras)):
             if os.path.isfile(os.path.join(extras, each)) and not each.startswith("."):
                 shutil.copy2(os.path.join(extras, each), folder)
-                carried.append(each)
-    if not any(each.upper().startswith(("TERMS", "LICENSE")) for each in carried):
-        notes.append("no terms of use in the package: put them in tools/release/extras, with a name that starts with TERMS or LICENSE")
 
     files = sorted(each for each in os.listdir(folder) if each != "SHA256SUMS.txt")
     with open(os.path.join(folder, "SHA256SUMS.txt"), "w", encoding="utf-8", newline="\n") as handle:

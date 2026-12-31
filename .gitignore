@@ -78,3 +78,7 @@ crashlytics-build.properties
 # Python
 __pycache__/
 *.pyc
+
+# tools/release/publish-all.sh
+/out/
+/notes.tmp

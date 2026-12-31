@@ -331,7 +331,17 @@ namespace VRCam.EditorTools.Dev
             Set(animator, Spec.P("Phone"), 1f);
             run(4);
             Check("again, the stage is where the avatar is now: " + F((stage.position - root.transform.position).magnitude * 1000f) + " mm", (stage.position - root.transform.position).magnitude < 1e-4f);
+            // The stage is brought closer in a moment (`Mode::Renewing` in the companion
+            // app): what is open on the screen is only put away after a second.
             Set(animator, Spec.P("Phone"), 0f);
+            run(24);
+            bool waits = stateIs("VRCam Phone", "Was a real phone") && (mount.position - at(Spec.AnchorR).position).magnitude < 1e-4f;
+            Set(animator, Spec.P("Phone"), 1f);
+            run(4);
+            Check("a moment without phone mode does not put away what is open", waits && stateIs("VRCam Phone", "Real phone"));
+            Set(animator, Spec.P("Phone"), 0f);
+            run(70);
+            Check("a second later it does", stateIs("VRCam Phone", "In the hand"));
 
             // The others: the prop stays in the hand.
             Set(animator, "IsLocal", 0f);

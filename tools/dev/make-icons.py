@@ -13,7 +13,7 @@ line 2 units wide, round at its ends and at its corners. Most of them come
 from Lucide (https://lucide.dev, ISC license; the files used are in
 `tools/dev/icons/lucide` with their license). The ones Lucide does not have
 (the mark of the phone, the tripod, the rotation lock, the exposure
-compensation, the views of the screen) are drawn here the same way, and the
+compensation, the level) are drawn here the same way, and the
 ones that are camera notation (P, A, S, M, ISO, AF-S, the seconds of the
 self-timer, the megapixels) are set in the font of the screen.
 
@@ -27,9 +27,9 @@ little heavier where they are small.
 In the menu, what is a thing is white and what is camera notation is amber,
 the color the screen uses for the values.
 
-The font is the one of make-labels.py: Aileron SemiBold, public domain
-(CC0 1.0), https://dotcolon.net/font/aileron . It is not part of this project:
-download it and give its path.
+The font of the menu is Aileron SemiBold, public domain (CC0 1.0),
+https://dotcolon.net/font/aileron . It is not part of this project: download it
+and give its path.
 
 Needs Pillow with FreeType, and numpy.
 """
@@ -66,6 +66,8 @@ NL = chr(10)
 # VRCamSpec.cs. The menu looks for the icon of each one by its number.
 SENSORS = ((1620, 1080), (2160, 1440), (2700, 1800), (3240, 2160), (3840, 2560))
 TIMER_SECONDS = (3, 5, 10, 20, 30)
+# The distances of what is hidden near the lens, in centimeters (Spec.Near).
+NEAR = (5, 10, 20)
 NUMBER = re.compile(r"[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?")
 
 
@@ -445,62 +447,61 @@ SCREEN, MENU_ONLY, BOTH = "screen", "menu", "both"
 
 
 def icons():
-    ring = C(12, 12, 10)
     watch = [P("M10 2h4"), C(12, 14, 8)]
     megapixels = T("MP", 4.4, 12, 18.2, 20.0, 0.12)
     table = [
         # The phone itself: the three lenses of its back, and its lamp.
         ("Mark", [R(3, 3, 18, 18, 5.5), C(8.5, 8.3, 2), C(8.5, 15.7, 2), C(15.6, 12, 2)], [D(15.8, 6.4, 1.1)], BOTH),
-        # The keys of the panel and the marks over the image.
-        # What the first key shows: the image with its data, with all of it, or alone.
-        ("ViewData", [R(3, 5, 18, 14, 2), P("M7 15h10")], [], SCREEN),
-        ("ViewDetail", [R(3, 5, 18, 14, 2), P("M7 15h10"), P("M7 10h5")], [], SCREEN),
-        ("ViewClean", [R(3, 5, 18, 14, 2)], [], SCREEN),
-        ("Menu", [L("layout-grid")], [], BOTH),
+        # The buttons of the screen: the same ones, from the same files, as
+        # the app for phones (android/app/src/main/res/drawable).
         ("Selfie", [L("user-round")], [], BOTH),
-        ("Play", [L("play")], [], SCREEN),
-        ("Lock", [L("lock")], [], SCREEN),
+        ("Close", [L("x")], [], SCREEN),
+        ("Back", [L("arrow-left")], [], SCREEN),
+        ("Save", [L("download")], [], SCREEN),
+        ("Share", [L("share-2")], [], SCREEN),
+        ("Move", [L("move")], [], SCREEN),
+        ("Center", [L("locate-fixed")], [], SCREEN),
         # The camera.
-        ("Focus", [L("focus")], [], BOTH),
-        ("Spot", [L("crosshair")], [], BOTH),
+        ("Focus", [L("focus")], [], MENU_ONLY),
+        ("Spot", [L("crosshair")], [], MENU_ONLY),
         ("Peaking", [L("highlighter")], [], BOTH),
-        ("AutoIso", [L("wand-sparkles")], [], SCREEN),
-        ("Timer", [L("timer")], [], BOTH),
-        ("TimerOff", [L("timer-off")], [], MENU_ONLY),
-        ("Zoom", [L("zoom-in")], [], BOTH),
-        ("Shutter", [L("gauge")], [], BOTH),
-        ("Aperture", [L("aperture")], [], BOTH),
-        ("Film", [L("film")], [], SCREEN),
-        ("Exposure", [R(3, 3, 18, 18, 2), P("M19.5 4.5 4.5 19.5"), P("M6 8.5h5"), P("M8.5 6v5"), P("M13 15.5h5")], [], BOTH),
-        ("Distance", [L("ruler")], [], BOTH),
-        ("Light", [L("sun")], [], BOTH),
-        ("Grid", [L("grid-3x3")], [], BOTH),
+        ("Timer", [L("timer")], [], MENU_ONLY),
+        ("TimerOff", [L("timer-off")], [], BOTH),
+        ("Zoom", [L("zoom-in")], [], MENU_ONLY),
+        ("Shutter", [L("gauge")], [], MENU_ONLY),
+        ("Aperture", [L("aperture")], [], MENU_ONLY),
+        ("Exposure", [R(3, 3, 18, 18, 2), P("M19.5 4.5 4.5 19.5"), P("M6 8.5h5"), P("M8.5 6v5"), P("M13 15.5h5")], [], MENU_ONLY),
+        ("Distance", [L("ruler")], [], MENU_ONLY),
+        ("Light", [L("sun")], [], MENU_ONLY),
+        ("Grid", [L("grid-3x3")], [], MENU_ONLY),
+        # The horizon across the screen.
+        ("Level", [C(12, 12, 10), P("M6 12h3"), P("M15 12h3"), P("M11 12h2")], [], MENU_ONLY),
+        # The hand shakes; the camera goes straight.
+        ("Steady", [P("M2 7.5c1.7-3.4 3.3-3.4 5 0s3.3 3.4 5 0 3.3-3.4 5 0 3.3 3.4 5 0"), P("M2 17h20")], [], MENU_ONLY),
         ("Shoot", [L("camera")], [], MENU_ONLY),
-        ("Pasm", [], [T("P", 7.4, 7.1, 6.9, None, 0.12), T("A", 7.4, 16.9, 6.9, None, 0.12), T("S", 7.4, 7.1, 17.1, None, 0.12), T("M", 7.4, 16.9, 17.1, None, 0.12)], BOTH),
+        ("Pasm", [], [T("P", 7.4, 7.1, 6.9, None, 0.12), T("A", 7.4, 16.9, 6.9, None, 0.12), T("S", 7.4, 7.1, 17.1, None, 0.12), T("M", 7.4, 16.9, 17.1, None, 0.12)], MENU_ONLY),
         # The phone.
-        ("Tripod", [R(8, 3, 8, 5.5, 1.5), P("M12 8.5V21"), P("M12 12.5 6 21"), P("M12 12.5 18 21")], [], BOTH),
+        ("Tripod", [R(8, 3, 8, 5.5, 1.5), P("M12 8.5V21"), P("M12 12.5 6 21"), P("M12 12.5 18 21")], [], MENU_ONLY),
         ("Pin", [L("pin")], [], MENU_ONLY),
-        ("GripHold", [L("grab")], [], BOTH),
-        ("GripFree", [L("rotate-3d")], [], BOTH),
-        ("TurnLock", [L("rotate-cw"), R(8.5, 11.5, 7, 5.5, 1.2), P("M10 11.5V10a2 2 0 0 1 4 0v1.5")], [], BOTH),
-        ("LeftHand", [L("hand")], [], BOTH),
-        ("Silent", [L("volume-x")], [], BOTH),
-        ("Sensor", [L("cpu")], [], BOTH),
-        ("Monitor", [L("monitor")], [], BOTH),
-        ("VrcCamera", [L("video")], [], BOTH),
-        ("Settings", [L("settings")], [], MENU_ONLY),
+        ("GripHold", [L("grab")], [], MENU_ONLY),
+        ("GripFree", [L("rotate-3d")], [], MENU_ONLY),
+        ("TurnLock", [L("rotate-cw"), R(8.5, 11.5, 7, 5.5, 1.2), P("M10 11.5V10a2 2 0 0 1 4 0v1.5")], [], MENU_ONLY),
+        ("LeftHand", [L("hand")], [], MENU_ONLY),
+        ("Silent", [L("volume-x")], [], MENU_ONLY),
+        ("Sensor", [L("cpu")], [], MENU_ONLY),
+        ("Monitor", [L("monitor")], [], MENU_ONLY),
+        ("VrcCamera", [L("video")], [], MENU_ONLY),
+        ("Settings", [L("settings")], [], BOTH),
         # The screen.
         ("Interface", [L("smartphone")], [], MENU_ONLY),
+        # A phone lying down, with the button that shoots at its left.
+        ("ShutterLeft", [R(2, 6, 20, 12, 2.5)], [D(7, 12, 2.4)], MENU_ONLY),
         # A real phone in the place of the prop.
         ("Phone", [R(4, 2, 10, 20, 2), P("M9 18h.01"), P("M17.5 8.8a5 5 0 0 1 0 6.4"), P("M20.2 6.2a9 9 0 0 1 0 11.6")], [], MENU_ONLY),
-        ("Data", [L("info")], [], BOTH),
-        ("Frame", [L("scan")], [], BOTH),
-        ("Slider", [L("sliders-vertical")], [], BOTH),
-        ("ShutterButton", [ring, D(12, 12, 5.6)], [], BOTH),
-        ("ModeButton", [ring], [T("M", 9.0, 12, 12, None, 0.16)], BOTH),
-        ("Touch", [L("pointer")], [], BOTH),
-        ("Language", [L("languages")], [], BOTH),
-        ("Power", [L("power")], [], BOTH),
+        ("Touch", [L("pointer")], [], MENU_ONLY),
+        ("Language", [L("languages")], [], MENU_ONLY),
+        ("Credits", [L("info")], [], MENU_ONLY),
+        ("Power", [L("power")], [], MENU_ONLY),
         # Camera notation, for the menu.
         ("ModeP", [], [T("P", 14.0, 12.4, 12, None, 0.1)], MENU_ONLY),
         ("ModeA", [], [T("A", 14.0, 12, 12, None, 0.1)], MENU_ONLY),
@@ -512,6 +513,13 @@ def icons():
         ("AfC", [L("scan")], [T("AF-C", 5.0, 12, 12, 13.6, 0.12)], MENU_ONLY),
         ("Mf", [L("scan")], [T("MF", 5.6, 12, 12, 13.6, 0.1)], MENU_ONLY),
     ]
+    # What is closer to the lens than a line is hidden, and how far the line is.
+    lens = [P("M7 7.5a6 6 0 0 1 0 9")]
+    table.append(("Near", lens + [P("M13 3v2.5"), P("M13 9v2"), P("M13 14v2"), P("M13 18.5V21")], [D(18.5, 12, 2.4)], MENU_ONLY))
+    centimeters = T("CM", 4.4, 12, 18.2, 20.0, 0.12)
+    table.append(("NearOff", [P("M2.5 12c2.2-4.2 5.5-6.3 9.5-6.3s7.3 2.1 9.5 6.3c-2.2 4.2-5.5 6.3-9.5 6.3S4.7 16.2 2.5 12z"), C(12, 12, 2.8)], [], MENU_ONLY))
+    for reach in NEAR:
+        table.append(("Near%d" % reach, [centimeters], [T(str(reach), 8.4, 12, 8.4, 20.4, 0.12)], MENU_ONLY))
     for seconds in TIMER_SECONDS:
         table.append(("Timer%d" % seconds, watch, [T(str(seconds), 6.6, 12, 14, 10.4, 0.12)], MENU_ONLY))
     table.append(("SensorAuto", [megapixels], [T("AUTO", 6.2, 12, 8.6, 20.4, 0.12)], MENU_ONLY))
@@ -565,7 +573,7 @@ def import_settings(shaders):
             ("  alphaUsage: 2", "  alphaUsage: 1"),
             ("  alphaIsTransparency: 0", "  alphaIsTransparency: 1"),
             ("  textureType: 10", "  textureType: 0"),
-            ("    buildTarget: DefaultTexturePlatform" + NL + "    maxTextureSize: 1024", "    buildTarget: DefaultTexturePlatform" + NL + "    maxTextureSize: %d" % MENU),
+            ("    buildTarget: DefaultTexturePlatform" + NL + "    maxTextureSize: 2048", "    buildTarget: DefaultTexturePlatform" + NL + "    maxTextureSize: %d" % MENU),
             ("    textureFormat: -1" + NL + "    textureCompression: 0", "    textureFormat: -1" + NL + "    textureCompression: 1")):
         if menu.count(old) != 1:
             sys.exit("TEX-VRCam-Labels.png.meta is not as expected: " + old.strip())
@@ -643,6 +651,10 @@ def main():
     identify(os.path.join(folder, "LUCIDE-LICENSE.txt"))
 
     lines = [
+        "// VRCam, by aguara-guazu and contributors",
+        "// https://github.com/aguara-guazu/VRCam",
+        "// Under the VRCam Prefab License: Assets/VRCam/LICENSE.md. Keep this notice.",
+        "//",
         "// Generated by tools/dev/make-icons.py. Do not edit by hand.",
         "//",
         "// Where each icon of the screen is in TEX-VRCam-Icons.png. The texture",

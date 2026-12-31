@@ -15,9 +15,10 @@ namespace VRCam.EditorTools.Dev
 {
     // Development test: builds the prefab, simulates frames by hand and saves
     // images and pages to review outside Unity. It is not part of the package.
-    public static class VRCamDevTest
+    public static partial class VRCamDevTest
     {
-        static string OutDir { get { return Path.GetFullPath(Path.Combine(Application.dataPath, "..", "testout")); } }
+        static string outFolder = "testout";
+        static string OutDir { get { return Path.GetFullPath(Path.Combine(Application.dataPath, "..", outFolder)); } }
         static readonly StringBuilder Report = new StringBuilder();
         static float clock = 100f;
 
@@ -31,16 +32,11 @@ namespace VRCam.EditorTools.Dev
 
         public static void Run()
         {
-            int code = 0;
-            try
+            Batch("testout", () =>
             {
-                Directory.CreateDirectory(OutDir);
-                foreach (var old in Directory.GetFiles(OutDir))
-                {
-                    File.Delete(old);
-                }
-                VRCamBuilder.BuildBatch();
                 ShaderTest();
+                ScreenTest();
+                TouchTest();
                 RenderTest();
                 TrailTest();
                 PatchTest();
@@ -59,6 +55,24 @@ namespace VRCam.EditorTools.Dev
                 AssetDatabase.SaveAssets();
                 var clean = AssetDatabase.LoadAssetAtPath<Material>(Spec.Generated + "/Materials/MAT-VRCam-Pipeline-S" + Spec.DefaultSensor + ".mat");
                 Log("rebuilt material: _Shutter " + F(clean.GetFloat("_Shutter")) + " _Aperture " + F(clean.GetFloat("_Aperture")) + " _Mode " + F(clean.GetFloat("_Mode")) + " _Full " + F(clean.GetFloat("_Full")));
+            });
+        }
+
+        // Builds the prop and does something with it, on its own in Unity: the
+        // report and the images go to `folder`, beside the project.
+        static void Batch(string folder, Action what)
+        {
+            int code = 0;
+            outFolder = folder;
+            try
+            {
+                Directory.CreateDirectory(OutDir);
+                foreach (var old in Directory.GetFiles(OutDir))
+                {
+                    File.Delete(old);
+                }
+                VRCamBuilder.BuildBatch();
+                what();
             }
             catch (Exception e)
             {
@@ -536,52 +550,13 @@ namespace VRCam.EditorTools.Dev
             SaveLcd(lcd, file, turned ? 2 : 0);
         }
 
-        // The screen, as it is on the body. `quarters` saves it as it is seen
-        // with the body turned that many quarter turns clockwise.
+        // The screen, as it is seen with the body turned `quarters` quarter
+        // turns clockwise from how the right hand holds it lying down.
         static void SaveLcd(Material lcd, string file, int quarters = 0)
         {
-            bool turned = quarters != 0;
-            int width = Mathf.RoundToInt(Spec.ScreenW * 5f);
-            int height = Mathf.RoundToInt(Spec.ScreenH * 5f);
-            var target = new RenderTexture(width, height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
-            // The corners of the glass are cut: there, the body shows.
-            var before = RenderTexture.active;
-            RenderTexture.active = target;
-            GL.Clear(true, true, new Color(0.02f, 0.02f, 0.02f, 1f));
-            RenderTexture.active = before;
-            Graphics.Blit(null, target, lcd);
-            if (!turned)
-            {
-                SavePng(target, file);
-            }
-            else
-            {
-                var previous = RenderTexture.active;
-                RenderTexture.active = target;
-                var texture = new Texture2D(width, height, TextureFormat.RGBA32, false, false);
-                texture.ReadPixels(new Rect(0, 0, width, height), 0, 0);
-                RenderTexture.active = previous;
-                var pixels = texture.GetPixels32();
-                int w = width;
-                int h = height;
-                for (int q = 0; q < (quarters % 4 + 4) % 4; q++)
-                {
-                    pixels = Quarter(pixels, w, h);
-                    int swap = w;
-                    w = h;
-                    h = swap;
-                }
-                if (w != width)
-                {
-                    UnityEngine.Object.DestroyImmediate(texture);
-                    texture = new Texture2D(w, h, TextureFormat.RGBA32, false, false);
-                }
-                texture.SetPixels32(pixels);
-                texture.Apply();
-                File.WriteAllBytes(Path.Combine(OutDir, file), texture.EncodeToPNG());
-                UnityEngine.Object.DestroyImmediate(texture);
-            }
-            target.Release();
+            var texture = ReadLcd(lcd, (5 - quarters) % 4, 0f, 2f);
+            File.WriteAllBytes(Path.Combine(OutDir, file), texture.EncodeToPNG());
+            UnityEngine.Object.DestroyImmediate(texture);
         }
 
         static void RenderTest()
@@ -875,66 +850,6 @@ namespace VRCam.EditorTools.Dev
             }
             SaveLcd(lcd, "lcd_8_back.png");
 
-            // ---- The touch panel, with the values the animator would write ----
-            lcd.SetFloat("_UiMenu", 1f);
-            lcd.SetFloat("_UiTarget", 1f);
-            lcd.SetFloat("_UiPress", Spec.PressTile(Spec.TilePeaking));
-            SaveLcd(lcd, "lcd_9_menu.png");
-            LogLcdCost(lcd, "quick menu open");
-            // The second page, with the orientation locked and the slider on the light of the scene.
-            lcd.SetFloat("_UiMenu", 2f);
-            lcd.SetFloat("_TurnLock", 1f);
-            lcd.SetFloat("_UiTarget", Spec.TargetLight);
-            lcd.SetFloat("_UiPress", Spec.PressTile(Spec.TileSensor));
-            SaveLcd(lcd, "lcd_30_menu_phone.png");
-            // The third page, with the pen on the tile of the language.
-            lcd.SetFloat("_UiMenu", 3f);
-            lcd.SetFloat("_UiPress", Spec.PressTile(Spec.TileLang));
-            SaveLcd(lcd, "lcd_38_menu_screen.png");
-            lcd.SetFloat("_UiMenu", 2f);
-            lcd.SetFloat("_UiPress", Spec.PressTile(Spec.TileSensor));
-            // The texts of the screen come from a texture: every material of
-            // the screen has it, and the two languages do not draw the same.
-            {
-                var screens = Enumerable.Range(1, Spec.Sensors.Length).Select(n => SensorMaterial("LCD", n))
-                    .Concat(new[] { StandbyMaterial() }).ToArray();
-                bool bound = screens.All(m => m.GetTexture("_VRCamLabels") != null);
-                Log((bound ? "ok    " : "WRONG ") + "the " + screens.Length + " materials of the screen have the texture of the texts");
-                if (!bound)
-                {
-                    throw new Exception("A material of the screen has no texts.");
-                }
-                bool iconsBound = screens.All(m => m.GetTexture("_VRCamIcons") != null);
-                Log((iconsBound ? "ok    " : "WRONG ") + "the " + screens.Length + " materials of the screen have the texture of the icons");
-                if (!iconsBound)
-                {
-                    throw new Exception("A material of the screen has no icons.");
-                }
-                var grid = new Vector2[60 * 40];
-                for (int i = 0; i < grid.Length; i++)
-                {
-                    grid[i] = new Vector2(Spec.PanelW + (i % 60 + 0.5f) * Spec.ImageW / 60f, (i / 60 + 0.5f) * Spec.ScreenH / 40f);
-                }
-                lcd.SetFloat("_Lang", 0f);
-                var english = LcdDots(lcd, grid);
-                lcd.SetFloat("_Lang", 1f);
-                var spanish = LcdDots(lcd, grid);
-                SaveLcd(lcd, "lcd_35_menu_phone_es.png");
-                lcd.SetFloat("_UiMenu", 1f);
-                SaveLcd(lcd, "lcd_36_menu_es.png");
-                lcd.SetFloat("_Lang", 0f);
-                int differ = Enumerable.Range(0, grid.Length).Count(i => Mathf.Abs(english[i].g - spanish[i].g) > 0.1f);
-                Log((differ > 5 ? "ok    " : "WRONG ") + "the menu in English and in Spanish differ at " + differ + " of " + grid.Length + " points of the screen");
-                if (differ <= 5)
-                {
-                    throw new Exception("The screen does not change its texts with the language.");
-                }
-            }
-            lcd.SetFloat("_UiMenu", 0f);
-            lcd.SetFloat("_UiPress", Spec.PressSlider);
-            SaveLcd(lcd, "lcd_31_locked_sliding.png");
-            lcd.SetFloat("_TurnLock", 0f);
-            lcd.SetFloat("_UiPress", 0f);
             // Follow focus: the camera follows what was touched on the image,
             // here the red box, while the box moves and when the camera turns.
             {
@@ -964,7 +879,7 @@ namespace VRCam.EditorTools.Dev
                 var around = new Vector2[21 * 21];
                 for (int i = 0; i < around.Length; i++)
                 {
-                    around[i] = new Vector2(Spec.PanelW + follow[20].r * Spec.ImageW + (i % 21 - 10) * 0.8f, follow[20].g * Spec.ScreenH + (i / 21 - 10) * 0.8f);
+                    around[i] = OnImage(follow[20].r, follow[20].g) + new Vector2(i % 21 - 10, i / 21 - 10) * 0.8f;
                 }
                 var during = LcdDots(lcd, around);
 
@@ -1041,43 +956,17 @@ namespace VRCam.EditorTools.Dev
                     Frame(cameras, dt);
                 }
             }
-            lcd.SetFloat("_UiPress", Spec.PressButton(Spec.ButtonMode));
-            lcd.SetFloat("_UiTarget", 0f);
-            lcd.SetFloat("_Zoom", 0.75f);
             lcd.SetFloat("_UiGrid", 1f);
             SaveLcd(lcd, "lcd_10_grid.png");
-            lcd.SetFloat("_UiPress", 0f);
-            lcd.SetFloat("_UiDisp", 1f);
-            SaveLcd(lcd, "lcd_11_detail.png");
-            LogLcdCost(lcd, "detailed view");
-            lcd.SetFloat("_UiDisp", 2f);
-            SaveLcd(lcd, "lcd_12_clean.png");
-            lcd.SetFloat("_UiDisp", 3f);
-            SaveLcd(lcd, "lcd_12b_hidden.png");
-            lcd.SetFloat("_UiDisp", 0f);
-            lcd.SetFloat("_UiTouch", 0f);
-            SaveLcd(lcd, "lcd_13_no_touch.png");
-            lcd.SetFloat("_UiTouch", 1f);
+            LogLcdCost(lcd, "with the grid");
             lcd.SetFloat("_UiGrid", 0f);
-            lcd.SetFloat("_UiShutter", 0f);
-            lcd.SetFloat("_UiModeBtn", 0f);
-            lcd.SetFloat("_UiSlider", 0f);
-            lcd.SetFloat("_UiInfo", 0f);
-            lcd.SetFloat("_UiFrame", 0f);
-            SaveLcd(lcd, "lcd_14_few.png");
-            foreach (var property in new[] { "_UiShutter", "_UiModeBtn", "_UiSlider", "_UiInfo", "_UiFrame" })
-            {
-                lcd.SetFloat(property, 1f);
-            }
             // Left hand: the phone is held turned half a turn and the animator
             // turns the cameras back.
             var cameraGroup = Find(root, Spec.Cameras);
             root.transform.rotation = Quaternion.Euler(0f, 0f, 180f);
             cameraGroup.localRotation = Quaternion.Euler(0f, 0f, 180f);
             lcd.SetFloat("_Left", 1f);
-            // The bottom of the body is up: the slider grows towards it.
-            lcd.SetFloat("_Flip", 1f);
-            lcd.SetFloat("_UiTarget", 4f);
+            pipeline.SetFloat("_Quarter", 3f);
             lcd.SetFloat("_EVComp", 0.5f + 3f / 18f);
             pipeline.SetFloat("_EVComp", 0.5f + 3f / 18f);
             for (int i = 0; i < 20; i++)
@@ -1085,12 +974,8 @@ namespace VRCam.EditorTools.Dev
                 Frame(cameras, dt);
             }
             SaveLcd(lcd, "lcd_15_left.png", true);
-            lcd.SetFloat("_UiMenu", 1f);
-            SaveLcd(lcd, "lcd_16_left_menu.png", true);
-            lcd.SetFloat("_UiMenu", 0f);
             lcd.SetFloat("_Left", 0f);
-            lcd.SetFloat("_Flip", 0f);
-            lcd.SetFloat("_UiTarget", 0f);
+            pipeline.SetFloat("_Quarter", 1f);
             pipeline.SetFloat("_EVComp", 0.5f);
             cameraGroup.localRotation = Quaternion.identity;
             root.transform.rotation = Quaternion.identity;
@@ -1098,17 +983,12 @@ namespace VRCam.EditorTools.Dev
             {
                 Frame(cameras, dt);
             }
-            // Self-timer and tripod: on the quick menu, armed, and while it counts.
+            // Self-timer: armed, and while it counts.
             lcd.SetFloat("_Timer", 3f);
-            lcd.SetFloat("_Tripod", 1f);
-            lcd.SetFloat("_UiMenu", 1f);
-            SaveLcd(lcd, "lcd_18_menu_timer.png");
-            lcd.SetFloat("_UiMenu", 0f);
             SaveLcd(lcd, "lcd_19_timer_armed.png");
             lcd.SetFloat("_TimerLeft", 7f);
             SaveLcd(lcd, "lcd_20_countdown.png");
             lcd.SetFloat("_Timer", 0f);
-            lcd.SetFloat("_Tripod", 0f);
             lcd.SetFloat("_TimerLeft", 0f);
 
             // ---- Orientation: the phone turned around the lens ----
@@ -1117,6 +997,8 @@ namespace VRCam.EditorTools.Dev
             Action<Quaternion> hold = rotation =>
             {
                 root.transform.rotation = rotation;
+                // The signs of the screen, as the level layer of the animator has them.
+                pipeline.SetFloat("_Quarter", (5 + Mathf.RoundToInt(rotation.eulerAngles.z / 90f)) % 4);
                 for (int i = 0; i < 3; i++)
                 {
                     Frame(cameras, dt);
@@ -1159,17 +1041,6 @@ namespace VRCam.EditorTools.Dev
             SavePng(screen, "turn_output_live.png");
             skyUp = SkyOnTop(screen, out sky);
             Log((skyUp ? "ok    " : "WRONG ") + "standing up, the window shows the sky on top: " + sky);
-            lcd.SetFloat("_UiMenu", 1f);
-            SaveLcd(lcd, "lcd_22_tall_menu.png", 1);
-            lcd.SetFloat("_UiMenu", 2f);
-            SaveLcd(lcd, "lcd_32_tall_menu_phone.png", 1);
-            lcd.SetFloat("_UiMenu", 3f);
-            SaveLcd(lcd, "lcd_41_tall_menu_screen.png", 1);
-            lcd.SetFloat("_UiMenu", 0f);
-            // Only the padlock of the screen: the orientation itself is the pipeline's.
-            lcd.SetFloat("_TurnLock", 1f);
-            SaveLcd(lcd, "lcd_33_tall_locked.png", 1);
-            lcd.SetFloat("_TurnLock", 0f);
             lcd.SetFloat("_Timer", 3f);
             lcd.SetFloat("_TimerLeft", 7f);
             SaveLcd(lcd, "lcd_23_tall_countdown.png", 1);
@@ -1202,13 +1073,7 @@ namespace VRCam.EditorTools.Dev
             // The review on the phone itself: the shot is shown whole and
             // upright, with a band at each side of the image.
             SaveLcd(lcd, "lcd_29_review_laid.png");
-            float imageMiddle = Spec.PanelW + Spec.ImageW * 0.5f;
-            var seen = LcdSamples(
-                lcd,
-                new Vector2(Spec.PanelW + 12f, Spec.ScreenH * 0.5f),
-                new Vector2(Spec.PanelW + Spec.ImageW - 12f, Spec.ScreenH * 0.5f),
-                new Vector2(imageMiddle, Spec.ScreenH * 0.78f),
-                new Vector2(imageMiddle, Spec.ScreenH * 0.22f));
+            var seen = LcdSamples(lcd, OnImage(0.06f, 0.5f), OnImage(0.94f, 0.5f), OnImage(0.5f, 0.78f), OnImage(0.5f, 0.22f));
             bool bands = seen[0].maxColorComponent < 0.02f && seen[1].maxColorComponent < 0.02f;
             bool reviewUp = seen[2].b - seen[2].r > seen[3].b - seen[3].r + 0.03f;
             Log((bands && reviewUp ? "ok    " : "WRONG ") + "review with the phone lying down: the shot taken standing up is upright between two bands: bands " +
@@ -1234,13 +1099,7 @@ namespace VRCam.EditorTools.Dev
             {
                 Frame(cameras, dt);
             }
-            // The end of the hand is up, and then the bottom of the body: the
-            // slider grows towards the bottom of the body.
-            lcd.SetFloat("_Flip", 1f);
             SaveLcd(lcd, "lcd_25_tall_other.png", 3);
-            lcd.SetFloat("_UiMenu", 1f);
-            SaveLcd(lcd, "lcd_26_tall_other_menu.png", 3);
-            lcd.SetFloat("_UiMenu", 0f);
             hold(Quaternion.Euler(0f, 0f, 180f));
             for (int i = 0; i < 20; i++)
             {
@@ -1258,7 +1117,6 @@ namespace VRCam.EditorTools.Dev
             }
             SaveLcd(lcd, "lcd_28_left_tall.png", 3);
             lcd.SetFloat("_Left", 0f);
-            lcd.SetFloat("_Flip", 0f);
             cameraGroup.localRotation = Quaternion.identity;
             turnCheck("lying down at the end", Quaternion.identity, 0);
             for (int i = 0; i < 20; i++)
@@ -1290,10 +1148,7 @@ namespace VRCam.EditorTools.Dev
                 // As in a mirror: what is at the right of whoever looks at the
                 // screen is at the right of the screen.
                 Vector3 seenAt = eyeBack.WorldToViewportPoint(new Vector3(0.35f, 1.5f, -1.35f));
-                var mirror = LcdSamples(
-                    lcd,
-                    new Vector2(Spec.PanelW + (1f - seenAt.x) * Spec.ImageW, seenAt.y * Spec.ScreenH),
-                    new Vector2(Spec.PanelW + seenAt.x * Spec.ImageW, seenAt.y * Spec.ScreenH));
+                var mirror = LcdSamples(lcd, OnImage(1f - seenAt.x, seenAt.y), OnImage(seenAt.x, seenAt.y));
                 // The camera sees the side of the box that the light does not
                 // reach: it is the box if it is yellow or dark.
                 Func<Color, bool> isBox = c => c.r - c.b > 0.25f || c.r + c.g + c.b < 0.2f;
@@ -1355,7 +1210,7 @@ namespace VRCam.EditorTools.Dev
             SaveLcd(standby, "lcd_17_standby_left.png", true);
             standby.SetFloat("_Left", 0f);
 
-            // ---- The prop seen from outside, with the pen on the first button ----
+            // ---- The prop seen from outside, with the pen on the shutter ----
             foreach (var each in root.GetComponentsInChildren<Transform>(true))
             {
                 // The editor previews would cover the prop itself.
@@ -1376,7 +1231,7 @@ namespace VRCam.EditorTools.Dev
             }
             var stylus = Find(root, Spec.StylusL);
             stylus.rotation = root.transform.rotation * Quaternion.Euler(-20f, 25f, 0f);
-            var touched = Find(root, Spec.Rig).TransformPoint(Spec.ScreenPoint(Spec.ButtonCentre(0), -Spec.StylusTip));
+            var touched = Find(root, Spec.Rig).TransformPoint(Spec.ScreenPoint(Spec.Millimeters(new Vector2(Spec.Across * 0.5f, Spec.ShutterRail(false).From + 50f)), -Spec.StylusTip));
             stylus.position = touched - stylus.forward * Spec.PenTip;
             var view = Camera.main;
             var beauty = new RenderTexture(1280, 860, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
@@ -1955,8 +1810,7 @@ namespace VRCam.EditorTools.Dev
             check("right-handed again: weight " + F(constraint.GlobalWeight), near(constraint.GlobalWeight, 0f));
             check("the trigger of either hand did not move the zoom: " + F(GetParam(animator, Spec.P("Zoom"))), near(GetParam(animator, Spec.P("Zoom")), zoomBefore));
 
-            // ---- Screen: pen, buttons, quick menu and slider ----
-            // The contacts are written here by hand; in VRChat the pen does it.
+            // ---- Screen (see VRCamScreenTest.cs) ----
             var lcdBlock = new MaterialPropertyBlock();
             Func<string, float> lcd = property =>
             {
@@ -1965,650 +1819,41 @@ namespace VRCam.EditorTools.Dev
             };
             Func<string, float> par = name => GetParam(animator, Spec.P(name));
             Action<string, float> contact = (name, value) => SetParam(animator, Spec.T(name), value);
-            Action<string> tap = name =>
-            {
-                contact(name, 1f);
-                run(0.25f);
-                contact(name, 0f);
-                run(0.1f);
-            };
-            // The pen at a place of the track: 0 at the lower end of the body and
-            // 1 at the upper one; less or more, beyond them. Each sphere reads
-            // zero from the far end on.
-            Action<float> slide = place =>
-            {
-                contact("SlideR", Mathf.Clamp01(place * Spec.SlideNear));
-                contact("SlideL", Mathf.Clamp01((1f - place) * Spec.SlideNear));
-            };
             var cameraGroup = Locate(root, Spec.Cameras);
             Func<float> roll = () => Quaternion.Angle(cameraGroup.localRotation, Quaternion.identity);
 
             run(0.1f);
             check("right-handed: pen on the left index, contacts on, cameras upright (" + F(roll()) + "°)",
                 penAt() == "left" && active(Spec.Touch) && roll() < 0.5f);
-            check("the screen starts with everything shown: _UiTouch " + F(lcd("_UiTouch")) + " _UiSlider " + F(lcd("_UiSlider")) + " _UiInfo " + F(lcd("_UiInfo")) + " _UiGrid " + F(lcd("_UiGrid")) + " _UiDisp " + F(lcd("_UiDisp")),
-                near(lcd("_UiTouch"), 1f) && near(lcd("_UiSlider"), 1f) && near(lcd("_UiShutter"), 1f) && near(lcd("_UiModeBtn"), 1f) && near(lcd("_UiQuick"), 1f) &&
-                near(lcd("_UiInfo"), 1f) && near(lcd("_UiFrame"), 1f) && near(lcd("_UiGrid"), 0f) && near(lcd("_UiDisp"), Spec.DispDefault) && near(lcd("_UiMenu"), 0f));
-            // The checks below count the views from the first one.
-            SetParam(animator, Spec.P("UiDisp"), 0f);
-            run(0.1f);
-
-            // First button: what is shown.
-            tap("B0");
-            check("display button, once: the detailed view, UiDisp " + F(par("UiDisp")) + ", on the screen " + F(lcd("_UiDisp")), near(par("UiDisp"), 1f) && near(lcd("_UiDisp"), 1f) && near(par("UiPress"), 0f));
-            tap("B0");
-            check("display button, twice: the clean image, UiDisp " + F(par("UiDisp")) + ", on the screen " + F(lcd("_UiDisp")), near(par("UiDisp"), 2f) && near(lcd("_UiDisp"), 2f));
-            float modeClean = par("Mode");
-            tap("B2");
-            check("with the clean image the buttons still answer: mode " + F(modeClean) + " -> " + F(par("Mode")), near(par("Mode"), (modeClean + 1f) % 4f));
-            tap("B2");
-            tap("B2");
-            tap("B2");
-            tap("B0");
-            check("display button, three times: nothing shown, UiDisp " + F(par("UiDisp")) + ", on the screen " + F(lcd("_UiDisp")), near(par("UiDisp"), 3f) && near(lcd("_UiDisp"), 3f));
-            float modeBefore = par("Mode");
-            tap("B2");
-            tap("B3");
-            tap("B4");
-            check("with everything hidden the other buttons do nothing: mode " + F(par("Mode")) + ", selfie " + F(par("Selfie")) + ", trigger " + state("VRCam Trigger"),
-                near(par("Mode"), modeBefore) && near(par("Selfie"), 0f) && state("VRCam Trigger") == "Idle");
-            tap("B0");
-            check("display button, four times: UiDisp " + F(par("UiDisp")), near(par("UiDisp"), 0f));
-
-            // Mode button, and a press that is held.
-            tap("B2");
-            check("mode button: M -> P: " + F(par("Mode")) + ", in the shader " + F(mat("_Mode")), near(par("Mode"), 0f) && near(mat("_Mode"), 0f));
-            contact("B2", 1f);
-            run(0.6f);
-            check("held press: one step only, mode " + F(par("Mode")) + ", pressed control " + F(par("UiPress")) + " (screen " + F(lcd("_UiPress")) + ")",
-                near(par("Mode"), 1f) && near(par("UiPress"), Spec.PressButton(Spec.ButtonMode)) && near(lcd("_UiPress"), Spec.PressButton(Spec.ButtonMode)));
-            contact("B2", 0f);
-            run(0.1f);
-            check("released: pressed control " + F(par("UiPress")) + ", ready for the next touch (" + state("VRCam Touch") + ")", near(par("UiPress"), 0f) && state("VRCam Touch") == "Armed");
-
-            // Nothing stops a finger: it goes through the phone. `Depth` says
-            // how deep the tip is; a touch counts only when the tip comes from
-            // the front of the glass.
-            // `meters`: the centre of the tip behind the glass; negative, before it.
-            Action<float> deep = meters => contact("Depth", Mathf.Clamp01(Spec.DepthAt(meters)));
-            float modeNow = par("Mode");
-            int steps = 0;
-            Func<string> stepped = () => "mode " + F(par("Mode")) + ", " + state("VRCam Touch");
-            Func<string, bool> after = wanted => near(par("Mode"), (modeNow + steps) % 4f) && state("VRCam Touch") == wanted;
-            deep(-0.02f);
-            run(0.1f);
-            // The column answers from 5 mm before the glass (the tip is 3 mm of radius).
-            deep(-0.005f);
-            contact("B2", 1f);
-            run(0.05f);
-            deep(0.02f);
-            run(0.1f);
-            deep(0.05f);
-            run(0.2f);
-            steps++;
-            check("finger pushed 5 cm into the phone: one step, " + stepped(), after("Wait for release"));
-            // Out through the back of the column, and back in from there.
-            deep(0.09f);
-            contact("B2", 0f);
-            run(0.1f);
-            check("out of the back of the phone: " + stepped() + ", pressed control " + F(par("UiPress")), after("Idle") && near(par("UiPress"), 0f));
-            deep(0.05f);
-            contact("B2", 1f);
-            run(0.2f);
-            deep(0f);
-            run(0.1f);
-            check("back through the same button: no second step, " + stepped(), after("Idle"));
-            deep(-0.006f);
-            contact("B2", 0f);
-            run(0.1f);
-            check("out of the glass by 6 mm, coming from behind: not armed yet, " + stepped(), after("Idle"));
-            contact("B2", 1f);
-            deep(0.01f);
-            run(0.2f);
-            contact("B2", 0f);
-            deep(-0.006f);
-            run(0.1f);
-            check("and back in from there: nothing, " + stepped(), after("Idle"));
-            deep(-0.012f);
-            run(0.1f);
-            check("out by more than " + F(-1000f * (Spec.DepthFar * Spec.DepthRadius - Spec.DepthReach - Spec.StylusTip)) + " mm: armed, " + stepped(), after("Armed"));
-            // A finger that is behind the phone, as when both hands hold it,
-            // and that comes through the glass a little now and then.
-            deep(0.04f);
-            run(0.1f);
-            foreach (float through in new[] { 0.004f, -0.005f, 0.003f, -0.008f, 0.02f })
-            {
-                deep(through);
-                contact("B2", through > -0.005f ? 1f : 0f);
-                contact("B1", 0f);
-                run(0.1f);
-                contact("B2", 0f);
-                contact("B1", through > -0.005f ? 1f : 0f);
-                run(0.1f);
-            }
-            contact("B1", 0f);
-            run(0.1f);
-            check("finger behind the phone, through the glass now and then: it presses nothing, menu " + F(par("UiMenu")) + ", " + stepped(), near(par("UiMenu"), 0f) && after("Idle"));
-            // Through the glass where there is no control, and then sideways
-            // into one, inside the phone.
-            deep(-0.02f);
-            run(0.1f);
-            deep(0.03f);
-            run(0.1f);
-            contact("B2", 1f);
-            run(0.2f);
-            contact("B2", 0f);
-            run(0.1f);
-            check("into a button from inside the phone: nothing, " + stepped(), after("Idle"));
-            // Armed, a tip that rests on the glass stays armed: sliding it
-            // onto a control presses it.
-            deep(-0.02f);
-            run(0.1f);
-            deep(0.004f);
-            run(0.2f);
-            check("tip resting on the glass: " + stepped(), after("Armed"));
-            contact("B2", 1f);
-            run(0.2f);
-            steps++;
-            check("slid along the glass onto a button: it counts, " + stepped(), after("Wait for release"));
-            // Out sideways, inside the phone: the next one has to come from the front.
-            deep(0.015f);
-            contact("B2", 0f);
-            run(0.1f);
-            check("out of the button sideways, inside the phone: " + stepped(), after("Idle"));
-            // A quick tap at a low frame rate: the tip is seen in front and,
-            // one frame later, deep inside the button.
-            deep(-0.03f);
-            run(0.1f);
-            deep(0.04f);
-            contact("B2", 1f);
-            run(0.2f);
-            steps++;
-            check("quick tap, first seen 4 cm deep: it counts, " + stepped(), after("Wait for release"));
-            // Quick taps: between two of them the tip only leaves the glass.
-            for (int again = 0; again < 3; again++)
-            {
-                contact("B2", 0f);
-                deep(-0.006f);
-                run(0.1f);
-                deep(0.01f);
-                contact("B2", 1f);
-                run(0.2f);
-                steps++;
-            }
-            check("three more taps, lifting the tip 6 mm each time: all count, " + stepped(), after("Wait for release"));
-            contact("B2", 0f);
-            deep(-0.03f);
-            run(0.1f);
-            // Back to the mode the rest of the test expects.
-            while (steps % 4 != 0)
-            {
-                tap("B2");
-                steps++;
-            }
-            contact("Depth", 0f);
-            run(0.1f);
-            check("mode back to " + F(par("Mode")), near(par("Mode"), modeNow));
-
-            // ---- The image: a touch makes the camera follow what is there ----
-            // The pen over a place of the image, as it is on the body: 0 to 1
-            // across it from the panel, and up it.
-            Action<float, float> over = (across, up) =>
-            {
-                contact("TapX", Mathf.Clamp01((1f - across) * Spec.TapNearX));
-                contact("TapY", Mathf.Clamp01((1f - up) * Spec.TapNearY));
-            };
-            Func<string> focusAt = () => "point " + F(par("AFX")) + ", " + F(par("AFY")) + ", follow " + F(par("Follow")) + ", " + state("VRCam Touch") + ", trigger " + state("VRCam Trigger");
-            // The cameras that look at the world, turned round for a selfie.
-            Func<float> lookBack = () => Quaternion.Angle(scene.transform.localRotation, Quaternion.identity);
-            deep(-0.02f);
-            over(0.25f, 0.7f);
-            run(0.1f);
-            check("pen over the image, 2 cm away: nothing yet: " + focusAt(), near(par("AFX"), 0.5f) && near(par("AFY"), 0.5f) && near(par("Follow"), 0f) && state("VRCam Touch") == "Armed");
-            deep(0f);
-            run(0.08f);
-            check("pen on the image: the camera follows what is there: " + focusAt() + "; in the shader " + F(mat("_AFX")) + ", " + F(mat("_AFY")) + ", _Follow " + F(mat("_Follow")) + ", _Half " + F(mat("_Half")),
-                near(par("AFX"), 0.25f) && near(par("AFY"), 0.7f) && near(mat("_AFX"), 0.25f) && near(mat("_AFY"), 0.7f) && near(par("Follow"), 1f) && near(mat("_Follow"), 1f) &&
-                state("VRCam Touch") == "Follow focus" && state("VRCam Trigger") == "Touch (focusing)" && near(mat("_Half"), 1f) && near(par("UiPress"), Spec.PressTap));
-            run(0.35f);
-            check("a moment later the focus is there: " + focusAt() + ", sound " + sounding(), state("VRCam Trigger") == "Touch (locked)" && sounding() == "Beep" && state("VRCam Touch") == "Wait for the tip to lift");
-            over(0.8f, 0.2f);
-            run(0.6f);
-            check("pen dragged on the glass: nothing changes: " + focusAt() + ", _Half " + F(mat("_Half")),
-                near(par("AFX"), 0.25f) && near(par("AFY"), 0.7f) && near(par("Follow"), 1f) && state("VRCam Trigger") == "Idle" && near(mat("_Half"), 0f));
-            deep(-0.008f);
-            run(0.1f);
-            deep(0.001f);
-            run(0.08f);
-            check("lifted 8 mm and down again: the follow focus ends and the camera focuses by itself: " + focusAt() + ", _Follow " + F(mat("_Follow")),
-                near(par("Follow"), 0f) && near(mat("_Follow"), 0f) && near(par("AFX"), 0.25f) && near(par("AFY"), 0.7f) && state("VRCam Touch") == "Follow focus ends" && state("VRCam Trigger") == "Touch (focusing)");
-            // A touch while the camera still focuses starts again.
-            deep(-0.008f);
-            over(0.4f, 0.5f);
-            run(0.1f);
-            deep(0.001f);
-            run(0.15f);
-            check("another touch while it focuses: it follows what is there: " + focusAt(), near(par("AFX"), 0.4f) && near(par("AFY"), 0.5f) && near(par("Follow"), 1f) && state("VRCam Trigger") == "Touch (focusing)");
-            deep(-0.02f);
-            run(0.8f);
-            // Where a touch does not count.
-            foreach (float outside in new[] { -0.1f, 1.1f })
-            {
-                over(outside, 0.5f);
-                deep(0.001f);
-                run(0.2f);
-                deep(-0.02f);
-                run(0.1f);
-            }
-            check("pen beside the image, at either end: " + focusAt(), near(par("AFX"), 0.4f) && near(par("Follow"), 1f) && state("VRCam Touch") == "Armed");
-            over(0.6f, 0.6f);
-            tap("B1");
-            deep(0.001f);
-            run(0.2f);
-            deep(-0.02f);
-            run(0.1f);
-            tap("B1");
-            check("with the quick menu open the image is not touched: " + focusAt(), near(par("AFX"), 0.4f) && near(par("Follow"), 1f) && near(par("UiMenu"), 0f));
-            // What else ends the follow focus: another way of focusing.
-            SetParam(animator, Spec.P("AFMode"), 2f);
-            run(0.1f);
-            bool endedByMode = near(par("Follow"), 0f);
-            deep(0.001f);
-            run(0.2f);
-            deep(-0.02f);
-            run(0.1f);
-            check("manual focus ends the follow focus (" + endedByMode + "), and a touch does nothing in it: " + focusAt() + ", layer " + state("VRCam Focus"),
-                endedByMode && near(par("Follow"), 0f) && near(par("AFX"), 0.4f) && state("VRCam Trigger") == "Idle");
-            SetParam(animator, Spec.P("AFMode"), 0f);
-            run(0.1f);
-            Action touchImage = () =>
-            {
-                deep(0.001f);
-                run(0.2f);
-                deep(-0.02f);
-                run(0.6f);
-            };
-            touchImage();
-            bool followsAgain = near(par("Follow"), 1f);
-            tap("B1");
-            tap("Q" + Spec.TileAfArea);
-            bool endedByArea = near(par("Follow"), 0f) && near(par("AFSpot"), 1f);
-            tap("Q" + Spec.TileAfArea);
-            tap("B1");
-            check("following again (" + followsAgain + "), the tile of the focus area ends it (" + endedByArea + "): " + focusAt() + ", AFSpot " + F(par("AFSpot")),
-                followsAgain && endedByArea && near(par("Follow"), 0f) && near(par("AFSpot"), 0f));
-            touchImage();
-            followsAgain = near(par("Follow"), 1f);
-            tap("B3");
-            check("following again (" + followsAgain + "), the selfie button turns the camera round and ends it: selfie " + F(par("Selfie")) + " (shader " + F(mat("_Selfie")) + ", screen " + F(lcd("_Selfie")) + "), cameras turned " + F(lookBack()) + "°, " + focusAt() + ", layer " + state("VRCam Selfie"),
-                followsAgain && near(par("Selfie"), 1f) && near(mat("_Selfie"), 1f) && near(lcd("_Selfie"), 1f) && Mathf.Abs(lookBack() - 180f) < 0.5f && near(par("Follow"), 0f) && state("VRCam Selfie") == "Out of the screen");
-            tap("B3");
-            check("selfie button again: the camera looks out of the lens: selfie " + F(par("Selfie")) + ", cameras turned " + F(lookBack()) + "°", near(par("Selfie"), 0f) && lookBack() < 0.5f && state("VRCam Selfie") == "Out of the lens");
-            contact("TapX", 0f);
-            contact("TapY", 0f);
-            contact("Depth", 0f);
-            run(0.1f);
-
-            // Shutter of the screen.
-            contact("B4", 1f);
-            run(0.05f);
-            check("screen shutter: Shoot " + F(par("Shoot")) + ", trigger " + state("VRCam Trigger"), near(par("Shoot"), 1f) && state("VRCam Trigger") == "Menu shot (focusing)");
-            run(0.3f);
-            check("screen shutter: " + state("VRCam Trigger") + ", sound " + sounding(), state("VRCam Trigger") == "Full" && sounding() == "Shutter");
-            run(0.3f);
-            contact("B4", 0f);
-            run(0.3f);
-            check("screen shutter, after: Shoot " + F(par("Shoot")) + ", trigger " + state("VRCam Trigger"), near(par("Shoot"), 0f) && state("VRCam Trigger") == "Idle");
-
-            // Quick menu: the tiles answer only while it is open.
-            string timeTile = "Q" + (Spec.TileTarget + 1);
-            string gridTile = "Q" + Spec.TileGrid;
-            string selfieTile = "Q" + Spec.TileSelfie;
-            tap(timeTile);
-            check("menu closed: a tile does nothing, slider target " + F(par("UiTarget")), near(par("UiTarget"), 0f));
-            tap("B1");
-            check("menu button: UiMenu " + F(par("UiMenu")) + ", on the screen " + F(lcd("_UiMenu")), near(par("UiMenu"), 1f) && near(lcd("_UiMenu"), 1f));
-            tap(timeTile);
-            check("tile " + timeTile + ": the slider moves the exposure time: " + F(par("UiTarget")) + " (screen " + F(lcd("_UiTarget")) + ")", near(par("UiTarget"), 1f) && near(lcd("_UiTarget"), 1f));
-            tap("Q2");
-            check("tile 2: peaking on " + F(par("Peaking")), near(par("Peaking"), 1f) && near(mat("_Peaking"), 1f));
-            tap("Q2");
-            check("tile 2 again: peaking off " + F(par("Peaking")), near(par("Peaking"), 0f));
-            tap("Q0");
-            check("tile 0: AF-S -> AF-C: " + F(par("AFMode")), near(par("AFMode"), 1f));
-            tap("Q0");
-            tap("Q0");
-            check("tile 0, twice more: back to AF-S: " + F(par("AFMode")), near(par("AFMode"), 0f));
-            tap("Q1");
-            check("tile 1: the focus area is the very centre: AFSpot " + F(par("AFSpot")) + ", in the shader " + F(mat("_AFArea")), near(par("AFSpot"), 1f) && near(mat("_AFArea"), 0f));
-            tap("Q1");
-            check("tile 1 again: the middle of the image: AFSpot " + F(par("AFSpot")) + ", in the shader " + F(mat("_AFArea")), near(par("AFSpot"), 0f) && near(mat("_AFArea"), 1f));
-            tap("Q3");
-            check("tile 3: auto ISO off " + F(par("AutoISO")), near(par("AutoISO"), 0f));
-            tap("Q3");
-            tap(gridTile);
-            check("tile " + gridTile + ": grid on " + F(par("UiGrid")) + " (screen " + F(lcd("_UiGrid")) + ")", near(par("UiGrid"), 1f) && near(lcd("_UiGrid"), 1f));
-            tap(gridTile);
-            tap(selfieTile);
-            check("tile " + selfieTile + ": selfie " + F(par("Selfie")) + " (screen " + F(lcd("_Selfie")) + "), cameras turned " + F(lookBack()) + "°", near(par("Selfie"), 1f) && near(lcd("_Selfie"), 1f) && Mathf.Abs(lookBack() - 180f) < 0.5f);
-            tap(selfieTile);
-            check("tile " + selfieTile + " again: out of the lens, and the rest as it was", near(par("Selfie"), 0f) && lookBack() < 0.5f && near(par("AFSpot"), 0f) && near(par("AutoISO"), 1f) && near(par("UiGrid"), 0f));
-            for (int target = 0; target < Spec.TargetTiles; target++)
-            {
-                tap("Q" + (Spec.TileTarget + target));
-                check("tile " + (Spec.TileTarget + target) + ": the slider moves " + Spec.SliderTargets[target], near(par("UiTarget"), target));
-            }
-
-            // Second page of the quick menu: the phone.
-            Action<int> tile = number => tap("Q" + number);
-            // Tiles that turn something on and off.
-            Action<System.Collections.Generic.KeyValuePair<int, string>[]> toggles = entries =>
-            {
-                foreach (var entry in entries)
-                {
-                    float before = par(entry.Value);
-                    tile(entry.Key);
-                    float changed = par(entry.Value);
-                    tile(entry.Key);
-                    check("tile " + entry.Key + " turns " + entry.Value + " " + (before > 0.5f ? "off and on" : "on and off") + ": " + F(before) + " -> " + F(changed) + " -> " + F(par(entry.Value)),
-                        near(changed, 1f - before) && near(par(entry.Value), before));
-                }
-            };
-            tile(Spec.TilePage);
-            check("last tile: second page, UiMenu " + F(par("UiMenu")) + " (screen " + F(lcd("_UiMenu")) + ")", near(par("UiMenu"), 2f) && near(lcd("_UiMenu"), 2f));
-            tile(Spec.TileLock);
-            check("tile of the orientation lock: " + F(par("TurnLock")) + ", in the shader " + F(mat("_TurnLock")) + ", on the screen " + F(lcd("_TurnLock")) + "; the tile of the first page at that place did nothing: auto ISO " + F(par("AutoISO")),
-                near(par("TurnLock"), 1f) && near(mat("_TurnLock"), 1f) && near(lcd("_TurnLock"), 1f) && near(par("AutoISO"), 1f));
-            tile(Spec.TileLock);
-            check("tile of the orientation lock again: " + F(par("TurnLock")), near(par("TurnLock"), 0f) && near(mat("_TurnLock"), 0f) && near(lcd("_TurnLock"), 0f));
-            tile(Spec.TileSilent);
-            check("tile of the silent shutter: " + F(par("Silent")) + " (screen " + F(lcd("_Silent")) + ")", near(par("Silent"), 1f) && near(lcd("_Silent"), 1f) && sounding() == "Quiet");
-            tile(Spec.TileSilent);
-            check("tile of the silent shutter again: sound back", near(par("Silent"), 0f) && near(lcd("_Silent"), 0f));
-            toggles(new[]
-            {
-                new System.Collections.Generic.KeyValuePair<int, string>(Spec.TileGrip, "GripHold"),
-                new System.Collections.Generic.KeyValuePair<int, string>(Spec.TileMonitor, "Monitor"),
-                new System.Collections.Generic.KeyValuePair<int, string>(Spec.TileVrcOut, "VRCOut"),
-            });
-            tile(Spec.TileGrip);
-            float gripShown = lcd("_GripHold");
-            tile(Spec.TileGrip);
-            tile(Spec.TileMonitor);
-            float monitorShown = lcd("_Monitor");
-            tile(Spec.TileMonitor);
-            tile(Spec.TileVrcOut);
-            check("the screen knows what those tiles say: grip " + F(gripShown) + " -> " + F(lcd("_GripHold")) + ", monitor " + F(monitorShown) + " -> " + F(lcd("_Monitor")) + ", image in the VRChat camera " + F(lcd("_VRCOut")) + " (shader " + F(mat("_VRCOut")) + ")",
-                near(gripShown, 0f) && near(lcd("_GripHold"), 1f) && near(monitorShown, 1f) && near(lcd("_Monitor"), 0f) && near(lcd("_VRCOut"), 1f) && near(mat("_VRCOut"), 1f));
-            tile(Spec.TileVrcOut);
-            bool sizes = true;
-            for (int number = 1; number <= Spec.Sensors.Length; number++)
-            {
-                tile(Spec.TileSensor);
-                sizes &= near(par("Sensor"), number) && near(lcd("_SensorPick"), number) && state("VRCam Sensor").StartsWith("Sensor " + number + " ");
-            }
-            tile(Spec.TileSensor);
-            check("tile of the sensor: through the " + Spec.Sensors.Length + " sizes and back to automatic: " + F(par("Sensor")) + ", " + state("VRCam Sensor"), sizes && near(par("Sensor"), 0f));
-            float modeAtTile = par("Mode");
-            bool allModes = true;
-            for (int modeStep = 1; modeStep <= 4; modeStep++)
-            {
-                tile(Spec.TileExpMode);
-                allModes &= near(par("Mode"), (modeAtTile + modeStep) % 4f) && near(mat("_Mode"), par("Mode"));
-            }
-            check("tile of the exposure mode: through the four modes and back: " + F(modeAtTile) + " -> " + F(par("Mode")), allModes && near(par("Mode"), modeAtTile));
-            check("the slider still moves the light of the scene, chosen on the first page: UiTarget " + F(par("UiTarget")), near(par("UiTarget"), Spec.TargetLight));
-            float lightBefore = par("SceneEV");
-            slide(0.2f);
-            contact("Gate", 1f);
-            run(0.1f);
-            check("slider on the light of the scene: SceneEV " + F(par("SceneEV")) + ", in the shader " + F(mat("_SceneEV")) + ", on the screen " + F(lcd("_SceneEV")) + ", pressed control " + F(par("UiPress")),
-                Mathf.Abs(par("SceneEV") - 0.2f) < 0.002f && near(mat("_SceneEV"), par("SceneEV")) && near(lcd("_SceneEV"), par("SceneEV")) && near(par("UiPress"), Spec.PressSlider));
-            contact("Gate", 0f);
-            contact("SlideR", 0f);
-            contact("SlideL", 0f);
-            SetParam(animator, Spec.P("SceneEV"), lightBefore);
-            run(0.1f);
-            // Left-handed from the screen: the phone changes hands, and from
-            // then on the same tile is read from the opposite contact.
-            tile(Spec.TileLeft);
-            check("tile of the left hand: Left " + F(par("Left")) + ", pen on the right index", near(par("Left"), 1f) && penAt() == "right");
-            tile(Spec.Tiles - 1 - Spec.TileLeft);
-            check("the same tile, now at the opposite contact: Left " + F(par("Left")) + ", pen on the left index", near(par("Left"), 0f) && penAt() == "left");
-            tile(Spec.TilePage);
-            check("last tile of the second page: the third one, UiMenu " + F(par("UiMenu")) + " (screen " + F(lcd("_UiMenu")) + ")", near(par("UiMenu"), 3f) && near(lcd("_UiMenu"), 3f));
-
-            // Third page: the screen.
-            toggles(new[]
-            {
-                new System.Collections.Generic.KeyValuePair<int, string>(Spec.TileInfo, "UiInfo"),
-                new System.Collections.Generic.KeyValuePair<int, string>(Spec.TileFrame, "UiFrame"),
-                new System.Collections.Generic.KeyValuePair<int, string>(Spec.TileSlider, "UiSlider"),
-                new System.Collections.Generic.KeyValuePair<int, string>(Spec.TileShutter, "UiShutter"),
-                new System.Collections.Generic.KeyValuePair<int, string>(Spec.TileModeBtn, "UiModeBtn"),
-            });
-            float langBefore = par(VRCamExpressions.Language);
-            tile(Spec.TileLang);
-            float langChanged = par(VRCamExpressions.Language);
-            float langShown = lcd("_Lang");
-            tile(Spec.TileLang);
-            check("tile of the language of the screen: " + F(langBefore) + " -> " + F(langChanged) + " (screen " + F(langShown) + ") -> " + F(par(VRCamExpressions.Language)) + "; " + state("VRCam Touch") + ", UiMenu " + F(par("UiMenu")),
-                near(langChanged, 1f - langBefore) && near(langShown, langChanged) && near(par(VRCamExpressions.Language), langBefore) && state("VRCam Touch") == "Armed" && near(par("UiMenu"), 3f));
-            // Three of its tiles turn off what they are part of; the menu of
-            // VRChat brings each back, here the test itself.
-            Action thirdPage = () =>
-            {
-                tap("B1");
-                tile(Spec.TilePage);
-                tile(Spec.TilePage);
-            };
-            tile(Spec.TileQuick);
-            check("tile of the quick menu: it hides itself: UiQuick " + F(par("UiQuick")) + ", UiMenu " + F(par("UiMenu")), near(par("UiQuick"), 0f) && near(par("UiMenu"), 0f));
-            SetParam(animator, Spec.P("UiQuick"), 1f);
-            run(0.1f);
-            thirdPage();
-            tile(Spec.TileTouch);
-            check("tile of the touch panel: it turns itself off: UiTouch " + F(par("UiTouch")) + ", UiMenu " + F(par("UiMenu")) + ", contacts " + active(Spec.Touch), near(par("UiTouch"), 0f) && near(par("UiMenu"), 0f) && !active(Spec.Touch));
-            SetParam(animator, Spec.P("UiTouch"), 1f);
-            run(0.3f);
-            thirdPage();
-            tile(Spec.TilePower);
-            check("tile that turns the camera off: On " + F(par("On")) + ", UiMenu " + F(par("UiMenu")), near(par("On"), 0f) && near(par("UiMenu"), 0f));
-            SetParam(animator, Spec.P("On"), 1f);
-            run(0.3f);
-            thirdPage();
-            check("the third page again, with everything back: UiMenu " + F(par("UiMenu")) + ", " + state("VRCam Touch"), near(par("UiMenu"), 3f));
-            tile(Spec.TilePage);
-            check("last tile of the third page: back to the first one, UiMenu " + F(par("UiMenu")), near(par("UiMenu"), 1f));
-            tap("B1");
-            check("menu button: closed from any page, UiMenu " + F(par("UiMenu")), near(par("UiMenu"), 0f));
-            tap("B1");
-            tile(Spec.TilePage);
-            tap("B1");
-            check("closed from the second page: UiMenu " + F(par("UiMenu")), near(par("UiMenu"), 0f));
-            tap("B1");
-            check("and it opens on the first one again: UiMenu " + F(par("UiMenu")), near(par("UiMenu"), 1f));
-
-            tap("Q" + Spec.TileTarget);
-            tap("B0");
-            check("the display button closes the menu: UiMenu " + F(par("UiMenu")) + ", UiDisp " + F(par("UiDisp")), near(par("UiMenu"), 0f) && near(par("UiDisp"), 1f));
-            tap("B0");
-            tap("B0");
-            tap("B0");
-
-            // Slider: the value follows the pen while it is on the track.
-            slide(0.25f);
-            contact("Gate", 1f);
-            run(0.1f);
-            check("slider at a quarter: zoom " + F(par("Zoom")) + ", in the shader " + F(mat("_Zoom")) + ", on the screen " + F(lcd("_Zoom")),
-                Mathf.Abs(par("Zoom") - 0.25f) < 0.002f && near(mat("_Zoom"), par("Zoom")) && near(lcd("_Zoom"), par("Zoom")));
-            slide(0.8f);
-            run(0.05f);
-            check("slider moved to 80 %: zoom " + F(par("Zoom")) + ", field " + F(scene.fieldOfView), Mathf.Abs(par("Zoom") - 0.8f) < 0.002f && Mathf.Abs(scene.fieldOfView - Spec.FieldOfView(0.8f)) < 0.05f);
-            slide(0.5f);
-            run(0.05f);
-            check("slider in the middle: zoom " + F(par("Zoom")), Mathf.Abs(par("Zoom") - 0.5f) < 0.002f);
-            float lowest = 1f, highest = 0f;
-            for (int step = 0; step <= 40; step++)
-            {
-                // From well beyond one end to well beyond the other.
-                slide(-0.25f + 1.5f * step / 40f);
-                run(0.05f);
-                lowest = Mathf.Min(lowest, par("Zoom"));
-                highest = Mathf.Max(highest, par("Zoom"));
-            }
-            check("pen swept past both ends of the track: zoom from " + F(lowest) + " to " + F(highest) + ", never outside", near(lowest, 0f) && near(highest, 1f));
-            check("pen beyond the upper end of the track: zoom " + F(par("Zoom")), near(par("Zoom"), 1f));
-            slide(-0.2f);
-            run(0.05f);
-            check("pen beyond the lower end of the track: zoom " + F(par("Zoom")), near(par("Zoom"), 0f));
-            slide(0.6f);
-            run(0.05f);
-            contact("Gate", 0f);
-            slide(0.1f);
-            run(0.1f);
-            check("pen lifted: the zoom stays at " + F(par("Zoom")), Mathf.Abs(par("Zoom") - 0.6f) < 0.002f && state("VRCam Slider") == "Idle");
-            tap("B1");
-            tap("Q" + (Spec.TileTarget + 4));
-            tap("B1");
-            slide(0.75f);
-            contact("Gate", 1f);
-            run(0.1f);
-            check("slider on the compensation: EVComp " + F(par("EVComp")) + ", zoom untouched " + F(par("Zoom")), Mathf.Abs(par("EVComp") - 0.75f) < 0.002f && Mathf.Abs(par("Zoom") - 0.6f) < 0.002f && near(mat("_EVComp"), par("EVComp")));
-            contact("Gate", 0f);
-            run(0.1f);
-
-            // Left-handed: the phone is held turned half a turn, so each control
-            // is read from the contact at the opposite place of the body.
+            failures += TouchChecks(root, animator, controller, advance);
             SetParam(animator, Spec.P("Left"), 1f);
             run(0.15f);
             check("left-handed: pen on the right index, cameras turned " + F(roll()) + "°, screen turned " + F(lcd("_Left")),
                 penAt() == "right" && active(Spec.Touch) && Mathf.Abs(roll() - 180f) < 0.5f && near(lcd("_Left"), 1f));
-            tap("B4");
-            check("left-handed: the contact at the other end is the display button: UiDisp " + F(par("UiDisp")), near(par("UiDisp"), 1f) && state("VRCam Trigger") == "Idle");
-            tap("B4");
-            tap("B4");
-            tap("B4");
-            tap("B3");
-            check("left-handed: menu button: UiMenu " + F(par("UiMenu")), near(par("UiMenu"), 1f));
-            string peakTurned = "Q" + (Spec.Tiles - 1 - Spec.TilePeaking);
-            string zoomTurned = "Q" + (Spec.Tiles - 1 - Spec.TileTarget);
-            tap(peakTurned);
-            check("left-handed: the tile opposite to the peaking one (" + peakTurned + ") is the peaking one: " + F(par("Peaking")) + ", AF mode " + F(par("AFMode")), near(par("Peaking"), 1f) && near(par("AFMode"), 0f));
-            tap(peakTurned);
-            tap(zoomTurned);
-            check("left-handed: the tile opposite to the zoom one (" + zoomTurned + ") chooses the zoom for the slider: " + F(par("UiTarget")), near(par("UiTarget"), 0f));
-            tap("B3");
-            // 70 % up the body is 30 % up for whoever holds it turned.
-            slide(0.7f);
-            contact("Gate", 1f);
-            run(0.1f);
-            check("left-handed: the slider reads the other end: zoom " + F(par("Zoom")), Mathf.Abs(par("Zoom") - 0.3f) < 0.002f);
-            slide(-0.2f);
-            run(0.05f);
-            check("left-handed: beyond the lower end of the body, the highest value: zoom " + F(par("Zoom")), near(par("Zoom"), 1f));
-            slide(0.7f);
-            run(0.05f);
-            contact("Gate", 0f);
-            contact("SlideR", 0f);
-            contact("SlideL", 0f);
-            // Left-handed, the image is the other way round on the body.
-            deep(-0.02f);
-            over(0.25f, 0.7f);
-            run(0.1f);
-            deep(0f);
-            run(0.08f);
-            check("left-handed: a touch at a quarter of the body and 70 % up is the point " + F(par("AFX")) + ", " + F(par("AFY")) + " of the image: " + state("VRCam Touch"),
-                near(par("AFX"), 0.75f) && near(par("AFY"), 0.3f) && near(par("Follow"), 1f) && state("VRCam Touch") == "Follow focus (left hand)");
-            deep(-0.02f);
-            contact("TapX", 0f);
-            contact("TapY", 0f);
-            run(0.1f);
-            contact("Depth", 0f);
-            SetParam(animator, Spec.P("AFX"), 0.5f);
-            SetParam(animator, Spec.P("AFY"), 0.5f);
-            SetParam(animator, Spec.P("Follow"), 0f);
-            run(0.8f);
             SetParam(animator, Spec.P("Left"), 0f);
             run(0.15f);
-            check("right-handed again: pen on the left index, cameras upright (" + F(roll()) + "°)", penAt() == "left" && roll() < 0.5f && near(par("Silent"), 0f) && near(par("UiMenu"), 0f));
-
-            // Which side of the phone is up decides the way the slider grows.
-            // The contacts of the level are written by hand, like the others;
-            // -1 is "none": between two sides, or with the lens to the floor.
-            Func<float> flip = () => GetParam(animator, Spec.Prefix + "Flip");
-            Action<int> sideUp = side =>
+            check("right-handed again: pen on the left index, cameras upright (" + F(roll()) + "°)", penAt() == "left" && roll() < 0.5f && near(par("Silent"), 0f));
+            // The cameras that look at the world, turned round for a selfie.
+            Func<float> lookBack = () => Quaternion.Angle(scene.transform.localRotation, Quaternion.identity);
+            SetParam(animator, Spec.P("Follow"), 1f);
+            SetParam(animator, Spec.P("Selfie"), 1f);
+            run(0.1f);
+            check("a selfie turns the cameras round and ends the follow focus: cameras turned " + F(lookBack()) + "°, follow " + F(par("Follow")) + ", " + state("VRCam Selfie"),
+                near(mat("_Selfie"), 1f) && near(lcd("_Selfie"), 1f) && Mathf.Abs(lookBack() - 180f) < 0.5f && near(par("Follow"), 0f) && state("VRCam Selfie") == "Out of the screen");
+            SetParam(animator, Spec.P("Selfie"), 0f);
+            run(0.1f);
+            check("and back out of the lens: cameras turned " + F(lookBack()) + "°", lookBack() < 0.5f && state("VRCam Selfie") == "Out of the lens");
+            foreach (var other in new[] { "AFMode", "AFSpot" })
             {
-                for (int s = 0; s < Spec.LevelSides.Length; s++)
-                {
-                    contact(Spec.LevelSides[s], s == side ? 1f : 0f);
-                }
+                SetParam(animator, Spec.P("Follow"), 1f);
                 run(0.1f);
-            };
-            check("no side read yet, the hand decides: " + state("VRCam Level") + ", Flip " + F(flip()) + ", on the screen " + F(lcd("_Flip")),
-                state("VRCam Level") == "Right hand" && near(flip(), 0f) && near(lcd("_Flip"), 0f));
-            sideUp(3);
-            slide(0.6f);
-            contact("Gate", 1f);
-            run(0.1f);
-            check("the end of the hand up: " + state("VRCam Level") + ", the slider grows towards the bottom of the body: zoom " + F(par("Zoom")) + ", on the screen " + F(lcd("_Flip")),
-                state("VRCam Level") == "Bottom or hand end up" && near(flip(), 1f) && near(lcd("_Flip"), 1f) && Mathf.Abs(par("Zoom") - 0.4f) < 0.002f);
-            contact("Gate", 0f);
-            run(0.05f);
-            sideUp(-1);
-            check("no side read: it stays as it was, Flip " + F(flip()), state("VRCam Level") == "Bottom or hand end up" && near(flip(), 1f));
-            sideUp(2);
-            check("the bottom up: Flip " + F(flip()), state("VRCam Level") == "Bottom or hand end up" && near(flip(), 1f));
-            SetParam(animator, Spec.P("TurnLock"), 1f);
-            sideUp(0);
-            check("orientation locked: the top comes up and nothing changes: Flip " + F(flip()) + ", in the shader " + F(mat("_TurnLock")),
-                state("VRCam Level") == "Bottom or hand end up" && near(flip(), 1f) && near(mat("_TurnLock"), 1f));
-            SetParam(animator, Spec.P("TurnLock"), 0f);
-            run(0.1f);
-            check("unlocked: the top is read, Flip " + F(flip()) + ", in the shader " + F(mat("_TurnLock")),
-                state("VRCam Level") == "Top or free end up" && near(flip(), 0f) && near(lcd("_Flip"), 0f) && near(mat("_TurnLock"), 0f));
-            sideUp(2);
-            sideUp(1);
-            slide(0.3f);
-            contact("Gate", 1f);
-            run(0.1f);
-            check("the free end up: " + state("VRCam Level") + ", the slider grows towards the top of the body: zoom " + F(par("Zoom")),
-                state("VRCam Level") == "Top or free end up" && near(flip(), 0f) && Mathf.Abs(par("Zoom") - 0.3f) < 0.002f);
-            contact("Gate", 0f);
-            contact("SlideR", 0f);
-            contact("SlideL", 0f);
-            sideUp(-1);
-
-            // What the menu turns off.
-            SetParam(animator, Spec.P("UiShutter"), 0f);
-            tap("B4");
-            check("shutter button off: no shot", near(par("Shoot"), 0f) && state("VRCam Trigger") == "Idle" && near(lcd("_UiShutter"), 0f));
-            SetParam(animator, Spec.P("UiShutter"), 1f);
-            SetParam(animator, Spec.P("UiModeBtn"), 0f);
-            modeBefore = par("Mode");
-            tap("B2");
-            check("mode button off: mode stays " + F(par("Mode")), near(par("Mode"), modeBefore));
-            SetParam(animator, Spec.P("UiModeBtn"), 1f);
-            SetParam(animator, Spec.P("UiQuick"), 0f);
-            tap("B1");
-            check("quick menu off: it does not open", near(par("UiMenu"), 0f));
-            SetParam(animator, Spec.P("UiQuick"), 1f);
-            SetParam(animator, Spec.P("UiSlider"), 0f);
-            slide(0.9f);
-            contact("Gate", 1f);
-            run(0.1f);
-            check("slider off: zoom stays " + F(par("Zoom")), Mathf.Abs(par("Zoom") - 0.3f) < 0.002f);
-            contact("Gate", 0f);
-            contact("SlideR", 0f);
-            contact("SlideL", 0f);
-            SetParam(animator, Spec.P("UiSlider"), 1f);
-            SetParam(animator, Spec.P("UiTouch"), 0f);
-            run(0.1f);
-            float dispBefore = par("UiDisp");
-            tap("B0");
-            check("touch panel off: no pen, no contacts, nothing answers", penAt() == "none" && !active(Spec.Touch) && near(par("UiDisp"), dispBefore) && near(lcd("_UiTouch"), 0f));
-            SetParam(animator, Spec.P("UiTouch"), 1f);
-            run(0.1f);
+                bool followed = near(par("Follow"), 1f);
+                SetParam(animator, Spec.P(other), other == "AFMode" ? 2f : 1f);
+                run(0.1f);
+                check("following (" + followed + "), another " + other + " ends it: " + F(par("Follow")), followed && near(par("Follow"), 0f));
+                SetParam(animator, Spec.P(other), 0f);
+                run(0.1f);
+            }
             SetParam(animator, Spec.P("On"), 0f);
             run(0.1f);
             check("camera off: no pen", penAt() == "none");
@@ -2629,10 +1874,6 @@ namespace VRCam.EditorTools.Dev
             SetParam(animator, "GestureRight", 1);
             run(0.1f);
             check("grip closed: " + holding(), holds("Held", false, 0f));
-            SetParam(animator, "GestureRightWeight", 0.15f);
-            run(0.05f);
-            check("the screen shows the trigger of the hand that holds: grip " + F(lcd("_GripOn")) + ", pull " + F(lcd("_TrigPull")), near(lcd("_GripOn"), 1f) && near(lcd("_TrigPull"), 0.15f) && state("VRCam Trigger") == "Idle");
-            SetParam(animator, "GestureRightWeight", 0f);
             SetParam(animator, "GestureRight", 2);
             run(0.1f);
             check("grip open for a moment: " + holding(), holds("Letting go", false, 0f));
@@ -2641,7 +1882,7 @@ namespace VRCam.EditorTools.Dev
             check("closed again in time: " + holding(), holds("Held", false, 0f));
             SetParam(animator, "GestureRight", 0);
             run(letGo);
-            check("grip open: the phone stays where it is: " + holding() + "; on the screen, grip " + F(lcd("_GripOn")), holds("Loose", true, 0f) && near(lcd("_GripOn"), 0f));
+            check("grip open: the phone stays where it is: " + holding(), holds("Loose", true, 0f));
 
             contact("Hand", 0f);
             SetParam(animator, "GestureRight", 1);
@@ -2700,25 +1941,26 @@ namespace VRCam.EditorTools.Dev
             run(0.1f);
             check("tripod off: back in the hand, at the standard grip: " + holding(), holds("Held", false, 0f));
 
-            // The same from the quick menu, on its second page, and the
-            // option of the free grip.
-            Action freeTile = () => tap("Q" + Spec.TileFree);
-            tap("B1");
-            tap("Q" + Spec.TilePage);
+            // Taken as it is, and the option of the free grip.
+            Action<string> flip = name =>
+            {
+                SetParam(animator, Spec.P(name), 1f - par(name));
+                run(0.1f);
+            };
             SetParam(animator, "GestureRight", 0);
             run(letGo);
             SetParam(animator, "GestureRight", 1);
             run(take);
             check("taken as it is once more: " + holding(), holds("Held", false, 1f));
-            tap("Q" + Spec.TileTripod);
-            check("tile of the tripod: " + F(par("Tripod")) + " (screen " + F(lcd("_Tripod")) + "); " + holding(), near(par("Tripod"), 1f) && near(lcd("_Tripod"), 1f) && holds("Tripod", true, 1f));
-            tap("Q" + Spec.TileTripod);
-            check("tile of the tripod again: called back to the standard grip: " + holding(), near(par("Tripod"), 0f) && holds("Held", false, 0f));
+            flip("Tripod");
+            check("on the tripod: " + F(par("Tripod")) + " (screen " + F(lcd("_Tripod")) + "); " + holding(), near(par("Tripod"), 1f) && near(lcd("_Tripod"), 1f) && holds("Tripod", true, 1f));
+            flip("Tripod");
+            check("off the tripod: called back to the standard grip: " + holding(), near(par("Tripod"), 0f) && holds("Held", false, 0f));
             SetParam(animator, "GestureRight", 0);
             run(letGo);
             SetParam(animator, "GestureRight", 1);
             run(take);
-            freeTile();
+            flip("GripFree");
             check("free grip turned off while the phone is held as it was taken: back to the standard grip: " + F(par("GripFree")) + " (screen " + F(lcd("_GripFree")) + "); " + holding(),
                 near(par("GripFree"), 0f) && near(lcd("_GripFree"), 0f) && holds("Held", false, 0f));
             SetParam(animator, "GestureRight", 0);
@@ -2727,21 +1969,8 @@ namespace VRCam.EditorTools.Dev
             SetParam(animator, "GestureRight", 1);
             run(take);
             check("free grip off, taken again: at the standard grip: " + holding(), holds("Held", false, 0f));
-            freeTile();
+            flip("GripFree");
             check("free grip on again: " + F(par("GripFree")) + "; " + holding(), near(par("GripFree"), 1f) && holds("Held", false, 0f));
-            // The self-timer is on the first page.
-            tap("Q" + Spec.TilePage);
-            tap("Q" + Spec.TilePage);
-            bool cycle = true;
-            for (int choice = 1; choice <= Spec.TimerSeconds.Length; choice++)
-            {
-                tap("Q" + Spec.TileTimer);
-                cycle &= near(par("Timer"), choice) && near(lcd("_Timer"), choice) && near(par("TimerOn"), 1f);
-            }
-            tap("Q" + Spec.TileTimer);
-            check("tile of the self-timer: through the " + Spec.TimerSeconds.Length + " times and off again: " + F(par("Timer")) + ", TimerOn " + F(par("TimerOn")), cycle && near(par("Timer"), 0f) && near(par("TimerOn"), 0f));
-            tap("B1");
-
             // The option that turns the grip off: the phone is simply attached.
             SetParam(animator, "GestureRight", 0);
             run(letGo);
@@ -2817,15 +2046,18 @@ namespace VRCam.EditorTools.Dev
                 waited > 5f + Spec.AfTime - 0.02f && waited < 5f + Spec.AfTime + 0.2f && flashes == 2 + 3 * Spec.TimerFast && ticks == flashes && shutters == 1);
             run(0.6f);
 
-            // The shutter of the screen starts it and, while it counts, stops it.
+            // The shutter of the screen starts it and, while it counts, stops
+            // it: it writes `Shoot` and `Count` (see VRCamScreenTest.cs).
             SetParam(animator, Spec.P("Timer"), 3f);
             run(0.1f);
             shutters = 0;
-            tap("B4");
+            SetParam(animator, Spec.P("Shoot"), 1f);
+            run(Spec.TouchShoot);
+            SetParam(animator, Spec.P("Shoot"), 0f);
             run(0.1f);
             check("screen shutter with the self-timer: " + counting() + ", Shoot " + F(par("Shoot")), state("VRCam Trigger").StartsWith("Timer") && near(par("Count"), 1f) && near(par("Shoot"), 0f));
             run(1f);
-            tap("B4");
+            SetParam(animator, Spec.P("Count"), 0f);
             run(0.5f);
             check("screen shutter again: the count stops, without a shot: " + counting(), atRest() && shutters == 0);
 
@@ -2917,7 +2149,7 @@ namespace VRCam.EditorTools.Dev
             var known = Enumerable.Range(0, animator.parameterCount).Select(i => animator.GetParameter(i).name).ToArray();
             var receivers = root.GetComponentsInChildren<VRC.SDK3.Dynamics.Contact.Components.VRCContactReceiver>(true).Where(r => r.parameter.StartsWith(Spec.Prefix)).ToArray();
             var unknown = receivers.Where(r => !known.Contains(r.parameter)).Select(r => r.parameter).ToArray();
-            check(receivers.Length + " contacts of the prop, each with its parameter in the controller" + (unknown.Length > 0 ? "; missing: " + string.Join(", ", unknown) : ""), receivers.Length == Spec.Buttons + Spec.Tiles + 7 + Spec.LevelSides.Length && unknown.Length == 0);
+            check(receivers.Length + " contacts of the prop, each with its parameter in the controller" + (unknown.Length > 0 ? "; missing: " + string.Join(", ", unknown) : ""), receivers.Length == 4 + Spec.LevelSides.Length && unknown.Length == 0);
 
             // Muted from the menu: the shot comes and nothing sounds, for
             // anybody. Without it, the same shot sounds.
@@ -3327,6 +2559,14 @@ namespace VRCam.EditorTools.Dev
             return count;
         }
 
+        // Whether a switch for `parameter` is in the menu or in one of the menus it opens.
+        static bool HasToggle(VRCExpressionsMenu menu, string parameter)
+        {
+            return menu != null && menu.controls.Any(control =>
+                control.type == VRCExpressionsMenu.Control.ControlType.Toggle && control.parameter != null && control.parameter.name == parameter
+                || control.type == VRCExpressionsMenu.Control.ControlType.SubMenu && HasToggle(control.subMenu, parameter));
+        }
+
         // A menu without its texts: type, parameter and value of each entry.
         static string Shape(VRCExpressionsMenu menu)
         {
@@ -3441,6 +2681,11 @@ namespace VRCam.EditorTools.Dev
                 check(
                     code + ": the screen starts in the language of the menu: " + (screenLanguage == null ? "MISSING" : F(screenLanguage.defaultValue) + ", saved " + screenLanguage.saved + ", synced " + screenLanguage.networkSynced),
                     screenLanguage != null && Mathf.Abs(screenLanguage.defaultValue - VRCamExpressions.ScreenLanguage(language)) < 0.001f && screenLanguage.saved && !screenLanguage.networkSynced);
+                // The license asks for it: off until somebody turns it on, for everybody.
+                var credits = descriptor.expressionParameters.parameters.FirstOrDefault(each => each.name == Spec.P("Credits"));
+                check(
+                    code + ": the menu has the switch of the credits, off at first and seen by the others",
+                    credits != null && credits.defaultValue < 0.5f && credits.networkSynced && HasToggle(main, Spec.P("Credits")));
                 var leftovers = clone.GetComponentsInChildren<Transform>(true).Where(t => t.name.StartsWith("Menu-") && t.name != VRCamLanguages.MenuObject(language)).Select(t => t.name).ToArray();
                 check(code + ": the menus of the other languages did not reach the avatar" + (leftovers.Length > 0 ? ": " + string.Join(", ", leftovers) : ""), leftovers.Length == 0);
                 // An avatar without finger bones carries the pen on its hands.
@@ -4234,8 +3479,8 @@ namespace VRCam.EditorTools.Dev
             // around the body, or another player, must not change anything.
             var receivers = prefab.GetComponentsInChildren<VRC.SDK3.Dynamics.Contact.Components.VRCContactReceiver>(true);
             var senders = prefab.GetComponentsInChildren<VRC.SDK3.Dynamics.Contact.Components.VRCContactSender>(true);
-            // Depth, Gate, the two of the slider and the two of the image.
-            int expected = Spec.Buttons + Spec.Tiles + 6;
+            // How deep the tip is, and where.
+            const int expected = 3;
             var grabs = receivers.Where(r => r.name == "Grab").ToArray();
             var hands = senders.Where(s => s.name == "Hand").ToArray();
             // The level (which side of the phone is up) has contacts of its own,
@@ -4303,42 +3548,66 @@ namespace VRCam.EditorTools.Dev
             }
             string timerTable = "TIMER_SECONDS[" + (Spec.TimerSeconds.Length + 1) + "] = { 0.0, " + string.Join(", ", Spec.TimerSeconds.Select(s => s + ".0")) + " }";
             check("the screen has the times of the self-timer: " + timerTable, File.ReadAllText(Spec.Shaders + "/VRCamLCD.shader").Contains(timerTable));
-            string sliderPress = "#define PRESS_SLIDER " + Spec.PressSlider;
-            check("the screen knows what the animator writes while the slider is held: " + sliderPress, File.ReadAllText(Spec.Shaders + "/VRCamLCD.shader").Contains(sliderPress + "\n") || File.ReadAllText(Spec.Shaders + "/VRCamLCD.shader").Contains(sliderPress + "\r"));
-            string fullPull = "#define TRIG_FULL " + Spec.TrigFull.ToString("0.0##", CultureInfo.InvariantCulture);
-            check("the screen draws the full pull of the trigger where the animator shoots: " + fullPull, System.Text.RegularExpressions.Regex.IsMatch(File.ReadAllText(Spec.Shaders + "/VRCamLCD.shader"), System.Text.RegularExpressions.Regex.Escape(fullPull) + @"\s"));
-            // The capsules that read the place of the pen over the image.
+            // Everything the animator tests against is a measure of the shader too.
             {
-                var tapX = prefab.GetComponentsInChildren<VRC.SDK3.Dynamics.Contact.Components.VRCContactReceiver>(true).First(r => r.name == "TapX");
-                var tapY = prefab.GetComponentsInChildren<VRC.SDK3.Dynamics.Contact.Components.VRCContactReceiver>(true).First(r => r.name == "TapY");
-                var screenRoot = Find(prefab, Spec.Touch);
-                // What a contact gives for a tip at a place of the screen, in millimeters.
+                string drawn = File.ReadAllText(Spec.Shaders + "/VRCamLCD.shader");
+                Func<string, float> number = name =>
+                {
+                    var found = System.Text.RegularExpressions.Regex.Match(drawn, @"#define " + name + @"\s+([0-9.]+)");
+                    return found.Success ? float.Parse(found.Groups[1].Value, CultureInfo.InvariantCulture) : float.NaN;
+                };
+                var same = new System.Collections.Generic.Dictionary<string, float>
+                {
+                    { "ACROSS", Spec.Across }, { "EDGE_LENS", Spec.EdgeLens }, { "RAIL_SETTINGS", Spec.SettingsRail(false).To - Spec.SettingsRail(false).From }, { "RAIL_VALUES", Spec.ValuesRail(false).To - Spec.ValuesRail(false).From },
+                    { "RAIL_SHUTTER", Spec.ShutterRail(false).To - Spec.ShutterRail(false).From }, { "IMAGE_LONG", Spec.ImageLong }, { "SETTINGS_WIDE", Spec.SettingsWide }, { "SETTINGS_HEAD", Spec.SettingsHead },
+                    { "PART", Spec.Part }, { "ROW", Spec.Row }, { "CHOICE_ROW", Spec.ChoiceRow }, { "LIGHT_ROW", Spec.LightRow }, { "DIAL", Spec.DialHigh },
+                };
+                var off = same.Where(m => !(Mathf.Abs(number(m.Key) - m.Value) < 0.01f)).Select(m => m.Key + " " + F(number(m.Key)) + " and " + F(m.Value)).ToArray();
+                check("the " + same.Count + " measures of the screen are the same for the touch" + (off.Length > 0 ? "; not these: " + string.Join("; ", off) : string.Empty), off.Length == 0);
+            }
+            // The capsules that read the place of the pen on the screen, on
+            // avatars of several sizes: everything is a part of the prop, so
+            // the readings are the same.
+            foreach (float size in new[] { 0.3f, 1f, 2.5f })
+            {
+                var scaled = UnityEngine.Object.Instantiate(prefab);
+                scaled.transform.localScale = Vector3.one * size;
+                var there = scaled.GetComponentsInChildren<VRC.SDK3.Dynamics.Contact.Components.VRCContactReceiver>(true);
+                var tapX = there.First(r => r.name == "TapX");
+                var tapY = there.First(r => r.name == "TapY");
+                var deep = there.First(r => r.name == "Depth");
+                var screenRoot = Find(scaled, Spec.Touch);
+                // What a contact gives for a tip at a place of the screen, in millimeters of a prop of its own size.
                 Func<VRC.SDK3.Dynamics.Contact.Components.VRCContactReceiver, Vector2, float, float> reads = (receiver, at, depth) =>
                 {
+                    float grown = receiver.transform.lossyScale.x;
                     Vector3 tip = screenRoot.TransformPoint(Spec.ScreenPoint(at, depth));
                     Vector3 centre = receiver.transform.TransformPoint(receiver.position);
                     Vector3 axis = receiver.transform.rotation * receiver.rotation * Vector3.up;
-                    float half = receiver.height * 0.5f - receiver.radius;
+                    float half = (receiver.height * 0.5f - receiver.radius) * grown;
                     float along = Mathf.Clamp(Vector3.Dot(tip - centre, axis), -half, half);
                     float distance = (tip - (centre + axis * along)).magnitude;
-                    return Mathf.Clamp01((receiver.radius + Spec.StylusTip - distance) / receiver.radius);
+                    return Mathf.Clamp01(((receiver.radius + Spec.StylusTip) * grown - distance) / (receiver.radius * grown));
                 };
-                float worst = 0f;
-                foreach (float a in new[] { 0f, 0.25f, 0.5f, 0.8f, 1f })
+                float worst = 0f, worstDepth = 0f;
+                for (int a = 0; a <= 8; a++)
                 {
-                    foreach (float b in new[] { 0f, 0.3f, 0.5f, 0.7f, 1f })
+                    for (int b = 0; b <= 6; b++)
                     {
-                        foreach (float depth in new[] { -0.001f, 0.004f })
+                        var dp = new Vector2(Spec.Across * b / 6f, Spec.Along * a / 8f);
+                        foreach (float depth in new[] { -0.004f, -0.001f, 0.004f, 0.02f })
                         {
-                            var at = new Vector2(Spec.PanelW + a * Spec.ImageW, b * Spec.ScreenH);
-                            worst = Mathf.Max(worst, Mathf.Abs(1f - reads(tapX, at, depth) / Spec.TapNearX - a));
-                            worst = Mathf.Max(worst, Mathf.Abs(1f - reads(tapY, at, depth) / Spec.TapNearY - b));
+                            var at = Spec.Millimeters(dp);
+                            // In dp; beyond an edge they read zero.
+                            worst = Mathf.Max(worst, Mathf.Abs(reads(tapX, at, depth) - Mathf.Max(0f, Spec.TapXAt(dp.y))) / Spec.TapNearX * Spec.Along);
+                            worst = Mathf.Max(worst, Mathf.Abs(reads(tapY, at, depth) - Mathf.Max(0f, Spec.TapYAt(dp.x))) / Spec.TapNearY * Spec.Across);
+                            worstDepth = Mathf.Max(worstDepth, Mathf.Abs(reads(deep, at, depth) - Spec.DepthAt(depth)) * Spec.DepthRadius);
                         }
                     }
                 }
-                bool shaped = tapX.shapeType == VRC.Dynamics.ContactBase.ShapeType.Capsule && tapY.shapeType == VRC.Dynamics.ContactBase.ShapeType.Capsule &&
-                    tapX.receiverType == VRC.Dynamics.ContactReceiver.ReceiverType.Proximity && tapY.receiverType == VRC.Dynamics.ContactReceiver.ReceiverType.Proximity;
-                check("the two capsules of the image give the place of the pen: worst error " + F(worst * 100f) + " % of the image over 25 places", shaped && worst < 0.004f);
+                bool shaped = new[] { tapX, tapY, deep }.All(r => r.shapeType == VRC.Dynamics.ContactBase.ShapeType.Capsule && r.receiverType == VRC.Dynamics.ContactReceiver.ReceiverType.Proximity);
+                check("on an avatar " + F(size) + " times as big, the contacts say where the pen is within " + F(worst) + " dp, and how deep within " + F(worstDepth * 1000f) + " mm of a prop of its own size", shaped && worst < 4f && worstDepth < 0.001f);
+                UnityEngine.Object.DestroyImmediate(scaled);
             }
             var tickClip = AssetDatabase.LoadAssetAtPath<AudioClip>(Spec.Generated + "/Audio/SND-VRCam-Tick.wav");
             check("the tick of the self-timer ends before the animator stops asking for it: " + F(tickClip.length) + " s of " + F(Spec.LampOn), tickClip.length < Spec.LampOn);
@@ -4364,9 +3633,15 @@ namespace VRCam.EditorTools.Dev
                 Mathf.Abs(bodySize.x - frontX) < 0.002f && Mathf.Abs(bodySize.y - frontY) < 0.002f && bodySize.z < 0.02f && triangles <= 1000);
             float share = screenSize.x * screenSize.y / (frontX * frontY);
             check("the screen takes the front of the phone: " + F(screenSize.x * 1000f) + " x " + F(screenSize.y * 1000f) + " mm of " + F(frontX * 1000f) + " x " + F(frontY * 1000f) + " mm, " + F(share * 100f) + " %", share > 0.85f);
-            check(
-                "the image keeps the 3:2 shape of the sensor: " + F(Spec.ImageW / Spec.ScreenH) + ", and the screen is the one of the layout",
-                Mathf.Abs(Spec.ImageW / Spec.ScreenH - 1.5f) < 0.001f && Mathf.Abs(screenSize.x * 1000f - Spec.ScreenW) < 0.01f && Mathf.Abs(screenSize.y * 1000f - Spec.ScreenH) < 0.01f);
+            foreach (bool swapped in new[] { false, true })
+            {
+                var image = Spec.ImageBand(swapped);
+                var parts = new[] { Spec.SettingsRail(swapped), image, Spec.ValuesRail(swapped), Spec.ShutterRail(swapped) }.OrderBy(band => band.From).ToArray();
+                bool apart = parts[0].From >= Spec.EdgeLens && parts[3].To <= Spec.Along && Enumerable.Range(0, 3).All(n => parts[n].To <= parts[n + 1].From + 0.01f);
+                check(
+                    "the image keeps the 3:2 shape of the sensor: " + F((image.To - image.From) / Spec.Across) + ", and the parts of the screen do not cover each other" + (swapped ? ", with its ends swapped" : string.Empty),
+                    apart && Mathf.Abs((image.To - image.From) / Spec.Across - 1.5f) < 0.001f && Mathf.Abs(screenSize.x * 1000f - Spec.ScreenW) < 0.01f && Mathf.Abs(screenSize.y * 1000f - Spec.ScreenH) < 0.01f);
+            }
             var local = screenBox.center;
             bool inside = Mathf.Abs(local.x) + screenSize.x * 0.5f <= frontX * 0.5f + 1.0e-5f && Mathf.Abs(local.y) + screenSize.y * 0.5f <= frontY * 0.5f + 1.0e-5f;
             check("the screen does not stick out of the front", inside);
@@ -4374,91 +3649,12 @@ namespace VRCam.EditorTools.Dev
             check("nothing of the body covers the screen: body reaches z " + F(bodyBox.min.z * 1000f) + " mm, screen at " + F(local.z * 1000f) + " mm", bodyBox.min.z > local.z);
             check("the lens looks out of the island: " + F(Spec.LensFront.z * 1000f) + " mm, body up to " + F(bodyBox.max.z * 1000f) + " mm", Spec.LensFront.z > bodyBox.max.z - 1.0e-4f && Spec.LensFront.z < bodyBox.max.z + 0.003f);
 
-            // ---- The controls, as the tip of the pen meets them on the glass ----
-            // The tip touches the glass with its centre one radius in front of it.
+            // ---- The pen on the glass ----
             var touch = Find(prefab, Spec.Touch);
-            float glass = local.z;
-            float tipZ = glass - Spec.StylusTip;
             Func<string, VRC.SDK3.Dynamics.Contact.Components.VRCContactReceiver> get = name => touch.Find(name).GetComponent<VRC.SDK3.Dynamics.Contact.Components.VRCContactReceiver>();
-            // How far from its centre, along the glass, a control still answers;
-            // negative if the tip cannot reach it.
-            // A button or a tile is a column: a capsule along the lens axis.
-            Func<VRC.SDK3.Dynamics.Contact.Components.VRCContactReceiver, bool> isColumn = r =>
-                r.shapeType == VRC.Dynamics.ContactBase.ShapeType.Capsule && Mathf.Abs((r.rotation * Vector3.up).z) > 0.999f;
-            Func<VRC.SDK3.Dynamics.Contact.Components.VRCContactReceiver, float, float> reachAt = (r, z) =>
-            {
-                float half = isColumn(r) ? r.height * 0.5f - r.radius : 0f;
-                float depth = Mathf.Max(0f, Mathf.Abs(r.transform.localPosition.z - z) - half);
-                float sum = r.radius + Spec.StylusTip;
-                return depth >= sum ? -1f : Mathf.Sqrt(sum * sum - depth * depth);
-            };
-            var pads = new System.Collections.Generic.List<VRC.SDK3.Dynamics.Contact.Components.VRCContactReceiver>();
-            for (int b = 0; b < Spec.Buttons; b++)
-            {
-                pads.Add(get("B" + b));
-            }
-            for (int t = 0; t < Spec.Tiles; t++)
-            {
-                pads.Add(get("Q" + t));
-            }
-            var gate = get("Gate");
-            float least = float.MaxValue, most = 0f, hover = -1f, gap = float.MaxValue;
-            foreach (var pad in pads)
-            {
-                float reach = reachAt(pad, tipZ);
-                least = Mathf.Min(least, reach);
-                most = Mathf.Max(most, reach);
-                // 3 mm above the glass nothing answers.
-                hover = Mathf.Max(hover, reachAt(pad, tipZ - 0.003f));
-                foreach (var other in pads)
-                {
-                    if (other != pad)
-                    {
-                        Vector2 between = (Vector2)(other.transform.localPosition - pad.transform.localPosition);
-                        gap = Mathf.Min(gap, between.magnitude - reach - reachAt(other, tipZ));
-                    }
-                }
-                // The slider's track is a capsule along Y.
-                Vector2 p = pad.transform.localPosition;
-                Vector2 g = gate.transform.localPosition;
-                float halfTrack = gate.height * 0.5f - gate.radius;
-                float dy = Mathf.Max(0f, Mathf.Abs(p.y - g.y) - halfTrack);
-                gap = Mathf.Min(gap, new Vector2(p.x - g.x, dy).magnitude - reach - reachAt(gate, tipZ));
-            }
-            check(
-                "a control answers within " + F(least * 1000f) + " to " + F(most * 1000f) + " mm of its centre, and none with the tip 3 mm above the glass (" + F(hover * 1000f) + ")",
-                least > 0.005f && most < 0.011f && hover < 0f && reachAt(gate, tipZ - 0.003f) < 0f);
-            check("two controls never answer at once: " + F(gap * 1000f) + " mm between the nearest two", gap > 0.004f);
-            bool behind = pads.Concat(new[] { gate }).All(r => r.transform.localPosition.z > glass);
-            check("the centre of every control is behind the glass", behind && gate.shapeType == VRC.Dynamics.ContactBase.ShapeType.Capsule && Mathf.Abs(gate.height - (Spec.SliderLength + 2f * gate.radius)) < 1.0e-6f);
-
-            // A finger goes through the phone. Each button and tile answers
-            // from just before the glass to well behind the back of the body,
-            // and inside the phone their columns still do not touch.
             // The plane the contacts are placed from (Spec.ScreenPoint).
             float pane = Spec.LcdCenter.z;
-            float firstAt = float.MinValue, lastAt = float.MaxValue, apart = float.MaxValue;
-            bool columns = true;
-            foreach (var pad in pads)
-            {
-                columns &= isColumn(pad) && pad.receiverType == VRC.Dynamics.ContactReceiver.ReceiverType.Constant;
-                float half = pad.height * 0.5f - pad.radius;
-                // Depth of the centre of the tip, behind the glass, where the column starts and stops answering.
-                firstAt = Mathf.Max(firstAt, pad.transform.localPosition.z - half - pad.radius - Spec.StylusTip - pane);
-                lastAt = Mathf.Min(lastAt, pad.transform.localPosition.z + half + pad.radius + Spec.StylusTip - pane);
-                foreach (var other in pads)
-                {
-                    if (other != pad)
-                    {
-                        Vector2 between = (Vector2)(other.transform.localPosition - pad.transform.localPosition);
-                        apart = Mathf.Min(apart, between.magnitude - pad.radius - other.radius - 2f * Spec.StylusTip);
-                    }
-                }
-            }
             float backOfBody = Spec.BodySize.z * 0.5f - pane;
-            check(
-                "every button and tile is a column along the lens axis: it answers from " + F((-firstAt - Spec.StylusTip) * 1000f) + " mm before the glass to " + F(lastAt * 1000f) + " mm behind it (the back of the body is at " + F(backOfBody * 1000f) + "), " + F(apart * 1000f) + " mm apart inside the phone",
-                columns && Mathf.Abs(-firstAt - Spec.StylusTip - Spec.TouchLift) < 1.0e-5f && Mathf.Abs(lastAt - Spec.TouchDepth) < 1.0e-5f && lastAt > backOfBody + 0.03f && apart > 0.0002f);
 
             // How deep the tip is: one very large capsule far behind the
             // screen, along its long side. What it reads, by the formula of
@@ -4476,7 +3672,7 @@ namespace VRCam.EditorTools.Dev
                 Vector3 nearest = centre + depthAxis * Mathf.Clamp(Vector3.Dot(tip - centre, depthAxis), -depthHalf, depthHalf);
                 return Mathf.Clamp01(1f - ((tip - nearest).magnitude - Spec.StylusTip) / depthSensor.radius);
             };
-            var corners = new[] { new Vector2(0f, 0f), new Vector2(Spec.ScreenW, 0f), new Vector2(0f, Spec.ScreenH), new Vector2(Spec.ScreenW, Spec.ScreenH), new Vector2(Spec.ScreenW, Spec.ScreenH) * 0.5f, Spec.ButtonCentre(0), Spec.ButtonCentre(3), Spec.TileCentre(4, 2) };
+            var corners = new[] { new Vector2(0f, 0f), new Vector2(Spec.ScreenW, 0f), new Vector2(0f, Spec.ScreenH), new Vector2(Spec.ScreenW, Spec.ScreenH), new Vector2(Spec.ScreenW, Spec.ScreenH) * 0.5f };
             float depthError = 0f;
             foreach (var corner in corners)
             {
@@ -4487,76 +3683,17 @@ namespace VRCam.EditorTools.Dev
                 }
             }
             float armAt = -(Spec.DepthFar * Spec.DepthRadius - Spec.DepthReach - Spec.StylusTip);
-            float againAt = Spec.DepthFront * Spec.DepthRadius - Spec.DepthReach - Spec.StylusTip;
+            float tapAt = Spec.DepthTap * Spec.DepthRadius - Spec.DepthReach - Spec.StylusTip;
+            float againAt = -(Spec.DepthLift * Spec.DepthRadius - Spec.DepthReach - Spec.StylusTip);
             float disarmAt = Spec.DepthBehind * Spec.DepthRadius - Spec.DepthReach - Spec.StylusTip;
             check(
-                "the depth of the tip is read within " + F(depthError * 1000f) + " mm all over the screen, around the glass; armed " + F(armAt * 1000f) + " mm before the glass, again after a press up to " + F(againAt * 1000f) + " mm behind it, disarmed " + F(disarmAt * 1000f) + " mm behind it",
+                "the depth of the tip is read within " + F(depthError * 1000f) + " mm all over the screen, around the glass; armed " + F(armAt * 1000f) + " mm before the glass, pressed at " + F(tapAt * 1000f) + " mm, again after a press from " + F(againAt * 1000f) + " mm before it, disarmed " + F(disarmAt * 1000f) + " mm behind it",
                 depthSensor.receiverType == VRC.Dynamics.ContactReceiver.ReceiverType.Proximity && depthSensor.shapeType == VRC.Dynamics.ContactBase.ShapeType.Capsule &&
                 Mathf.Abs(Mathf.Abs(depthAxis.x) - 1f) < 1.0e-5f && depthHalf * 2f > Spec.ScreenW * 0.001f && depthSensor.height < 6f &&
                 Mathf.Abs(depthSensor.radius - Spec.DepthRadius) < 1.0e-6f && depthError < 0.001f &&
-                // The tip leaves a column 5 mm before the glass: that has to arm again; and
-                // what arms from nothing has to be further out than that.
-                Spec.DepthAt(-Spec.TouchLift - Spec.StylusTip) < Spec.DepthFront && Spec.DepthFar < Spec.DepthAt(-Spec.TouchLift - Spec.StylusTip) && Spec.DepthFar > 0f &&
-                Spec.DepthFront < Spec.DepthBehind && disarmAt < backOfBody);
+                0f < Spec.DepthFar && Spec.DepthFar < Spec.DepthLift && Spec.DepthLift < Spec.DepthTap && Spec.DepthTap < Spec.DepthBehind && disarmAt < backOfBody);
 
-            // Each button and tile is under its drawing.
-            bool drawn = true;
-            for (int b = 0; b < Spec.Buttons; b++)
-            {
-                Vector2 at = Spec.ButtonCentre(b);
-                drawn &= ((Vector2)get("B" + b).transform.localPosition - new Vector2(at.x - Spec.ScreenW * 0.5f, at.y - Spec.ScreenH * 0.5f) * 0.001f).magnitude < 1.0e-6f;
-                drawn &= at.x < Spec.PanelW * 0.5f;
-            }
-            for (int row = 0; row < Spec.TileRows; row++)
-            {
-                for (int column = 0; column < Spec.TileCols; column++)
-                {
-                    Vector2 at = Spec.TileCentre(column, row);
-                    drawn &= ((Vector2)get("Q" + Spec.TileIndex(column, row)).transform.localPosition - new Vector2(at.x - Spec.ScreenW * 0.5f, at.y - Spec.ScreenH * 0.5f) * 0.001f).magnitude < 1.0e-6f;
-                    drawn &= at.x > Spec.PanelW && at.x < Spec.PanelW + Spec.ImageW;
-                }
-            }
-            check("buttons in the panel and tiles over the image, each under its drawing", drawn);
-
-            // The slider: what each sphere reads with the tip on the track, by
-            // the formula of the SDK (the distance from the surface of the
-            // sender to the centre of the receiver, over the radius).
-            foreach (string name in new[] { "SlideR", "SlideL" })
-            {
-                var sphere = get(name);
-                float sign = name == "SlideR" ? 1f : -1f;
-                float endY = ((name == "SlideR" ? Spec.SliderY1 : Spec.SliderY0) - Spec.ScreenH * 0.5f) * 0.001f;
-                // `sunk`: how far behind the glass the centre of the tip is.
-                Func<float, float, float> readAt = (along, sunk) =>
-                {
-                    var tip = new Vector3(gate.transform.localPosition.x, endY - sign * along, pane + sunk);
-                    return 1f - ((tip - sphere.transform.localPosition).magnitude - Spec.StylusTip) / sphere.radius;
-                };
-                Func<float, float> read = along => readAt(along, Spec.SlideSink);
-                check(
-                    name + " reads " + F(read(0f)) + " at its end of the track and " + F(read(Spec.SliderLength)) + " at the other (" + F(Spec.SlideNear) + " and " + F(Spec.SlideFar) + " expected)",
-                    sphere.receiverType == VRC.Dynamics.ContactReceiver.ReceiverType.Proximity &&
-                    Mathf.Abs(read(0f) - Spec.SlideNear) < 1.0e-4f && Mathf.Abs(read(Spec.SliderLength) - Spec.SlideFar) < 1.0e-4f &&
-                    Spec.SlideFar == 0f && Spec.SlideNear < 0.9f && Mathf.Abs(sphere.radius - Spec.SlideRadius) < 1.0e-6f);
-                // The finger sinks into the phone while it slides. Each sphere
-                // reads the half of the track that is far from it: how much
-                // of track the reading moves with the tip on the glass, 15 mm
-                // inside and as deep as the track still answers.
-                float deepest = gate.transform.localPosition.z - pane + gate.radius + Spec.StylusTip;
-                float onGlass = 0f, sunken = 0f, atDeepest = 0f;
-                for (int part = 0; part <= 10; part++)
-                {
-                    float along = Spec.SliderLength * (0.5f + 0.05f * part);
-                    onGlass = Mathf.Max(onGlass, Mathf.Abs(readAt(along, -Spec.StylusTip) - read(along)) * sphere.radius);
-                    sunken = Mathf.Max(sunken, Mathf.Abs(readAt(along, 0.015f) - read(along)) * sphere.radius);
-                    atDeepest = Mathf.Max(atDeepest, Mathf.Abs(readAt(along, deepest) - read(along)) * sphere.radius);
-                }
-                check(
-                    name + ", with the finger sinking into the phone: the value moves " + F(onGlass * 1000f) + " mm of track on the glass, " + F(sunken * 1000f) + " mm at 15 mm inside and " + F(atDeepest * 1000f) + " mm at " + F(deepest * 1000f) + " mm, the deepest the track answers",
-                    onGlass < 0.0005f && sunken < 0.0005f && atDeepest < 0.004f && deepest > 0.03f);
-            }
-
-            // Which side is up, for the slider. The sender stands above the
+            // Which side is up, for the signs of the screen. The sender stands above the
             // centre of the phone whatever the phone does, because its object
             // keeps the rotation of the root of the prop, and each capsule
             // says whether the sender is over its side. The phone is turned

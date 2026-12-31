@@ -42,7 +42,7 @@
 
 // Logical size of the interface and center of the buttons (companion/src/ui.rs).
 #define UI_WIDTH 720.0f
-#define UI_HEIGHT 604.0f
+#define UI_HEIGHT 636.0f
 #define BUTTON_Y 364.0f
 #define BUTTON_READ_X 447.0f
 #define BUTTON_HAPTIC_X 621.0f

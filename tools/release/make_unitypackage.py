@@ -50,6 +50,7 @@ EXTRAS = [
     re.compile(r"^Assets/VRCam/Editor/Installer/"),          # the Tools > VRCam > Install… window
     re.compile(r"^Assets/VRCam/Shaders/[^/]+\.cginc$"),      # included by path from the shaders
     re.compile(r"^Assets/VRCam/README(\.[a-z]+)?\.md$"),     # the user guide
+    re.compile(r"^Assets/VRCam/LICENSE\.md$"),               # its license, which asks to travel with it
     re.compile(r"^Assets/VRCam/Icons/LUCIDE-LICENSE\.txt$"),  # the license of the icons
 ]
 

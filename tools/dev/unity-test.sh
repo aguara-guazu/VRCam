@@ -1,9 +1,11 @@
 #!/bin/bash
 # Tests the prop in headless Unity (batch mode), on a copy of the project.
 #
-# Usage: tools/dev/unity-test.sh [nographics | phone]
+# Usage: tools/dev/unity-test.sh [nographics | phone | screen | touch]
 #
-# `phone` runs only the test of the phone mode (VRCamPhoneTest.cs).
+# `phone` runs only the test of the phone mode (VRCamPhoneTest.cs), `screen`
+# only the images of the screen and `touch` only what a touch on it does
+# (VRCamScreenTest.cs). With a copy each they can run at the same time.
 #
 # The copy carries the project's packages and settings, but not the
 # MCP for Unity package, which opens a port at startup and is not needed here.
@@ -18,6 +20,8 @@ UNITY="${UNITY_EXE:-/c/Program Files/Unity/Hub/Editor/2022.3.22f1/Editor/Unity.e
 METHOD="VRCam.EditorTools.Dev.VRCamDevTest.Run"
 OUT="testout"
 if [ "${1:-}" = "phone" ]; then METHOD="VRCam.EditorTools.Dev.VRCamPhoneTest.Run"; OUT="testout-phone"; fi
+if [ "${1:-}" = "screen" ]; then METHOD="VRCam.EditorTools.Dev.VRCamDevTest.RunScreen"; OUT="testout-screen"; fi
+if [ "${1:-}" = "touch" ]; then METHOD="VRCam.EditorTools.Dev.VRCamDevTest.RunTouch"; OUT="testout-touch"; fi
 
 if [ ! -d "$T/Packages" ]; then
   echo "Creating the test copy in $T (the first import takes several minutes)."
@@ -43,7 +47,7 @@ mkdir -p "$T/Assets/VRCam/Editor/Dev"
     mkdir -p "$T/Assets/VRCam/$(dirname "$f")"
     cp -u "$f" "$T/Assets/VRCam/$f"
   done)
-cp -u "$HERE/VRCamDevTest.cs" "$HERE/VRCamPhoneTest.cs" "$T/Assets/VRCam/Editor/Dev/"
+cp -u "$HERE/VRCamDevTest.cs" "$HERE/VRCamScreenTest.cs" "$HERE/VRCamPhoneTest.cs" "$T/Assets/VRCam/Editor/Dev/"
 
 # The identifiers (.meta) of the real project rule in the copy. That way what
 # is generated here can be brought back with apply-generated.py without breaking

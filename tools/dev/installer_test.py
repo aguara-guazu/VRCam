@@ -4,22 +4,25 @@ Uses the test variant of the installer (`companion\\installer\\build.ps1
 -DevTest`), which does the same steps as the real one but installs into a
 work folder, writes to its own key in the user's registry
 (`HKCU\\Software\\VRCamCompanionInstallerTest`, which the test deletes when done)
-and, instead of `netsh`, runs a program that only logs the arguments it
-receives. Everything runs in silent mode: no window is opened.
+and, instead of `netsh` and `regsvr32`, runs a program that only logs the
+arguments it receives. Everything runs in silent mode: no window is opened.
 
 Checks the installation, the language it records for the app, the update
 with the app open, the uninstallation with the app open, the start with
 Windows entry and what happens if the firewall rules cannot be added.
 
+Also the library of the virtual camera, when another program has it open too.
+
 What this test does not cover, because it needs administrator: that `netsh`
-accepts the rules, the copy to "Program Files" and the Windows list of installed
+accepts the rules, that `regsvr32` adds the camera, the copy to "Program Files" and the Windows list of installed
 programs. Nor the language dialog, which a silent installation does not show.
 That is tested by running the real installer.
 
 Usage: python installer_test.py TEST_INSTALLER EXECUTABLE WORK_FOLDER
 
   TEST_INSTALLER  companion\\installer\\dist\\VRCamCompanion-Setup-<version>-devtest.exe
-  EXECUTABLE      companion\\target\\release\\vrcam-companion.exe, the one it carries inside
+  EXECUTABLE      companion\\target\\release\\vrcam-companion.exe, the one it carries inside,
+                  with vrcam_camera.dll next to it
 
 Close VRCam Companion before running it: the installer closes any copy that is
 open, also one that is not of the test.
@@ -116,6 +119,8 @@ def main():
 
     install_dir = os.path.join(work, "VRCam Companion installed")
     app = os.path.join(install_dir, "vrcam-companion.exe")
+    source_camera = os.path.join(os.path.dirname(source_exe), "vrcam_camera.dll")
+    camera = os.path.join(install_dir, "vrcam_camera.dll")
     uninstaller = os.path.join(install_dir, "uninstall.exe")
     shortcut = os.path.join(install_dir, "VRCam Companion.lnk")
     netsh_log = os.path.join(work, "netsh.log")
@@ -129,13 +134,20 @@ def main():
             f"[output]\ndir = '{os.path.join(work, 'photos')}'\n"
             "[haptics]\nenabled = false\n[steamvr]\npanel = false\n[sensor]\nauto = false\n"
         )
-    env = dict(os.environ, VRCAM_TEST_NETSH=f'"{sys.executable}" -I "{fake}"', VRCAM_TEST_NETSH_LOG=netsh_log)
+    log_it = f'"{sys.executable}" -I "{fake}"'
+    env = dict(os.environ, VRCAM_TEST_NETSH=log_it, VRCAM_TEST_REGSVR32=log_it + " regsvr32", VRCAM_TEST_NETSH_LOG=netsh_log)
 
-    def netsh_calls():
+    def all_calls():
         if not os.path.exists(netsh_log):
             return []
         with open(netsh_log, encoding="utf-8") as f:
             return [json.loads(line) for line in f]
+
+    def netsh_calls():
+        return [call for call in all_calls() if call[0] != "regsvr32"]
+
+    def camera_calls():
+        return [call[1:] for call in all_calls() if call[0] == "regsvr32"]
 
     def install(extra_env=None, options=""):
         # /D= goes last and without quotes: that is how NSIS requires it.
@@ -186,6 +198,7 @@ def main():
         check("the installer finishes successfully", install(options="/LANG=ja") == 0)
         check("recorded the language for the app", reg_value("App", "Language") == "ja", str(reg_value("App", "Language")))
         check("copied the executable, identical to the built one", os.path.isfile(app) and sha256(app) == sha256(source_exe))
+        check("the licenses go with it", all(os.path.isfile(os.path.join(install_dir, name)) for name in ("LICENSE.txt", "THIRD-PARTY-NOTICES.txt")))
         check("left the uninstaller", os.path.isfile(uninstaller))
         check("created the shortcut", os.path.isfile(shortcut))
         check("recorded name and version", reg_value("Uninstall", "DisplayName") == "VRCam Companion" and bool(reg_value("Uninstall", "DisplayVersion")))
@@ -195,14 +208,25 @@ def main():
         calls = netsh_calls()
         check("removed the previous rules and added the new ones, in that order", calls == delete_rules + add_rules, json.dumps(calls, ensure_ascii=False))
 
-        print("Update with the app open")
+        check("copied the library of the camera, identical to the built one", os.path.isfile(camera) and sha256(camera) == sha256(source_camera))
+        check("added the camera", camera_calls() == [["/s", camera]], json.dumps(camera_calls()))
+
+        print("Update with the app open, and with the camera open in another program")
         process = start_app()
         running.append(process)
+        user = subprocess.Popen([sys.executable, "-I", "-c", "import ctypes, sys, time; ctypes.WinDLL(sys.argv[1]); print(1, flush=True); time.sleep(120)", camera], stdout=subprocess.PIPE)
+        running.append(user)
+        user.stdout.readline()
         started = time.time()
         code = install()
         check("the installer finishes successfully", code == 0, f"code {code}")
         check("closed the app before replacing it", process.poll() == 0, f"code {process.poll()}, {time.time() - started:.1f} s")
         check("the executable ended up in place", os.path.isfile(app) and sha256(app) == sha256(source_exe))
+        check("the library of the camera ended up in place", os.path.isfile(camera) and sha256(camera) == sha256(source_camera))
+        check("the other program goes on with the one it had", user.poll() is None and len([name for name in os.listdir(install_dir) if name.endswith(".old")]) == 1)
+        check("added the camera again", camera_calls() == [["/s", camera]] * 2, json.dumps(camera_calls()))
+        user.kill()
+        user.wait()
         check("put the rules back, without duplicating them", netsh_calls() == (delete_rules + add_rules) * 2)
         check("installed it in the same folder", reg_value("Uninstall", "InstallLocation") == install_dir)
         check("kept the language of the previous installation", reg_value("App", "Language") == "ja", str(reg_value("App", "Language")))
@@ -217,6 +241,7 @@ def main():
         check("closed the app", wait_until(lambda: process.poll() is not None, 5) and process.poll() == 0, f"code {process.poll()}")
         check("nothing was left in the installation folder", gone, ", ".join(os.listdir(install_dir)) if os.path.isdir(install_dir) else "")
         check("removed the firewall rules", netsh_calls()[-2:] == delete_rules and len(netsh_calls()) == 12)
+        check("removed the camera", camera_calls()[-1] == ["/s", "/u", camera], json.dumps(camera_calls()))
         check("was removed from the list of programs", reg_value("Uninstall", "DisplayName") is None)
         check("removed the language record", reg_value("App", "Language") is None and reg_value("App", "InstallerLanguage") is None)
         check("removed this installation's start with Windows", reg_value("Run", "VRCam Companion") is None and reg_value("StartupApproved", "VRCam Companion") is None)
