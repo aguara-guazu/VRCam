@@ -1,3 +1,7 @@
+// VRCam, by aguara-guazu and contributors
+// https://github.com/aguara-guazu/VRCam
+// Under the VRCam Prefab License: Assets/VRCam/LICENSE.md. Keep this notice.
+//
 // VRCam: what the window of the game carries while a real phone moves the camera.
 //
 // This file and companion/src/phone/strip.rs describe the same thing (see

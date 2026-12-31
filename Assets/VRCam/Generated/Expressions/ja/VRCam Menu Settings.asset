@@ -64,14 +64,14 @@ MonoBehaviour:
     subMenu: {fileID: 0}
     subParameters: []
     labels: []
-  - name: "\u30B9\u30DA\u30A4\u30F3\u8A9E\u8868\u793A"
-    icon: {fileID: 2800000, guid: 9b994546574bd1fccbf4a115b1c113f7, type: 3}
-    type: 102
+  - name: "\u8FD1\u304F\u3092\u96A0\u3059"
+    icon: {fileID: 2800000, guid: 4264a0202d0874a0b3631fdf7d880572, type: 3}
+    type: 103
     parameter:
-      name: VRCam/Lang
+      name: 
     value: 1
     style: 0
-    subMenu: {fileID: 0}
+    subMenu: {fileID: 11400000, guid: a2a144c4103a31c438e011c1930f6898, type: 2}
     subParameters: []
     labels: []
   - name: "\u30BB\u30F3\u30B5\u30FC"

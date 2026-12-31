@@ -1,3 +1,7 @@
+// VRCam, by aguara-guazu and contributors
+// https://github.com/aguara-guazu/VRCam
+// Under the VRCam Prefab License: Assets/VRCam/LICENSE.md. Keep this notice.
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -26,22 +30,34 @@ namespace VRCam.EditorTools
     //   Sound    plays the shutter, the tick and the beep on the one source of sound
     //   Sensor   sensor size: activates one set of cameras and their materials
     //   Stylus   shows the pen on the index finger of the free hand
-    //   Touch    buttons, slider, quick menu and focus point of the screen, touched with the pen from the front
-    //   Level    which side of the phone is up in the world: the way the slider grows
-    //   Slider   carries the place of the pen on the slider to the chosen value
+    //   Level    which side of the phone is up in the world: how much the signs of the screen are turned
+    //   Pen      where the pen is on the screen, as it is read
+    //   Touch    the controls of the screen, touched with the pen from the front
     internal static class VRCamAnimator
     {
         const float Frame = 1f / 60f;
         const string One = Spec.Prefix + "One";
         const string Trig = Spec.Prefix + "Trig";
         const string Grip = Spec.Prefix + "Grip";
-        // 1 when the slider grows towards the bottom of the body (see LevelLayer).
-        const string Flip = Spec.Prefix + "Flip";
+        // Written by LevelLayer: the quarter turns of the signs of the screen,
+        // whether that is lying down, and the quarters again with a 4 for the
+        // screen with its two ends the other way round.
+        const string Quarter = Spec.Prefix + "Quarter";
+        const string Lying = Spec.Prefix + "Lying";
+        const string Layout = Spec.Prefix + "Layout";
+        // Written by PenLayer: where the pen is as the screen is read, and how
+        // far it went from where it was put down.
+        const string PenU = Spec.Prefix + "PenU";
+        const string PenV = Spec.Prefix + "PenV";
+        const string PenRight = Spec.Prefix + "PenRight";
+        const string PenFoot = Spec.Prefix + "PenFoot";
+        const string RowAt = Spec.Prefix + "RowAt";
+        const string DragU = Spec.Prefix + "DragU";
+        const string DragV = Spec.Prefix + "DragV";
         // 1 while a real phone moves the camera (see PhoneLayer).
         const string PhoneOn = Spec.Prefix + "PhoneOn";
-        // Written by the clips of the touch layers only so that they have a length.
+        // Written by the clips of the touch layer only so that they have a length.
         const string TickTouch = Spec.Prefix + "TickTouch";
-        const string TickSlider = Spec.Prefix + "TickSlider";
         const string TickGrab = Spec.Prefix + "TickGrab";
         // What sounds, written by the clips of the trigger layer and read by
         // the sound layer: 1 while each sound is asked for.
@@ -122,6 +138,11 @@ namespace VRCam.EditorTools
         static Curve Fov(string path, float degrees)
         {
             return new Curve { Binding = EditorCurveBinding.FloatCurve(path, typeof(Camera), "field of view"), Value = degrees };
+        }
+
+        static Curve NearPlane(string path, float meters)
+        {
+            return new Curve { Binding = EditorCurveBinding.FloatCurve(path, typeof(Camera), "near clip plane"), Value = meters };
         }
 
         // What the mount follows: nothing (it stays in the right hand), the
@@ -459,9 +480,9 @@ namespace VRCam.EditorTools
             Sound();
             Sensor();
             StylusLayer();
-            TouchLayer();
             LevelLayer();
-            SliderLayer();
+            PenLayer();
+            TouchLayer();
 
             EditorUtility.SetDirty(controller);
             return controller;
@@ -477,20 +498,19 @@ namespace VRCam.EditorTools
             Float(Spec.P(VRCamExpressions.Language));
             Float(Trig);
             Float(Grip);
-            Float(Flip);
+            foreach (string written in new[] { Quarter, Lying, Layout, PenU, PenV, PenRight, PenFoot, RowAt, DragU, DragV })
+            {
+                Float(written);
+            }
             Float(PhoneOn);
             Float(TickTouch);
-            Float(TickSlider);
             Float(TickGrab);
             Float(SndShutter);
             Float(SndTick);
             Float(SndBeep);
             Float(ExpSpeed, 1f);
-            // Written by the contacts of the screen.
-            foreach (string contact in TouchContacts())
-            {
-                Float(contact);
-            }
+            // Written by the contacts. The ones that say where the pen is are
+            // among the parameters of the avatar.
             Float(Spec.T("Depth"));
             Float(Spec.T("Hand"));
             foreach (string side in Spec.LevelSides)
@@ -509,7 +529,7 @@ namespace VRCam.EditorTools
         {
             var motions = new List<Motion>
             {
-                // The screen also receives what the slider can move, to draw its mark.
+                // The screen receives what its dials move too.
                 Copy("Shutter", "_Shutter", 1f, 1f, ToBoth),
                 Copy("Aperture", "_Aperture", 1f, 1f, ToBoth),
                 Copy("ISO", "_ISO", 1f, 1f, ToBoth),
@@ -536,7 +556,7 @@ namespace VRCam.EditorTools
                 Copy("AutoISO", "_AutoISO", 1f, 1f),
                 // The screen is drawn turned for the left hand, also the one the others see.
                 Copy("Left", "_Left", 1f, 1f, ToBoth),
-                // The screen receives these too, to say on their tiles whether they are on.
+                // The settings of the screen say whether these are on.
                 Copy("TurnLock", "_TurnLock", 1f, 1f, ToBoth),
                 Copy("Link", "_Link", 1f, 1f),
                 Copy("VRCOut", "_VRCOut", 1f, 1f, ToBoth),
@@ -544,28 +564,46 @@ namespace VRCam.EditorTools
                 Copy("Page", "_Page", 1f, 100f),
 
                 // What the screen shows.
-                Copy("UiTouch", "_UiTouch", 1f, 1f, ToLcd),
-                Copy("UiSlider", "_UiSlider", 1f, 1f, ToLcd),
-                Copy("UiShutter", "_UiShutter", 1f, 1f, ToLcd),
-                Copy("UiModeBtn", "_UiModeBtn", 1f, 1f, ToLcd),
-                Copy("UiQuick", "_UiQuick", 1f, 1f, ToLcd),
-                Copy("UiInfo", "_UiInfo", 1f, 1f, ToLcd),
-                Copy("UiFrame", "_UiFrame", 1f, 1f, ToLcd),
+                Copy("UiOpen", "_UiOpen", Spec.OpenPhoto, 1f, ToBoth),
+                Copy("UiScroll", "_UiScroll", 1f, 1f),
+                Copy("UiSay", "_UiSay", Spec.Messages, 1f, ToLcd),
+                Copy("UiMove", "_UiMove", Spec.MoveCenter, 1f, ToLcd),
+                Copy("UiRead", "_UiRead", 1f, 1f, ToLcd),
                 Copy("UiGrid", "_UiGrid", 1f, 1f, ToLcd),
-                Copy("UiMenu", "_UiMenu", Spec.MenuPages, 1f, ToLcd),
-                Copy("UiDisp", "_UiDisp", Spec.DispLevels - 1, 1f, ToLcd),
-                Copy("UiTarget", "_UiTarget", Spec.SliderTargets.Length - 1, 1f, ToLcd),
-                Copy("UiPress", "_UiPress", Spec.PressTap, 1f, ToLcd),
+                Copy("UiLevel", "_UiLevel", 1f, 1f, ToLcd),
+                Copy("UiTouch", "_UiTouch", 1f, 1f, ToLcd),
+                Copy("UiLeft", "_UiLeft", 1f, 1f, ToLcd),
+                Copy("UiSteady", "_UiSteady", 1f, 1f, ToLcd),
+                Copy("UiButtons", "_UiButtons", 1f, 1f, ToLcd),
+                Copy("UiVibrate", "_UiVibrate", 1f, 1f, ToLcd),
+                Copy("UiKeep", "_UiKeep", 1f, 1f, ToLcd),
+                // Also on the screen the others see.
+                Copy("Credits", "_Credits", 1f, 1f, ToLcd),
+                Copy("Near", "_NearPick", Spec.Near.Length - 1, 1f, ToLcd),
                 Copy(VRCamExpressions.Language, "_Lang", 1f, 1f, ToLcd),
                 Copy("Silent", "_Silent", 1f, 1f, ToLcd),
                 Copy("GripHold", "_GripHold", 1f, 1f, ToLcd),
                 Copy("Monitor", "_Monitor", 1f, 1f, ToLcd),
                 Copy("Sensor", "_SensorPick", Spec.Sensors.Length, 1f, ToLcd),
                 Copy("Timer", "_Timer", Spec.TimerSeconds.Length, 1f, ToLcd),
-                Copy("TimerLeft", "_TimerLeft", Spec.TimerSeconds.Max(), 1f, ToLcd),
+                Copy("TimerLeft", "_TimerLeft", Spec.TimerSeconds.Max(), 1f, ToBoth),
                 Copy("Tripod", "_Tripod", 1f, 1f, ToLcd),
                 Copy("GripFree", "_GripFree", 1f, 1f, ToLcd),
             };
+
+            // What is near is hidden: how close to the lens the cameras that look
+            // at the world start to draw. The shader measures depth with it.
+            motions.Add(Tree(
+                "Near > plane",
+                Spec.P("Near"),
+                Enumerable.Range(0, Spec.Near.Length)
+                    .Select(i => At(i, Clip(
+                        "Near " + i,
+                        Frame,
+                        Spec.LookingPaths().Select(path => NearPlane(path, Spec.Near[i]))
+                            .Concat(ToBoth.Select(path => MatAt(path, "_SceneNear", Spec.Near[i])))
+                            .ToArray())))
+                    .ToArray()));
 
             // Holding. While the phone is loose its constraint keeps it fixed in
             // the world (https://creators.vrchat.com/common-components/constraints/).
@@ -637,10 +675,9 @@ namespace VRCam.EditorTools
             }
             motions.Add(Tree("Zoom", Spec.P("Zoom"), zoom));
 
-            // Analog trigger of the hand that holds the camera. The screen
-            // draws it around its shutter button.
-            var trig0 = Clip("Trig 0", Frame, Aap(Trig, 0f), MatAt(Spec.Lcd, "_TrigPull", 0f));
-            var trig1 = Clip("Trig 1", Frame, Aap(Trig, 1f), MatAt(Spec.Lcd, "_TrigPull", 1f));
+            // Analog trigger of the hand that holds the camera.
+            var trig0 = Clip("Trig 0", Frame, Aap(Trig, 0f));
+            var trig1 = Clip("Trig 1", Frame, Aap(Trig, 1f));
             motions.Add(Tree(
                 "Trigger hand",
                 Spec.P("Left"),
@@ -681,14 +718,20 @@ namespace VRCam.EditorTools
             string phone = Spec.P("Phone");
             string link = Spec.P("Link");
             var freeze = EditorCurveBinding.FloatCurve(Spec.Stage, typeof(VRCParentConstraint), "FreezeToWorld");
-            Func<string, float, AnimationClip> clip = (name, value) => Clip(name, Frame, new Curve { Binding = freeze, Value = value }, Mat("_Phone", value), Aap(PhoneOn, value));
+            Func<string, float, float, AnimationClip> clip = (name, value, seconds) => Clip(name, seconds, new Curve { Binding = freeze, Value = value }, Mat("_Phone", value), MatAt(Spec.Lcd, "_Phone", value), Aap(PhoneOn, value));
             var machine = Layer("VRCam Phone");
-            var hand = State(machine, "In the hand", clip("Phone off", 0f), 1, 0);
-            var real = State(machine, "Real phone", clip("Phone on", 1f), 1, 2);
+            var hand = State(machine, "In the hand", clip("Phone off", 0f, Frame), 1, 0);
+            var real = State(machine, "Real phone", clip("Phone on", 1f, Frame), 1, 2);
             Go(hand, real, If("IsLocal"), Gt(on, 0.5f), Gt(phone, 0.5f), Gt(link, 0.5f));
-            Go(real, hand, Lt(on, 0.5f));
-            Go(real, hand, Lt(phone, 0.5f));
-            Go(real, hand, Lt(link, 0.5f));
+            // What the app was showing goes with it. Not at once: the companion
+            // app turns it off for a moment to bring the stage closer.
+            var before = State(machine, "Was a real phone", clip("Phone over", 0f, 1f), 3, 1);
+            Go(real, before, Lt(on, 0.5f));
+            Go(real, before, Lt(phone, 0.5f));
+            Go(real, before, Lt(link, 0.5f));
+            Go(before, real, If("IsLocal"), Gt(on, 0.5f), Gt(phone, 0.5f), Gt(link, 0.5f));
+            After(before, hand);
+            Drivers(hand, new[] { "UiOpen", "UiSay", "UiMove", "UiTurn", "UiRead" }.Select(name => Set(name, 0f)).ToArray());
         }
 
         // One of the three turns of the real phone. The parameter, 0 to 1, is
@@ -811,13 +854,13 @@ namespace VRCam.EditorTools
             string leftHanded = Spec.P("Left");
             string loose = Spec.P("Loose");
             var machine = Layer("VRCam Grip");
-            var grip0 = Clip("Grip 0", Frame, Aap(Grip, 0f), MatAt(Spec.Lcd, "_GripOn", 0f));
-            var grip1 = Clip("Grip 1", Frame, Aap(Grip, 1f), MatAt(Spec.Lcd, "_GripOn", 1f));
+            var grip0 = Clip("Grip 0", Frame, Aap(Grip, 0f));
+            var grip1 = Clip("Grip 1", Frame, Aap(Grip, 1f));
             var open = State(machine, "Open", grip0, 1, 0);
             var off = State(machine, "Index off the trigger", grip0, 3, 0);
             var fist = State(machine, "Fist", grip1, 1, 2);
             var pulled = State(machine, "Trigger in another gesture", grip1, 3, 2);
-            var dwell = State(machine, "Gesture changed", Clip("Grip dwell", Spec.TrigDwell, Aap(Grip, 0f), MatAt(Spec.Lcd, "_GripOn", 0f)), 5, 2);
+            var dwell = State(machine, "Gesture changed", Clip("Grip dwell", Spec.TrigDwell, Aap(Grip, 0f)), 5, 2);
             var waiting = State(machine, "Waiting for the trigger", grip0, 5, 4);
             var others = new[] { off, fist, pulled, dwell, waiting };
 
@@ -1062,7 +1105,8 @@ namespace VRCam.EditorTools
             Drivers(halfFree, Set("Half", 1f));
             Drivers(shootAf, Set("Half", 1f));
             // `Full` opens the shutter: the exposure layer reads it.
-            Drivers(full, Set("Full", 1f));
+            // From then on there is a photo for the screen to show.
+            Drivers(full, Set("Full", 1f), Set("UiShot", 1f));
             // The shot of the self-timer raises `Shoot` for the others; it ends here.
             Drivers(fullHold, Set("Full", 0f), Set("Shoot", 0f));
             foreach (var tick in slow.Concat(fast))
@@ -1287,19 +1331,6 @@ namespace VRCam.EditorTools
         }
 
         // ---- Touch --------------------------------------------------------
-        static IEnumerable<string> TouchContacts()
-        {
-            for (int row = 0; row < Spec.Buttons; row++)
-            {
-                yield return Spec.T("B" + row);
-            }
-            for (int tile = 0; tile < Spec.Tiles; tile++)
-            {
-                yield return Spec.T("Q" + tile);
-            }
-            yield return Spec.T("Gate");
-        }
-
         // The pen goes on the index finger of the hand that does not hold the
         // camera: it sits on the left one, and its constraint takes it to the
         // right one. The contacts of the screen exist only while it is shown.
@@ -1323,67 +1354,272 @@ namespace VRCam.EditorTools
             Go(inRight, inLeft, Lt(leftHanded, 0.5f));
         }
 
-        // Buttons and quick menu. A control is known by its place as the user
-        // sees it; the contacts are fixed to the body, and a left-handed user
-        // holds the phone turned half a turn, so each control is read from the
-        // contact at the opposite place: button k from 4 - k, tile i from 14 - i.
+        // How much the signs of the screen are turned to be read upright, in
+        // quarters clockwise: for the shaders (`_Quarter`) and for the touch.
         //
-        // A press writes its values on entering its state, shows for a moment
-        // and then waits until the pen leaves the screen, so that holding the
-        // pen down does not repeat it.
+        // It depends on which side of the phone is up in the world, which the
+        // contacts of Spec.Level say. Until one is read the hand decides, as a
+        // phone lying down asks: the right hand holds it with the end of the
+        // lens at the left and the left one, turned half a turn, at the right.
+        // With the orientation locked from the menu what was read stays, as it
+        // does for the image. While a real phone moves the camera the app says
+        // it (`UiTurn`, one more than the quarters), so both turn at once.
+        static void LevelLayer()
+        {
+            string leftHanded = Spec.P("Left");
+            string told = Spec.P("UiTurn");
+            string swap = Spec.P("UiLeft");
+            var unlocked = Lt(Spec.P("TurnLock"), 0.5f);
+            var machine = Layer("VRCam Level");
+            Func<int, bool, AnimationClip> clip = (quarters, swapped) => Clip(
+                "Level " + quarters + (swapped ? " swapped" : string.Empty),
+                Frame,
+                Aap(Quarter, quarters),
+                Aap(Lying, quarters % 2),
+                Aap(Layout, swapped ? 4f : quarters),
+                Mat("_Quarter", quarters));
+            var handRight = State(machine, "Right hand", clip(1, false), 0, 0);
+            var handLeft = State(machine, "Left hand", clip(3, false), 0, 2);
+            // The four, and the one with its two ends the other way round.
+            var read = Enumerable.Range(0, 5).Select(i => State(machine, i < 4 ? "Quarter " + i : "Quarter 1, swapped", clip(i < 4 ? i : 1, i == 4), 2, i)).ToArray();
+            foreach (var from in read.Concat(new[] { handRight, handLeft }))
+            {
+                for (int i = 0; i < 5; i++)
+                {
+                    if (from == read[i])
+                    {
+                        continue;
+                    }
+                    int quarters = i < 4 ? i : 1;
+                    int side = Enumerable.Range(0, 4).First(s => Spec.LevelQuarters(s) == quarters);
+                    var ends = quarters != 1 ? new Cond[0] : new[] { i == 4 ? Gt(swap, 0.5f) : Lt(swap, 0.5f) };
+                    Go(from, read[i], Is(told, quarters + 1).Concat(ends).ToArray());
+                    Go(from, read[i], new[] { Lt(told, 0.5f), unlocked, Gt(Spec.T(Spec.LevelSides[side]), 0.5f) }.Concat(ends).ToArray());
+                }
+            }
+            // With the orientation locked too.
+            Go(read[1], read[4], Gt(swap, 0.5f));
+            Go(read[4], read[1], Lt(swap, 0.5f));
+            Go(handRight, handLeft, Gt(leftHanded, 0.5f));
+            Go(handLeft, handRight, Lt(leftHanded, 0.5f));
+        }
+
+        // Where the pen is on the screen as it is read, in thousandths of a dp:
+        // the controls that are laid out upright ask here, and the ones that are
+        // fixed to the body ask the contacts.
+        const float Unit = 0.001f;
+
+        // One of the two coordinates of the pen, `quarters` turned: the tree of
+        // the contact that has it (`x` along the phone, `y` across).
+        static Motion Reading(string name, string aap, string x, string y, int quarters, bool down, Func<float, float> then)
+        {
+            bool along = (quarters % 2 == 1) != down;
+            Func<Vector2, float> at = point =>
+            {
+                var read = Spec.Upright(point, quarters);
+                return then(down ? read.y : read.x) * Unit;
+            };
+            float far = at(along ? new Vector2(0f, Spec.Along) : new Vector2(Spec.Across, 0f));
+            float near = at(Vector2.zero);
+            return Tree(
+                name + " " + quarters,
+                along ? x : y,
+                At(0f, Clip(name + " " + quarters + " far", Frame, Aap(aap, far))),
+                At(along ? Spec.TapNearX : Spec.TapNearY, Clip(name + " " + quarters + " near", Frame, Aap(aap, near))));
+        }
+
+        static Motion ByQuarter(string name, string aap, string x, string y, bool down, Func<int, float, float> then)
+        {
+            return Tree(name, Quarter, Enumerable.Range(0, 4).Select(q => At(q, Reading(name, aap, x, y, q, down, v => then(q, v)))).ToArray());
+        }
+
+        // From the right side of the image, or from its foot: there is where the
+        // dials are, whichever way the image is.
+        static Motion FromCorner(string name, string aap, bool down)
+        {
+            return Tree(name, Layout, Enumerable.Range(0, 5).Select(i =>
+            {
+                int q = i < 4 ? i : 1;
+                var band = Spec.ImageBand(i == 4);
+                // The corner of the image that is read at the bottom right.
+                var corner = new[] { new Vector2(Spec.Across, band.To), new Vector2(0f, band.To), new Vector2(0f, band.From), new Vector2(Spec.Across, band.From) }[q];
+                var end = Spec.Upright(corner, q);
+                return At(i, Reading(name + (i == 4 ? " swapped" : string.Empty), aap, Spec.T("TapX"), Spec.T("TapY"), q, down, v => (down ? end.y : end.x) - v));
+            }).ToArray());
+        }
+
+        static void PenLayer()
+        {
+            string x = Spec.T("TapX"), y = Spec.T("TapY");
+            string fromX = Spec.P("DragX"), fromY = Spec.P("DragY");
+            var scroll = Clip("Scrolled 1", Frame, Aap(RowAt, Spec.ScrollUnit * Unit));
+            var motions = new[]
+            {
+                // The settings and the photo, without what the round corners take.
+                ByQuarter("Pen U", PenU, x, y, false, (q, v) => v - Spec.InsetLeft(q)),
+                ByQuarter("Pen V", PenV, x, y, true, (q, v) => v - Spec.InsetTop(q)),
+                // In the list of the settings, however far it is scrolled.
+                ByQuarter("Pen row", RowAt, x, y, true, (q, v) => v - Spec.InsetTop(q) - Spec.SettingsHead),
+                Tree("Scrolled", Spec.P("UiScroll"), At(0f, Clip("Scrolled 0", Frame, Aap(RowAt, 0f))), At(1f, scroll)),
+                FromCorner("Pen from the right", PenRight, false),
+                FromCorner("Pen from the foot", PenFoot, true),
+                // How far it went from where it was put down.
+                ByQuarter("Drag U", DragU, x, y, false, (q, v) => v),
+                ByQuarter("Drag U from", DragU, fromX, fromY, false, (q, v) => -v),
+                ByQuarter("Drag V", DragV, x, y, true, (q, v) => v),
+                ByQuarter("Drag V from", DragV, fromX, fromY, true, (q, v) => -v),
+            };
+            var root = new BlendTree { name = "Pen", blendType = BlendTreeType.Direct, hideFlags = HideFlags.HideInHierarchy };
+            root.children = motions.Select(m => new ChildMotion { motion = m, directBlendParameter = One, timeScale = 1f }).ToArray();
+            AssetDatabase.AddObjectToAsset(root, controller);
+            State(Layer("VRCam Pen"), "Pen", root, 1, 0);
+        }
+
+        // Between two values, in dp, of one of the readings of PenLayer.
+        static Cond[] In(string reading, float from, float to)
+        {
+            return new[] { Gt(reading, from * Unit), Lt(reading, to * Unit) };
+        }
+
+        // The controls of the screen. They are the ones of the app for phones,
+        // at the same places (see Spec, "Screen", and VRCamLCD.shader), and
+        // they do the same.
         //
         // A finger goes through the phone, so a control is pressed only from
-        // `Armed`: the tip was well in front of the glass and out of every
-        // control (see Spec.DepthAt). With the tip behind the glass the layer
-        // is in `Idle`, which arms again only when the tip is back in front.
-        // So a finger that goes right through presses once, not again on its
-        // way out, and one that comes from behind the phone or through its
-        // side presses nothing. After a press it is enough to take the tip
-        // out of the glass by its front, so that quick taps all count.
+        // `Armed`: the tip was well in front of the glass (see Spec.DepthAt).
+        // With the tip behind the glass the layer is in `Idle`, which arms
+        // again only when the tip is back in front. So a finger that goes right
+        // through presses once, not again on its way out, and one that comes
+        // from behind the phone or through its side presses nothing. After a
+        // press it is enough to take the tip out of the glass by its front, so
+        // that quick taps all count.
+        //
+        // A press writes its values on entering its state. What is dragged (a
+        // dial, the list of the settings) goes in steps: the animator can only
+        // add, so while the pen is a step away from where the last one left it
+        // (`DragX`, `DragY`), a state adds that step to the value and to the
+        // place. The steps are of three sizes, so a fast pen is followed too.
         sealed class TouchBuilder
         {
             public AnimatorStateMachine Machine;
             public AnimatorState Idle, Armed, Wait;
-            public AnimationClip Hold;
+            public AnimationClip Frame_, Hold, Step;
+            public Cond[] Glass;
             int count;
 
-            public AnimatorState Add(string name, int press, string contactRight, string contactLeft, IEnumerable<Cond> when, AnimationClip clip, AnimatorState then, params Drive[] drives)
+            public AnimatorState New(string name, Motion motion, params Drive[] drives)
             {
-                var state = State(Machine, name, clip ?? Hold, 1 + count % 4, 2 + count / 4);
+                var state = State(Machine, name, motion, 4 + count % 12, 2 + count / 12);
                 count++;
-                Drivers(state, new[] { Set("UiPress", press) }.Concat(drives).ToArray());
-                string touch = Spec.P("UiTouch");
-                string leftHanded = Spec.P("Left");
-                Go(Armed, state, new[] { Gt(touch, 0.5f), Lt(leftHanded, 0.5f), Gt(contactRight, 0.5f) }.Concat(when).ToArray());
-                Go(Armed, state, new[] { Gt(touch, 0.5f), Gt(leftHanded, 0.5f), Gt(contactLeft, 0.5f) }.Concat(when).ToArray());
-                After(state, then ?? Wait);
+                if (drives.Length > 0)
+                {
+                    Drivers(state, drives);
+                }
                 return state;
             }
 
-            public void Button(string name, int button, IEnumerable<Cond> when, AnimationClip clip, AnimatorState then, params Drive[] drives)
+            // Something that is pressed: any of `ways` leads to it.
+            public AnimatorState Press(string name, IEnumerable<Cond[]> ways, params Drive[] drives)
             {
-                Add(name, Spec.PressButton(button), Spec.T("B" + button), Spec.T("B" + (Spec.Buttons - 1 - button)), when, clip, then, drives);
+                var state = New(name, Hold, drives);
+                foreach (var way in ways)
+                {
+                    Go(Armed, state, Glass.Concat(way).ToArray());
+                }
+                After(state, Wait);
+                return state;
             }
 
-            public void Tile(string name, int tile, IEnumerable<Cond> when, params Drive[] drives)
+            public void Toggle(string name, string parameter, IEnumerable<Cond[]> ways)
             {
-                Add(name, Spec.PressTile(tile), Spec.T("Q" + tile), Spec.T("Q" + (Spec.Tiles - 1 - tile)), when, null, null, drives);
+                Press(name + " on", ways.Select(way => way.Concat(new[] { Lt(Spec.P(parameter), 0.5f) }).ToArray()), Set(parameter, 1f));
+                Press(name + " off", ways.Select(way => way.Concat(new[] { Gt(Spec.P(parameter), 0.5f) }).ToArray()), Set(parameter, 0f));
             }
 
-            // A tile that turns `parameter` on and off.
-            public void Toggle(string name, int tile, string parameter, IEnumerable<Cond> when)
+            // The pen left the glass by one of its sides.
+            public void Leaves(AnimatorState from)
             {
-                Tile(name + " on", tile, when.Concat(new[] { Lt(Spec.P(parameter), 0.5f) }), Set(parameter, 1f));
-                Tile(name + " off", tile, when.Concat(new[] { Gt(Spec.P(parameter), 0.5f) }), Set(parameter, 0f));
+                Go(from, Idle, Lt(Spec.P("UiTouch"), 0.5f));
+                Go(from, Idle, Lt(Spec.T("TapX"), Spec.TapMargin * 0.5f));
+                Go(from, Idle, Gt(Spec.T("TapX"), Spec.TapNearX));
+                Go(from, Idle, Lt(Spec.T("TapY"), Spec.TapMargin * 0.5f));
+                Go(from, Idle, Gt(Spec.T("TapY"), Spec.TapNearY));
+            }
+
+            // Where the pen is now is where it was put down.
+            public Drive[] Grab()
+            {
+                return new[]
+                {
+                    CopyRange(Spec.T("TapX"), "DragX", 0f, 1f, 0f, 1f),
+                    CopyRange(Spec.T("TapY"), "DragY", 0f, 1f, 0f, 1f),
+                };
+            }
+
+            // Moves the place the pen was put down by `dp`, as it is read.
+            public Drive Shift(int quarters, bool down, float dp)
+            {
+                bool along = (quarters % 2 == 1) != down;
+                var from = Spec.FromUpright(Vector2.zero, quarters);
+                var to = Spec.FromUpright(down ? new Vector2(0f, dp) : new Vector2(dp, 0f), quarters);
+                return along
+                    ? Add("DragX", Spec.TapXAt(to.y) - Spec.TapXAt(from.y))
+                    : Add("DragY", Spec.TapYAt(to.x) - Spec.TapYAt(from.x));
+            }
+
+            // While the pen is down, `parameter` follows it against its way, as
+            // what is dragged does: `steps` of `gap` dp each from 0 to `most`.
+            public void Drag(AnimatorState grab, AnimatorState held, string name, string parameter, bool down, float gap, float step, int[] sizes, Func<int, IEnumerable<KeyValuePair<float, Cond[]>>> most)
+            {
+                string drag = down ? DragV : DragU;
+                string value = Spec.P(parameter);
+                Leaves(held);
+                // The app has more to scroll than what is here: it starts from the end.
+                foreach (var end in Enumerable.Range(0, 4).SelectMany(q => most(q).Where(e => e.Key < 1f).Select(e => new KeyValuePair<float, Cond[]>(e.Key, Is(Quarter, q).Concat(e.Value).ToArray()))).GroupBy(e => e.Key))
+                {
+                    var back = New(name + " from the end " + Mathf.RoundToInt(end.Key / step), Step, Set(parameter, end.Key));
+                    foreach (var way in end)
+                    {
+                        Go(held, back, way.Value.Concat(new[] { Gt(value, end.Key + 0.5f * step) }).ToArray());
+                    }
+                    After(back, held);
+                }
+                foreach (int size in sizes.OrderByDescending(s => s))
+                {
+                    for (int q = 0; q < 4; q++)
+                    {
+                        var turned = Is(Quarter, q);
+                        float dp = size * gap;
+                        var less = New(name + " -" + size + " (" + q + ")", Step, Add(parameter, -size * step), Shift(q, down, dp));
+                        Go(held, less, turned.Concat(new[] { Gt(drag, dp * Unit), Gt(value, (size - 0.5f) * step) }).ToArray());
+                        After(less, held);
+                        var more = New(name + " +" + size + " (" + q + ")", Step, Add(parameter, size * step), Shift(q, down, -dp));
+                        foreach (var end in most(q))
+                        {
+                            Go(held, more, turned.Concat(new[] { Lt(drag, -dp * Unit), Lt(value, end.Key - (size - 0.5f) * step) }).Concat(end.Value).ToArray());
+                        }
+                        After(more, held);
+                    }
+                }
+                // At an end the pen does not get away from what it drags.
+                Go(held, grab, Gt(drag, gap * Unit), Lt(value, 0.5f * step));
+                foreach (var end in Enumerable.Range(0, 4).SelectMany(q => most(q).Select(e => new KeyValuePair<float, Cond[]>(e.Key, Is(Quarter, q).Concat(e.Value).ToArray()))))
+                {
+                    Go(held, grab, end.Value.Concat(new[] { Lt(drag, -gap * Unit), Gt(value, end.Key - 0.5f * step) }).ToArray());
+                }
+                After(grab, held);
             }
         }
 
         static void TouchLayer()
         {
-            string disp = Spec.P("UiDisp");
-            string menu = Spec.P("UiMenu");
+            string open = Spec.P("UiOpen");
             string count = Spec.P("Count");
+            string move = Spec.P("UiMove");
+            string mode = Spec.P("Mode");
             string depth = Spec.T("Depth");
+            string tapX = Spec.T("TapX");
+            string tapY = Spec.T("TapY");
             var machine = Layer("VRCam Touch");
             var frame = Clip("Touch frame", Frame, Aap(TickTouch, 0f));
             var b = new TouchBuilder
@@ -1391,172 +1627,302 @@ namespace VRCam.EditorTools
                 Machine = machine,
                 Idle = State(machine, "Idle", frame, 0, 0),
                 Armed = State(machine, "Armed", frame, 2, 0),
-                Wait = State(machine, "Wait for release", frame, 5, 0),
+                Wait = State(machine, "Wait for the tip to lift", frame, 5, 0),
+                Frame_ = frame,
                 Hold = Clip("Touch hold", Spec.TouchHold, Aap(TickTouch, 0f)),
+                Step = Clip("Touch step", Spec.DragStep, Aap(TickTouch, 0f)),
+                Glass = new[]
+                {
+                    Gt(Spec.P("UiTouch"), 0.5f),
+                    Gt(depth, Spec.DepthTap),
+                    Gt(tapX, Spec.TapMargin),
+                    Lt(tapX, Spec.TapNearX - Spec.TapMargin),
+                    Gt(tapY, Spec.TapMargin),
+                    Lt(tapY, Spec.TapNearY - Spec.TapMargin),
+                },
             };
-            Drivers(b.Idle, Set("UiPress", 0f));
-            Drivers(b.Armed, Set("UiPress", 0f));
-            var released = TouchContacts().Select(contact => Lt(contact, 0.5f)).ToArray();
-            // After a press: out by the front of the glass, the next touch
-            // counts at once, so quick taps are not lost; out any other way
-            // (through the back, or sideways inside the phone), it does not.
-            var outByTheFront = released.Concat(new[] { Lt(depth, Spec.DepthFront) }).ToArray();
-            Go(b.Wait, b.Armed, outByTheFront);
-            Go(b.Wait, b.Idle, released);
-            // Well in front of the glass and touching nothing: the next touch counts.
-            Go(b.Idle, b.Armed, released.Concat(new[] { Lt(depth, Spec.DepthFar) }).ToArray());
+            Go(b.Idle, b.Armed, Lt(depth, Spec.DepthFar));
+            // Out by the front of the glass the next touch counts at once; out
+            // by one of its sides it does not.
+            Go(b.Wait, b.Armed, Lt(depth, Spec.DepthLift));
+            b.Leaves(b.Wait);
 
-            // With the screen cleared only the first button answers: it brings the rest back.
-            var panel = new[] { Lt(disp, Spec.DispLevels - 1.5f) };
-
-            // What is shown (Spec.DispLevels): each press goes to the next view.
-            for (int value = 0; value < Spec.DispLevels; value++)
+            // A rectangle of a part of the screen that is fixed to the body, for
+            // the two ways its ends can be.
+            Func<Func<bool, Spec.Band>, float, float, Cond[], IEnumerable<Cond[]>> at = (band, from, to, when) => new[] { false, true }.Select(swapped => new[]
             {
-                int next = (value + 1) % Spec.DispLevels;
-                b.Button("Display " + next, Spec.ButtonDisp, Is(disp, value), null, null, Set("UiDisp", next), Set("UiMenu", 0f));
-            }
+                swapped ? Gt(Layout, 3.5f) : Lt(Layout, 3.5f),
+                Gt(tapX, Spec.TapXAt(band(swapped).To)),
+                Lt(tapX, Spec.TapXAt(band(swapped).From)),
+                Gt(tapY, Spec.TapYAt(to)),
+                Lt(tapY, Spec.TapYAt(from)),
+            }.Concat(when).ToArray());
+            // The camera, with a dial open or none.
+            var camera = new[] { Lt(open, Spec.OpenSettings - 0.5f) };
+            Func<int, Cond[]> isOpen = what => Is(open, what);
+            Func<int, Cond[][]> isNotOpen = what => new[] { new[] { Lt(open, what - 0.5f) }, new[] { Gt(open, what + 0.5f), camera[0] } };
 
-            // The menu button opens the quick menu on its first page and closes
-            // it from either one.
-            var quick = panel.Concat(new[] { Gt(Spec.P("UiQuick"), 0.5f) }).ToArray();
-            b.Button("Menu open", Spec.ButtonMenu, quick.Concat(new[] { Lt(menu, 0.5f) }), null, null, Set("UiMenu", 1f));
-            b.Button("Menu close", Spec.ButtonMenu, quick.Concat(new[] { Gt(menu, 0.5f) }), null, null, Set("UiMenu", 0f));
-
-            var modeButton = panel.Concat(new[] { Gt(Spec.P("UiModeBtn"), 0.5f) }).ToArray();
-            for (int value = 0; value < 4; value++)
-            {
-                b.Button("Mode " + ((value + 1) % 4), Spec.ButtonMode, modeButton.Concat(Is(Spec.P("Mode"), value)), null, null, Set("Mode", (value + 1) % 4));
-            }
-
-            // Selfie: the camera looks out of the screen, and back out of the lens.
-            b.Button("Selfie on", Spec.ButtonSelfie, panel.Concat(new[] { Lt(Spec.P("Selfie"), 0.5f) }), null, null, Set("Selfie", 1f));
-            b.Button("Selfie off", Spec.ButtonSelfie, panel.Concat(new[] { Gt(Spec.P("Selfie"), 0.5f) }), null, null, Set("Selfie", 0f));
-
-            // Shutter: the same shot as the one of the menu. The trigger layer does the rest.
-            var shot = State(machine, "Shot (release)", frame, 5, 2);
-            Drivers(shot, Set("Shoot", 0f));
-            Go(shot, b.Armed, outByTheFront);
-            Go(shot, b.Idle, released);
-            b.Button(
-                "Shot",
-                Spec.ButtonShutter,
-                panel.Concat(new[] { Gt(Spec.P("UiShutter"), 0.5f), Lt(count, 0.5f) }),
-                Clip("Touch shot", Spec.TouchShoot, Aap(TickTouch, 0f)),
-                shot,
-                Set("Shoot", 1f));
-            // While the self-timer counts, the same button stops it.
-            b.Button("Timer stop", Spec.ButtonShutter, panel.Concat(new[] { Gt(Spec.P("UiShutter"), 0.5f), Gt(count, 0.5f) }), null, null, Set("Count", 0f));
-
-            // The slider is a control like the others: while this press lasts,
-            // the slider layer carries the place of the pen to the chosen value.
-            b.Add("Slide", Spec.PressSlider, Spec.T("Gate"), Spec.T("Gate"), panel.Concat(new[] { Gt(Spec.P("UiSlider"), 0.5f) }), null, null);
-
-            // Quick menu, over the image while it is open: three pages that
-            // between them have every setting of the menu of VRChat.
-            // Page 1: the camera.
-            var tiles = quick.Concat(Is(menu, 1)).ToArray();
-            for (int value = 0; value < 3; value++)
-            {
-                b.Tile("AF mode " + ((value + 1) % 3), Spec.TileAfMode, tiles.Concat(Is(Spec.P("AFMode"), value)), Set("AFMode", (value + 1) % 3));
-            }
-            b.Toggle("AF at the very centre", Spec.TileAfArea, "AFSpot", tiles);
-            b.Toggle("Peaking", Spec.TilePeaking, "Peaking", tiles);
-            b.Toggle("Auto ISO", Spec.TileAutoIso, "AutoISO", tiles);
+            // ---- The settings of every photo, at the end of the lens ----
+            Func<int, Cond[], IEnumerable<Cond[]>> button = (i, when) => at(Spec.SettingsRail, 32f + 74f * i - 37f, 32f + 74f * i + 37f, when);
+            b.Toggle("Peaking", "Peaking", button(0, camera));
+            b.Toggle("Selfie", "Selfie", button(1, camera));
             for (int value = 0; value <= Spec.TimerSeconds.Length; value++)
             {
                 int next = (value + 1) % (Spec.TimerSeconds.Length + 1);
-                b.Tile("Self-timer " + next, Spec.TileTimer, tiles.Concat(Is(Spec.P("Timer"), value)), Set("Timer", next));
+                b.Press("Self-timer " + next, button(2, camera.Concat(Is(Spec.P("Timer"), value)).ToArray()), Set("Timer", next));
             }
-            for (int target = 0; target < Spec.TargetTiles; target++)
-            {
-                b.Tile("Slider moves " + Spec.SliderTargets[target], Spec.TileTarget + target, tiles, Set("UiTarget", target));
-            }
-            b.Toggle("Selfie tile", Spec.TileSelfie, "Selfie", tiles);
-            b.Toggle("Grid", Spec.TileGrid, "UiGrid", tiles);
-            b.Tile("Page 2", Spec.TilePage, tiles, Set("UiMenu", 2f));
+            b.Press("Mode open", isNotOpen(Spec.OpenMode).SelectMany(when => button(3, when)), Set("UiOpen", Spec.OpenMode));
+            b.Press("Mode close", button(3, isOpen(Spec.OpenMode)), Set("UiOpen", 0f));
+            b.Press("Settings open", button(4, camera), Set("UiScroll", 0f), Set("UiOpen", Spec.OpenSettings));
 
-            // Page 2: the phone.
-            var phone = quick.Concat(Is(menu, 2)).ToArray();
-            b.Toggle("Tripod", Spec.TileTripod, "Tripod", phone);
-            b.Toggle("Hold with the grip", Spec.TileGrip, "GripHold", phone);
-            b.Toggle("Free grip", Spec.TileFree, "GripFree", phone);
-            b.Toggle("Lock orientation", Spec.TileLock, "TurnLock", phone);
-            b.Toggle("Left-handed", Spec.TileLeft, "Left", phone);
-            b.Toggle("Silent", Spec.TileSilent, "Silent", phone);
-            for (int value = 0; value <= Spec.Sensors.Length; value++)
+            // ---- The values under the image: each one opens its dial ----
+            for (int i = 0; i < Spec.Values.Length; i++)
             {
-                int next = (value + 1) % (Spec.Sensors.Length + 1);
-                b.Tile("Sensor " + next, Spec.TileSensor, phone.Concat(Is(Spec.P("Sensor"), value)), Set("Sensor", next));
+                int what = Spec.Values[i];
+                string name = Spec.Dials[what - 1];
+                float from = i * Spec.Across / Spec.Values.Length;
+                float to = from + Spec.Across / Spec.Values.Length;
+                b.Press(name + " open", isNotOpen(what).SelectMany(when => at(Spec.ValuesRail, from, to, when)), Set("UiOpen", what));
+                b.Press(name + " close", at(Spec.ValuesRail, from, to, isOpen(what)), Set("UiOpen", 0f));
             }
+
+            // ---- The last photo, the shutter and what moves the camera ----
+            b.Press("Photo open", at(Spec.ShutterRail, 0f, 112f, camera.Concat(new[] { Gt(Spec.P("UiShot"), 0.5f) }).ToArray()), Set("UiOpen", Spec.OpenPhoto));
+            // The same shot as the one of the menu; the trigger layer does the rest.
+            var shot = b.New("Shot (release)", frame, Set("Shoot", 0f));
+            Go(shot, b.Wait, Gt(One, 0.5f));
+            var shoots = b.New("Shot", Clip("Touch shot", Spec.TouchShoot, Aap(TickTouch, 0f)), Set("Shoot", 1f));
+            After(shoots, shot);
+            foreach (var way in at(Spec.ShutterRail, 112f, 248f, camera.Concat(new[] { Lt(count, 0.5f) }).ToArray()))
+            {
+                Go(b.Armed, shoots, b.Glass.Concat(way).ToArray());
+            }
+            // While the self-timer counts, the same button stops it.
+            b.Press("Timer stop", at(Spec.ShutterRail, 112f, 248f, camera.Concat(new[] { Gt(count, 0.5f) }).ToArray()), Set("Count", 0f));
+            b.Press("Stick open", at(Spec.ShutterRail, 248f, 298f, camera.Concat(Is(move, 1)).ToArray()), Set("UiMove", 2f));
+            b.Press("Stick close", at(Spec.ShutterRail, 248f, 298f, camera.Concat(Is(move, 2)).ToArray()), Set("UiMove", 1f));
+            b.Press("In front of the avatar", at(Spec.ShutterRail, 298f, Spec.Across, camera.Concat(new[] { Gt(move, 0.5f) }).ToArray()), Set("UiMove", Spec.MoveCenter));
+
+            // ---- The dial that is open, at the foot of the image ----
+            // Its options are over it, counted from the right.
+            const float dial = 64f, options = 122f;
+            Func<int, float, float, Cond[], Cond[]> option = (what, from, to, when) => isOpen(what)
+                .Concat(In(PenRight, from, to))
+                .Concat(what == Spec.OpenMode ? In(PenFoot, 0f, 72f) : In(PenFoot, dial, options))
+                .Concat(when).ToArray();
             for (int value = 0; value < 4; value++)
             {
-                b.Tile("Exposure mode " + ((value + 1) % 4), Spec.TileExpMode, phone.Concat(Is(Spec.P("Mode"), value)), Set("Mode", (value + 1) % 4));
+                float from = 23f + 48f * (3 - value);
+                b.Press("Mode " + "PASM"[value], new[] { option(Spec.OpenMode, from, from + 48f, new Cond[0]) }, Set("Mode", value));
             }
-            b.Toggle("Monitor", Spec.TileMonitor, "Monitor", phone);
-            b.Toggle("Image in VRChat camera", Spec.TileVrcOut, "VRCOut", phone);
-            b.Tile("Page 3", Spec.TilePage, phone, Set("UiMenu", 3f));
-
-            // Page 3: the screen. Two of its tiles hide what they are part of,
-            // the quick menu and the whole touch panel, and the camera can be
-            // turned off: the menu of VRChat brings each of them back.
-            var screen = quick.Concat(Is(menu, 3)).ToArray();
-            b.Toggle("Exposure data", Spec.TileInfo, "UiInfo", screen);
-            b.Toggle("Focus frame", Spec.TileFrame, "UiFrame", screen);
-            b.Toggle("Slider shown", Spec.TileSlider, "UiSlider", screen);
-            b.Toggle("Shutter button shown", Spec.TileShutter, "UiShutter", screen);
-            b.Toggle("Mode button shown", Spec.TileModeBtn, "UiModeBtn", screen);
-            b.Tile("Quick menu hidden", Spec.TileQuick, screen, Set("UiQuick", 0f), Set("UiMenu", 0f));
-            b.Tile("Touch panel off", Spec.TileTouch, screen, Set("UiTouch", 0f), Set("UiMenu", 0f));
-            b.Toggle("Screen in Spanish", Spec.TileLang, VRCamExpressions.Language, screen);
-            b.Tile("Power off", Spec.TilePower, screen, Set("UiMenu", 0f), Set("On", 0f));
-            b.Tile("Page 1", Spec.TilePage, screen, Set("UiMenu", 1f));
-
-            // The image itself, with the quick menu closed. Touching it starts
-            // the follow focus on what is there: the place comes from the two
-            // capsules of Spec ("TapX", "TapY"), read like the slider; for
-            // the left hand, which holds the phone turned half a turn, the
-            // image is the other way round on the body. Touching it again
-            // ends the follow focus, and the camera focuses by itself again.
-            // Either way the trigger layer focuses at once (`Tap`). The tip
-            // has to lift before another touch counts.
-            string tapX = Spec.T("TapX");
-            string tapY = Spec.T("TapY");
-            string follow = Spec.P("Follow");
-            var lifted = State(machine, "Wait for the tip to lift", frame, 5, 4);
-            Go(lifted, b.Armed, Lt(depth, Spec.DepthLift));
-            Go(lifted, b.Idle, Gt(depth, Spec.DepthBehind));
-            var overTheImage = panel.Concat(new[]
+            b.Press("MF", new[] { option(Spec.OpenFocus, 20f, 71f, new Cond[0]) }, Set("AFMode", 2f));
+            b.Press("AF-C", new[] { option(Spec.OpenFocus, 71f, 130f, new Cond[0]) }, Set("AFMode", 1f));
+            b.Press("AF-S", new[] { option(Spec.OpenFocus, 130f, 192f, new Cond[0]) }, Set("AFMode", 0f));
+            // The camera decides the time in P and A, and the aperture in P and S.
+            var automatic = new Dictionary<int, int[]> { { Spec.OpenShutter, new[] { 2, 3, 0, 1 } }, { Spec.OpenAperture, new[] { 1, 0, 3, 2 } } };
+            foreach (var pair in automatic)
             {
-                Gt(Spec.P("UiTouch"), 0.5f),
-                Lt(menu, 0.5f),
-                Lt(Spec.P("AFMode"), 1.5f),
-                Gt(depth, Spec.DepthTap),
-                Gt(tapX, Spec.TapMargin),
-                Lt(tapX, Spec.TapNearX - Spec.TapMargin),
-                Gt(tapY, Spec.TapMargin),
-                Lt(tapY, Spec.TapNearY - Spec.TapMargin),
-            }).ToArray();
-            foreach (bool left in new[] { false, true })
-            {
-                var point = State(machine, left ? "Follow focus (left hand)" : "Follow focus", b.Hold, left ? 7 : 6, 4);
-                Drivers(
-                    point,
-                    Set("UiPress", Spec.PressTap),
-                    CopyRange(tapX, "AFX", 0f, Spec.TapNearX, left ? 0f : 1f, left ? 1f : 0f),
-                    CopyRange(tapY, "AFY", 0f, Spec.TapNearY, left ? 0f : 1f, left ? 1f : 0f),
-                    Set("Follow", 1f),
-                    Set("Tap", 1f));
-                Go(b.Armed, point, overTheImage.Concat(new[]
+                for (int value = 0; value < 4; value++)
                 {
-                    Lt(follow, 0.5f),
-                    left ? Gt(Spec.P("Left"), 0.5f) : Lt(Spec.P("Left"), 0.5f),
-                }).ToArray());
-                After(point, lifted);
+                    b.Press(Spec.Dials[pair.Key - 1] + " auto, from " + "PASM"[value], new[] { option(pair.Key, 17f, 88f, Is(mode, value)) }, Set("Mode", pair.Value[value]));
+                }
             }
-            var ends = State(machine, "Follow focus ends", b.Hold, 8, 4);
-            Drivers(ends, Set("UiPress", Spec.PressTap), Set("Follow", 0f), Set("Tap", 1f));
-            Go(b.Armed, ends, overTheImage.Concat(new[] { Gt(follow, 0.5f) }).ToArray());
-            After(ends, lifted);
+            b.Toggle("Auto ISO", "AutoISO", new[] { option(Spec.OpenIso, 17f, 88f, new Cond[0]) });
+
+            var phone = new[] { false, true };
+            Func<bool, Cond> isPhone = real => real ? Gt(PhoneOn, 0.5f) : Lt(PhoneOn, 0.5f);
+            Func<bool, Cond> isLying = lying => lying ? Gt(Lying, 0.5f) : Lt(Lying, 0.5f);
+            Func<bool, float> sheet = lying => lying ? Spec.SettingsWide : Spec.Across;
+            var both = phone.SelectMany(real => phone.Select(lying => new { Real = real, Lying = lying })).ToArray();
+            var inList = isOpen(Spec.OpenSettings).Concat(new[] { Gt(PenV, Spec.SettingsHead * Unit) }).ToArray();
+
+            // The list of the settings: a touch changes something when the pen
+            // lifts, and otherwise the pen drags the list or, along it, the dial
+            // of the light.
+            var list = b.New("List touched", b.Step, b.Grab());
+            var rests = b.New("List held", frame);
+
+            for (int i = 0; i <= Spec.Dials.Length; i++)
+            {
+                bool light = i == Spec.Dials.Length;
+                string name = light ? "SceneEV" : Spec.Dials[i];
+                var grab = b.New(name + " taken", b.Step, b.Grab());
+                var held = b.New(name + " held", frame);
+                if (light)
+                {
+                    foreach (bool real in phone)
+                    {
+                        var along = In(RowAt, Spec.LightAt(real), Spec.LightAt(real) + Spec.DialHigh).Concat(new[] { isPhone(real) }).ToArray();
+                        Go(rests, held, along.Concat(new[] { Gt(DragU, Spec.TouchSlop * Unit) }).ToArray());
+                        Go(rests, held, along.Concat(new[] { Lt(DragU, -Spec.TouchSlop * Unit) }).ToArray());
+                    }
+                }
+                else
+                {
+                    var over = isOpen(i + 1).Concat(In(PenFoot, 0f, dial)).Concat(new[] { Gt(PenRight, 0f) }).ToArray();
+                    // With everything by hand there is nothing to compensate.
+                    var ways = i + 1 != Spec.OpenBias ? new[] { over } : new[] { over.Concat(new[] { Lt(mode, 2.5f) }).ToArray(), over.Concat(new[] { Gt(Spec.P("AutoISO"), 0.5f) }).ToArray() };
+                    foreach (var way in ways)
+                    {
+                        Go(b.Armed, grab, b.Glass.Concat(way).ToArray());
+                    }
+                }
+                Go(held, b.Armed, Lt(depth, Spec.DepthLift));
+
+                // Turning it is already saying that it is by hand.
+                float gap = Spec.DialGap(name);
+                var leaves = new List<KeyValuePair<Cond[], Drive>>();
+                if (automatic.ContainsKey(i + 1))
+                {
+                    // Only from the modes that leave it to the camera.
+                    foreach (int value in Enumerable.Range(0, 4).Where(v => i + 1 == Spec.OpenShutter ? v < 2 : v % 2 == 0))
+                    {
+                        leaves.Add(new KeyValuePair<Cond[], Drive>(Is(mode, value), Set("Mode", automatic[i + 1][value])));
+                    }
+                }
+                else if (i + 1 == Spec.OpenIso)
+                {
+                    leaves.Add(new KeyValuePair<Cond[], Drive>(new[] { Gt(Spec.P("AutoISO"), 0.5f) }, Set("AutoISO", 0f)));
+                }
+                else if (i + 1 == Spec.OpenFocus)
+                {
+                    leaves.Add(new KeyValuePair<Cond[], Drive>(new[] { Lt(Spec.P("AFMode"), 1.5f) }, Set("AFMode", 2f)));
+                }
+                foreach (var leave in leaves)
+                {
+                    var hand = b.New(name + " by hand " + leaves.IndexOf(leave), b.Step, leave.Value);
+                    Go(held, hand, leave.Key.Concat(new[] { Gt(DragU, Mathf.Max(gap, 6f) * Unit) }).ToArray());
+                    Go(held, hand, leave.Key.Concat(new[] { Lt(DragU, -Mathf.Max(gap, 6f) * Unit) }).ToArray());
+                    After(hand, held);
+                }
+                bool stops = Spec.DialSteps(name) < 100;
+                var end = new[] { new KeyValuePair<float, Cond[]>(1f, leaves.Count > 0 ? NotLeft(name) : new Cond[0]) };
+                b.Drag(grab, held, name, name, false, gap, 1f / Spec.DialSteps(name), stops ? new[] { 1, 3, 9 } : new[] { 1, 4, 16 }, q => end);
+            }
+
+            // ---- The settings ----
+            foreach (bool lying in phone)
+            {
+                bool wide = lying;
+                b.Press("Settings close" + (wide ? " (lying down)" : string.Empty), new[]
+                {
+                    isOpen(Spec.OpenSettings).Concat(In(PenU, sheet(wide) - 64f, wide ? 2000f : sheet(wide) + 1f)).Concat(new[] { isLying(wide), Lt(PenV, Spec.SettingsHead * Unit) }).ToArray(),
+                    // Touching outside closes them.
+                    isOpen(Spec.OpenSettings).Concat(new[] { isLying(wide), Gt(PenU, (sheet(wide) + 1f) * Unit) }).ToArray(),
+                }, Set("UiOpen", 0f));
+            }
+
+            foreach (bool lying in phone)
+            {
+                Go(b.Armed, list, b.Glass.Concat(inList).Concat(new[] { isLying(lying), Lt(PenU, sheet(lying) * Unit) }).ToArray());
+            }
+            After(list, rests);
+            var lifts = Lt(depth, Spec.DepthLift);
+            Action<string, IEnumerable<Cond[]>, Drive[]> choose = (name, ways, drives) =>
+            {
+                var state = b.New(name, b.Hold, drives);
+                foreach (var way in ways)
+                {
+                    Go(rests, state, new[] { lifts }.Concat(way).ToArray());
+                }
+                After(state, b.Wait);
+            };
+            var rows = new List<KeyValuePair<string, Cond[]>>();
+            foreach (bool real in phone)
+            {
+                foreach (var part in new[]
+                {
+                    new KeyValuePair<float, string[]>(Spec.ImageRowsAt, Spec.ImageRows),
+                    new KeyValuePair<float, string[]>(Spec.CameraRowsAt, Spec.CameraRows(real)),
+                    new KeyValuePair<float, string[]>(Spec.PhoneRowsAt(real), Spec.PhoneRows(real)),
+                })
+                {
+                    for (int i = 0; i < part.Value.Length; i++)
+                    {
+                        rows.Add(new KeyValuePair<string, Cond[]>(part.Value[i], In(RowAt, part.Key + i * Spec.Row, part.Key + (i + 1) * Spec.Row).Concat(new[] { isPhone(real) }).ToArray()));
+                    }
+                }
+            }
+            foreach (var row in rows.GroupBy(r => r.Key, r => r.Value))
+            {
+                string parameter = row.Key;
+                choose(parameter + " on", row.Select(way => way.Concat(new[] { Lt(Spec.P(parameter), 0.5f) }).ToArray()), new[] { Set(parameter, 1f) });
+                choose(parameter + " off", row.Select(way => way.Concat(new[] { Gt(Spec.P(parameter), 0.5f) }).ToArray()), new[] { Set(parameter, 0f) });
+            }
+            // One of a few, as wide as each other.
+            Action<string, string, int, Func<bool, float>> few = (name, parameter, options_, from) =>
+            {
+                for (int value = 0; value < options_; value++)
+                {
+                    int chosen = value;
+                    choose(name + " " + value, both.Select(way =>
+                    {
+                        float each = (sheet(way.Lying) - 54f) / options_;
+                        return In(RowAt, from(way.Real) + 39f, from(way.Real) + Spec.ChoiceRow)
+                            .Concat(In(PenU, 27f + chosen * each, 27f + (chosen + 1) * each))
+                            .Concat(new[] { isPhone(way.Real), isLying(way.Lying) }).ToArray();
+                    }), new[] { Set(parameter, value) });
+                }
+            };
+            few("What is near", "Near", Spec.Near.Length, Spec.NearAt);
+            few("Sensor", "Sensor", Spec.Sensors.Length + 1, Spec.SizeAt);
+            Go(rests, b.Armed, lifts);
+            var scrollTaken = b.New("List taken", b.Step, b.Grab());
+            var scrollHeld = b.New("List dragged", frame);
+            Go(rests, scrollHeld, Gt(DragV, Spec.TouchSlop * Unit));
+            Go(rests, scrollHeld, Lt(DragV, -Spec.TouchSlop * Unit));
+            b.Leaves(rests);
+            Go(scrollHeld, b.Armed, lifts);
+            const float notch = 12f;
+            b.Drag(scrollTaken, scrollHeld, "Scroll", "UiScroll", true, notch, notch / Spec.ScrollUnit, new[] { 1, 4, 12 }, q => phone.Select(real =>
+                new KeyValuePair<float, Cond[]>(Mathf.Ceil(Spec.ScrollMost(real, q % 2 == 1) / notch) * notch / Spec.ScrollUnit, new[] { isPhone(real) })));
+
+            // ---- The photo ----
+            b.Press("Photo close", new[] { isOpen(Spec.OpenPhoto).Concat(In(PenU, -1f, 72f)).Concat(In(PenV, -1f, 64f)).ToArray() }, Set("UiOpen", 0f));
+
+            // ---- The image ----
+            // Touching it focuses there, and holding the pen on it follows what
+            // is there (see FocusLayer and the STATE pass). The place comes from
+            // the contacts; the left hand holds the phone turned half a turn, so
+            // for it the image is the other way round on the body. The dial that
+            // is open covers its foot.
+            var tapped = b.New("Image touched", b.Hold, Set("Follow", 0f), Set("Tap", 1f));
+            var follows = b.New("Image held", b.Hold, Set("Follow", 1f), Set("Tap", 1f));
+            After(tapped, b.Wait);
+            After(follows, b.Wait);
+            var point = Clip("Touch point", Spec.TouchFollow, Aap(TickTouch, 0f));
+            foreach (bool swapped in new[] { false, true })
+            {
+                var band = Spec.ImageBand(swapped);
+                foreach (bool left in new[] { false, true })
+                {
+                    var touched = b.New(
+                        "Image" + (swapped ? " swapped" : string.Empty) + (left ? " (left hand)" : string.Empty),
+                        point,
+                        Set("Follow", 0f),
+                        CopyRange(tapX, "AFX", Spec.TapXAt(band.To), Spec.TapXAt(band.From), left ? 0f : 1f, left ? 1f : 0f),
+                        CopyRange(tapY, "AFY", 0f, Spec.TapNearY, left ? 0f : 1f, left ? 1f : 0f));
+                    foreach (var free in new[]
+                    {
+                        new[] { Lt(open, 0.5f) },
+                        new[] { Gt(open, 0.5f), Lt(open, Spec.OpenMode - 0.5f), Gt(PenFoot, 142f * Unit) },
+                        Is(open, Spec.OpenMode).Concat(new[] { Gt(PenFoot, 96f * Unit) }).ToArray(),
+                    })
+                    {
+                        Go(b.Armed, touched, b.Glass.Concat(new[]
+                        {
+                            Lt(Spec.P("AFMode"), 1.5f),
+                            swapped ? Gt(Layout, 3.5f) : Lt(Layout, 3.5f),
+                            left ? Gt(Spec.P("Left"), 0.5f) : Lt(Spec.P("Left"), 0.5f),
+                            Gt(tapX, Spec.TapXAt(band.To)),
+                            Lt(tapX, Spec.TapXAt(band.From)),
+                        }).Concat(free).ToArray());
+                    }
+                    Go(touched, tapped, lifts);
+                    b.Leaves(touched);
+                    After(touched, follows);
+                }
+            }
 
             // Asked last, after every control: the tip went behind the glass
             // without pressing anything, so what it touches from there does
@@ -1564,92 +1930,14 @@ namespace VRCam.EditorTools
             Go(b.Armed, b.Idle, Gt(depth, Spec.DepthBehind));
         }
 
-        // The slider is fixed to the body, and it has to grow upwards, or to
-        // the right with the phone standing up, however the phone is held.
-        // That depends on which side of the phone is up in the world, which
-        // the contacts of Spec.Level say: with its top or its free end up the
-        // slider grows towards the top of the body (`Flip` 0), and with its
-        // bottom or the end of the hand up, towards the bottom (`Flip` 1).
-        //
-        // Until a side is read the hand decides, as a phone lying down asks:
-        // the right hand holds it with its top up and the left one, turned
-        // half a turn, with its bottom up. With the orientation locked from
-        // the menu what was read stays, as it does for the image.
-        static void LevelLayer()
+        // A dial that the camera decides does not move until it is by hand.
+        static Cond[] NotLeft(string dial)
         {
-            string leftHanded = Spec.P("Left");
-            var unlocked = Lt(Spec.P("TurnLock"), 0.5f);
-            var machine = Layer("VRCam Level");
-            var plain = Clip("Level plain", Frame, Aap(Flip, 0f), MatAt(Spec.Lcd, "_Flip", 0f));
-            var flipped = Clip("Level flipped", Frame, Aap(Flip, 1f), MatAt(Spec.Lcd, "_Flip", 1f));
-            var handRight = State(machine, "Right hand", plain, 0, 0);
-            var handLeft = State(machine, "Left hand", flipped, 0, 2);
-            var readPlain = State(machine, "Top or free end up", plain, 2, 0);
-            var readFlipped = State(machine, "Bottom or hand end up", flipped, 2, 2);
-            Go(handRight, handLeft, Gt(leftHanded, 0.5f));
-            Go(handLeft, handRight, Lt(leftHanded, 0.5f));
-            for (int side = 0; side < Spec.LevelSides.Length; side++)
+            switch (dial)
             {
-                bool flips = Spec.LevelFlips(side);
-                var over = Gt(Spec.T(Spec.LevelSides[side]), 0.5f);
-                foreach (var from in new[] { handRight, handLeft, flips ? readPlain : readFlipped })
-                {
-                    Go(from, flips ? readFlipped : readPlain, unlocked, over);
-                }
-            }
-        }
-
-        // While the pen is on the track, the chosen value follows it. A
-        // parameter is only written on entering a state, so two states take
-        // turns, one per frame, and each one copies the place of the pen.
-        //
-        // The place is the proximity to the spheres beyond the ends of the track
-        // (see VRCamSpec): the half where the value is high is read from the
-        // sphere beyond the low end, which reads zero at the high end and past
-        // it, and the other half from the other sphere. What is read is always
-        // inside the range that is converted, so the value stays in 0..1. The
-        // high end is the top of the body or, with `Flip`, its bottom.
-        static void SliderLayer()
-        {
-            string gate = Spec.T("Gate");
-            var machine = Layer("VRCam Slider");
-            var frame = Clip("Slider frame", Frame, Aap(TickSlider, 0f));
-            var idle = State(machine, "Idle", frame, 0, 0);
-            // The touch layer says when the slider is being pressed: it knows
-            // whether the slider is shown and whether the pen came from the front.
-            var shown = new[] { Gt(gate, 0.5f) }.Concat(Is(Spec.P("UiPress"), Spec.PressSlider)).ToArray();
-            for (int target = 0; target < Spec.SliderTargets.Length; target++)
-            {
-                foreach (bool flip in new[] { false, true })
-                {
-                    string name = Spec.SliderTargets[target] + (flip ? " (flipped)" : string.Empty);
-                    string high = Spec.T(flip ? "SlideL" : "SlideR");   // beyond the end where the value is 1
-                    string low = Spec.T(flip ? "SlideR" : "SlideL");
-                    var upper = CopyRange(low, Spec.SliderTargets[target], 0f, Spec.SlideNear, 1f, 0f);
-                    var lower = CopyRange(high, Spec.SliderTargets[target], 0f, Spec.SlideNear, 0f, 1f);
-                    // The two halves overlap a little, so that the exact middle
-                    // belongs to one of them; the upper one is asked first.
-                    var inUpper = Lt(low, Spec.SlideMiddle + 0.001f);
-                    var inLower = Gt(low, Spec.SlideMiddle);
-                    int column = flip ? 5 : 1;
-                    // Two states per half, A and B, to take turns.
-                    var upperStates = new[] { State(machine, name + " upper A", frame, column, 1 + target), State(machine, name + " upper B", frame, column + 1, 1 + target) };
-                    var lowerStates = new[] { State(machine, name + " lower A", frame, column + 2, 1 + target), State(machine, name + " lower B", frame, column + 3, 1 + target) };
-                    var entry = shown.Concat(Is(Spec.P("UiTarget"), target)).Concat(new[] { flip ? Gt(Flip, 0.5f) : Lt(Flip, 0.5f) }).ToArray();
-                    Go(idle, upperStates[0], entry.Concat(new[] { inUpper }).ToArray());
-                    Go(idle, lowerStates[0], entry.Concat(new[] { inLower }).ToArray());
-                    for (int turn = 0; turn < 2; turn++)
-                    {
-                        Drivers(upperStates[turn], upper);
-                        Drivers(lowerStates[turn], lower);
-                        foreach (var state in new[] { upperStates[turn], lowerStates[turn] })
-                        {
-                            Go(state, idle, Lt(gate, 0.5f));
-                            Go(state, upperStates[1 - turn], Gt(gate, 0.5f), inUpper);
-                            Go(state, lowerStates[1 - turn], Gt(gate, 0.5f), inLower);
-                        }
-                    }
-                }
+                case "ISO": return new[] { Lt(Spec.P("AutoISO"), 0.5f) };
+                case "Focus": return new[] { Gt(Spec.P("AFMode"), 1.5f) };
+                default: return new Cond[0];
             }
         }
     }

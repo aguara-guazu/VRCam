@@ -95,6 +95,15 @@ MonoBehaviour:
     useCustomLerpDuration: 0
     customLerpDuration: 0
     flippedRepresentation: 0
+  - name: VRCam/Credits
+    valueType: 2
+    saved: 1
+    defaultValue: 0
+    networkSynced: 1
+    bitWidth: 8
+    useCustomLerpDuration: 0
+    customLerpDuration: 0
+    flippedRepresentation: 0
   - name: VRCam/Timer
     valueType: 0
     saved: 1
@@ -140,60 +149,6 @@ MonoBehaviour:
     useCustomLerpDuration: 0
     customLerpDuration: 0
     flippedRepresentation: 0
-  - name: VRCam/UiSlider
-    valueType: 2
-    saved: 1
-    defaultValue: 1
-    networkSynced: 0
-    bitWidth: 8
-    useCustomLerpDuration: 0
-    customLerpDuration: 0
-    flippedRepresentation: 0
-  - name: VRCam/UiShutter
-    valueType: 2
-    saved: 1
-    defaultValue: 1
-    networkSynced: 0
-    bitWidth: 8
-    useCustomLerpDuration: 0
-    customLerpDuration: 0
-    flippedRepresentation: 0
-  - name: VRCam/UiModeBtn
-    valueType: 2
-    saved: 1
-    defaultValue: 1
-    networkSynced: 0
-    bitWidth: 8
-    useCustomLerpDuration: 0
-    customLerpDuration: 0
-    flippedRepresentation: 0
-  - name: VRCam/UiQuick
-    valueType: 2
-    saved: 1
-    defaultValue: 1
-    networkSynced: 0
-    bitWidth: 8
-    useCustomLerpDuration: 0
-    customLerpDuration: 0
-    flippedRepresentation: 0
-  - name: VRCam/UiInfo
-    valueType: 2
-    saved: 1
-    defaultValue: 1
-    networkSynced: 0
-    bitWidth: 8
-    useCustomLerpDuration: 0
-    customLerpDuration: 0
-    flippedRepresentation: 0
-  - name: VRCam/UiFrame
-    valueType: 2
-    saved: 1
-    defaultValue: 1
-    networkSynced: 0
-    bitWidth: 8
-    useCustomLerpDuration: 0
-    customLerpDuration: 0
-    flippedRepresentation: 0
   - name: VRCam/UiGrid
     valueType: 2
     saved: 1
@@ -203,8 +158,8 @@ MonoBehaviour:
     useCustomLerpDuration: 0
     customLerpDuration: 0
     flippedRepresentation: 0
-  - name: VRCam/UiDisp
-    valueType: 0
+  - name: VRCam/UiLevel
+    valueType: 2
     saved: 1
     defaultValue: 1
     networkSynced: 0
@@ -212,17 +167,8 @@ MonoBehaviour:
     useCustomLerpDuration: 0
     customLerpDuration: 0
     flippedRepresentation: 0
-  - name: VRCam/UiMenu
-    valueType: 0
-    saved: 0
-    defaultValue: 0
-    networkSynced: 0
-    bitWidth: 8
-    useCustomLerpDuration: 0
-    customLerpDuration: 0
-    flippedRepresentation: 0
-  - name: VRCam/UiTarget
-    valueType: 0
+  - name: VRCam/UiLeft
+    valueType: 2
     saved: 1
     defaultValue: 0
     networkSynced: 0
@@ -230,7 +176,7 @@ MonoBehaviour:
     useCustomLerpDuration: 0
     customLerpDuration: 0
     flippedRepresentation: 0
-  - name: VRCam/UiPress
+  - name: VRCam/UiOpen
     valueType: 0
     saved: 0
     defaultValue: 0
@@ -239,7 +185,7 @@ MonoBehaviour:
     useCustomLerpDuration: 0
     customLerpDuration: 0
     flippedRepresentation: 0
-  - name: VRCam/T/SlideR
+  - name: VRCam/UiScroll
     valueType: 1
     saved: 0
     defaultValue: 0
@@ -248,10 +194,91 @@ MonoBehaviour:
     useCustomLerpDuration: 0
     customLerpDuration: 0
     flippedRepresentation: 0
-  - name: VRCam/T/SlideL
+  - name: VRCam/UiShot
+    valueType: 2
+    saved: 0
+    defaultValue: 0
+    networkSynced: 0
+    bitWidth: 8
+    useCustomLerpDuration: 0
+    customLerpDuration: 0
+    flippedRepresentation: 0
+  - name: VRCam/UiSay
+    valueType: 0
+    saved: 0
+    defaultValue: 0
+    networkSynced: 0
+    bitWidth: 8
+    useCustomLerpDuration: 0
+    customLerpDuration: 0
+    flippedRepresentation: 0
+  - name: VRCam/UiMove
+    valueType: 0
+    saved: 0
+    defaultValue: 0
+    networkSynced: 0
+    bitWidth: 8
+    useCustomLerpDuration: 0
+    customLerpDuration: 0
+    flippedRepresentation: 0
+  - name: VRCam/UiTurn
+    valueType: 0
+    saved: 0
+    defaultValue: 0
+    networkSynced: 0
+    bitWidth: 8
+    useCustomLerpDuration: 0
+    customLerpDuration: 0
+    flippedRepresentation: 0
+  - name: VRCam/UiRead
     valueType: 1
     saved: 0
     defaultValue: 0
+    networkSynced: 0
+    bitWidth: 8
+    useCustomLerpDuration: 0
+    customLerpDuration: 0
+    flippedRepresentation: 0
+  - name: VRCam/UiSteady
+    valueType: 2
+    saved: 0
+    defaultValue: 0
+    networkSynced: 0
+    bitWidth: 8
+    useCustomLerpDuration: 0
+    customLerpDuration: 0
+    flippedRepresentation: 0
+  - name: VRCam/UiButtons
+    valueType: 2
+    saved: 0
+    defaultValue: 0
+    networkSynced: 0
+    bitWidth: 8
+    useCustomLerpDuration: 0
+    customLerpDuration: 0
+    flippedRepresentation: 0
+  - name: VRCam/UiVibrate
+    valueType: 2
+    saved: 0
+    defaultValue: 0
+    networkSynced: 0
+    bitWidth: 8
+    useCustomLerpDuration: 0
+    customLerpDuration: 0
+    flippedRepresentation: 0
+  - name: VRCam/UiKeep
+    valueType: 2
+    saved: 0
+    defaultValue: 0
+    networkSynced: 0
+    bitWidth: 8
+    useCustomLerpDuration: 0
+    customLerpDuration: 0
+    flippedRepresentation: 0
+  - name: VRCam/Near
+    valueType: 0
+    saved: 1
+    defaultValue: 1
     networkSynced: 0
     bitWidth: 8
     useCustomLerpDuration: 0
@@ -267,6 +294,24 @@ MonoBehaviour:
     customLerpDuration: 0
     flippedRepresentation: 0
   - name: VRCam/T/TapY
+    valueType: 1
+    saved: 0
+    defaultValue: 0
+    networkSynced: 0
+    bitWidth: 8
+    useCustomLerpDuration: 0
+    customLerpDuration: 0
+    flippedRepresentation: 0
+  - name: VRCam/DragX
+    valueType: 1
+    saved: 0
+    defaultValue: 0
+    networkSynced: 0
+    bitWidth: 8
+    useCustomLerpDuration: 0
+    customLerpDuration: 0
+    flippedRepresentation: 0
+  - name: VRCam/DragY
     valueType: 1
     saved: 0
     defaultValue: 0

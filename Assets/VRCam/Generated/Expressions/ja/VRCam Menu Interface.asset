@@ -24,71 +24,51 @@ MonoBehaviour:
     subMenu: {fileID: 0}
     subParameters: []
     labels: []
-  - name: "\u30B9\u30E9\u30A4\u30C0\u30FC"
-    icon: {fileID: 2800000, guid: 21431158bb1e3b058bb759b4933afec5, type: 3}
-    type: 102
-    parameter:
-      name: VRCam/UiSlider
-    value: 1
-    style: 0
-    subMenu: {fileID: 0}
-    subParameters: []
-    labels: []
-  - name: "\u30B7\u30E3\u30C3\u30BF\u30FC\u30DC\u30BF\u30F3"
-    icon: {fileID: 2800000, guid: 7bd59293d96ed941a6542497472590dc, type: 3}
-    type: 102
-    parameter:
-      name: VRCam/UiShutter
-    value: 1
-    style: 0
-    subMenu: {fileID: 0}
-    subParameters: []
-    labels: []
-  - name: "\u30E2\u30FC\u30C9\u30DC\u30BF\u30F3"
-    icon: {fileID: 2800000, guid: 10606787559259b6255ff99cc998701a, type: 3}
-    type: 102
-    parameter:
-      name: VRCam/UiModeBtn
-    value: 1
-    style: 0
-    subMenu: {fileID: 0}
-    subParameters: []
-    labels: []
-  - name: "\u30AF\u30A4\u30C3\u30AF\u30E1\u30CB\u30E5\u30FC"
-    icon: {fileID: 2800000, guid: 6463d81cd8371d16a5abe8c772860e52, type: 3}
-    type: 102
-    parameter:
-      name: VRCam/UiQuick
-    value: 1
-    style: 0
-    subMenu: {fileID: 0}
-    subParameters: []
-    labels: []
-  - name: "\u9732\u51FA\u60C5\u5831"
-    icon: {fileID: 2800000, guid: cdde2cd3875f679941009b5d47178389, type: 3}
-    type: 102
-    parameter:
-      name: VRCam/UiInfo
-    value: 1
-    style: 0
-    subMenu: {fileID: 0}
-    subParameters: []
-    labels: []
-  - name: "\u30D5\u30A9\u30FC\u30AB\u30B9\u67A0"
-    icon: {fileID: 2800000, guid: 84aac954c9d01b9b4259331fd97d1abc, type: 3}
-    type: 102
-    parameter:
-      name: VRCam/UiFrame
-    value: 1
-    style: 0
-    subMenu: {fileID: 0}
-    subParameters: []
-    labels: []
   - name: "\u30B0\u30EA\u30C3\u30C9"
     icon: {fileID: 2800000, guid: 1360d34998d0cdb6064579d5adb01662, type: 3}
     type: 102
     parameter:
       name: VRCam/UiGrid
+    value: 1
+    style: 0
+    subMenu: {fileID: 0}
+    subParameters: []
+    labels: []
+  - name: "\u6C34\u6E96\u5668"
+    icon: {fileID: 2800000, guid: 0f9cd0614182447880bb588fda2f685e, type: 3}
+    type: 102
+    parameter:
+      name: VRCam/UiLevel
+    value: 1
+    style: 0
+    subMenu: {fileID: 0}
+    subParameters: []
+    labels: []
+  - name: "\u30B7\u30E3\u30C3\u30BF\u30FC\u3092\u5DE6\u306B"
+    icon: {fileID: 2800000, guid: daed6505fd9d2678833db39736371aaf, type: 3}
+    type: 102
+    parameter:
+      name: VRCam/UiLeft
+    value: 1
+    style: 0
+    subMenu: {fileID: 0}
+    subParameters: []
+    labels: []
+  - name: "\u30B9\u30DA\u30A4\u30F3\u8A9E\u8868\u793A"
+    icon: {fileID: 2800000, guid: 9b994546574bd1fccbf4a115b1c113f7, type: 3}
+    type: 102
+    parameter:
+      name: VRCam/Lang
+    value: 1
+    style: 0
+    subMenu: {fileID: 0}
+    subParameters: []
+    labels: []
+  - name: "\u30AF\u30EC\u30B8\u30C3\u30C8"
+    icon: {fileID: 2800000, guid: 979543db9f0bad2eb02f94c10fadee2a, type: 3}
+    type: 102
+    parameter:
+      name: VRCam/Credits
     value: 1
     style: 0
     subMenu: {fileID: 0}

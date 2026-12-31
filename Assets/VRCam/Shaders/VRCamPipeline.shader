@@ -1,3 +1,7 @@
+// VRCam, by aguara-guazu and contributors
+// https://github.com/aguara-guazu/VRCam
+// Under the VRCam Prefab License: Assets/VRCam/LICENSE.md. Keep this notice.
+//
 // VRCam: image processing of the prop.
 //
 // A single quad with this material does all the work. Each pass is drawn
@@ -78,6 +82,11 @@ Shader "VRCam/Pipeline"
         _PhYaw ("Real phone: yaw", Range(0, 1)) = 0.5
         _PhPitch ("Real phone: pitch", Range(0, 1)) = 0.5
         _PhRoll ("Real phone: roll", Range(0, 1)) = 0.5
+        [Header(Screen)]
+        _Quarter ("Quarter turns of the signs of the screen", Float) = 1
+        _UiOpen ("Open on the screen", Float) = 0
+        _UiScroll ("How far the settings are scrolled", Range(0, 1)) = 0
+        _TimerLeft ("Seconds left of the self-timer", Float) = 0
         _OutSRGB ("The target stores sRGB", Float) = 1
     }
 
@@ -546,6 +555,54 @@ Shader "VRCam/Pipeline"
                     }
                 }
 
+                // ---- What moves on the screen ----
+                // As in the app for phones, and at its pace.
+                float4 ui1 = VRCamState(_VRCamStateB, ST_UI1);
+                float4 ui2 = VRCamState(_VRCamStateB, ST_UI2);
+                float4 ui3 = VRCamState(_VRCamStateB, ST_UI3);
+                float quarter = clamp(round(_Quarter), 0.0, 3.0);
+                float open = round(_UiOpen);
+                float knob = open > 0.5 && open < 6.5 ? open : 0.0;
+                bool automatic = knob < 1.5 ? false : knob < 2.5 ? mode < 1.5 : knob < 3.5 ? (mode < 0.5 || abs(mode - 2.0) < 0.5) : knob < 4.5 ? autoIso > 0.5 : knob > 5.5 && afMode < 1.5;
+                float dialAt = VRCamDialAt((int)knob, automatic, float4(k, j, m, focus), knob < 1.5 ? _Zoom : knob < 2.5 ? _Shutter : knob < 3.5 ? _Aperture : knob < 4.5 ? _ISO : knob < 5.5 ? _EVComp : _Focus);
+                float lightAt = round(saturate(_SceneEV) * 36.0);
+                float soon = 1.0 - exp(-dt / 0.05);
+                if (fresh || !(ui1.r >= 0.0 && ui1.r < 4.0))
+                {
+                    ui1 = float4(quarter, quarter, 1.0, 0.0);
+                    ui2 = float4(dialAt, knob, 0.0, 0.0);
+                    ui3 = float4(lightAt, 0.0, 0.0, 0.0);
+                }
+                // The signs turn by the shortest way.
+                float way = quarter - ui1.r;
+                way -= 4.0 * round(way / 4.0);
+                ui1.r = abs(way) < 0.01 ? quarter : frac((ui1.r + way * (1.0 - exp(-dt / 0.08))) / 4.0 + 1.0) * 4.0;
+                // What is laid out upright goes, and comes back turned.
+                if (abs(quarter - ui1.g) > 0.5)
+                {
+                    ui1.b -= dt / 0.09;
+                    ui1.g = ui1.b <= 0.0 ? quarter : ui1.g;
+                }
+                else
+                {
+                    ui1.b += dt / 0.17;
+                }
+                ui1.b = saturate(ui1.b);
+                ui1.a = saturate(ui1.a + (abs(open - 8.0) < 0.5 ? 1.0 : -1.0) * dt / 0.2);
+                ui2.a = saturate(ui2.a + (abs(open - 9.0) < 0.5 ? 1.0 : -1.0) * dt / 0.2);
+                // A dial opens where the camera is, and follows it.
+                ui2.r = abs(ui2.g - knob) > 0.5 ? dialAt : lerp(ui2.r, dialAt, soon);
+                ui2.g = knob;
+                ui2.b = lerp(ui2.b, saturate(_UiScroll) * 1000.0, soon);
+                ui3.r = lerp(ui3.r, lightAt, soon);
+                ui3.g = saturate(ui3.g + (halfNow > 0.5 || fullNow > 0.5 ? 1.0 : -1.0) * dt / 0.09);
+                float left = round(_TimerLeft);
+                ui3.a = abs(left - ui3.b) > 0.5 ? now : ui3.a;
+                ui3.b = left;
+
+                if (slot == ST_UI1) return ui1;
+                if (slot == ST_UI2) return ui2;
+                if (slot == ST_UI3) return ui3;
                 if (slot == ST_FOCUS) return float4(focus, afStart, afTarget, afT0);
                 if (slot == ST_EXPO) return float4(phase, t0, frames, id);
                 if (slot == ST_SHOT) return shot;

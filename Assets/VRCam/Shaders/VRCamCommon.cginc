@@ -1,3 +1,7 @@
+// VRCam, by aguara-guazu and contributors
+// https://github.com/aguara-guazu/VRCam
+// Under the VRCam Prefab License: Assets/VRCam/LICENSE.md. Keep this notice.
+//
 // VRCam: definitions shared by the processing shader and the screen shader.
 //
 // The prop cannot use scripts, so all the camera logic lives here: a state
@@ -106,6 +110,10 @@ float _VRCamTestDt;
 #define ST_OLD3  18
 #define ST_TRACK 19  // follow focus: rgb the point of the world that is followed, a 1 while it is
 #define ST_TRACK2 20 // r, g where that point is on the image now, b its distance (m), a 1 if it is in sight
+// What moves little by little on the screen, as in the app for phones:
+#define ST_UI1   21  // r quarter turns of the signs; g the ones of what is laid out upright, b how much of it is seen; a how much of the settings
+#define ST_UI2   22  // r where the dial is, in notches, g which one it is; b how far the settings are scrolled (dp); a how much of the photo is seen
+#define ST_UI3   23  // r where the dial of the light is, g how much the shutter gives way, b seconds left of the self-timer, a since when
 
 float4 VRCamState(sampler2D_float tex, int slot)
 {
@@ -214,6 +222,31 @@ float2 VRCamNoiseModel(float iso)
 {
     float g = iso / 100.0;
     return float2(3.0e-6 * g, 4.0e-9 * g * g);
+}
+
+// ---- The screen, as the app for phones has it ----------------------------
+// Where the camera is on the dial `knob` (`_UiOpen`, see VRCamLCD.shader), in
+// notches: `value` is the one of its control and `live` what is in use (time,
+// aperture and ISO in thirds of a stop, distance in meters), which is what the
+// dial shows when the camera decides it.
+float VRCamDialAt(int knob, bool automatic, float4 live, float value)
+{
+    float at = saturate(value);
+    if (knob == 1) at *= 60.0;
+    else if (knob == 2) at = automatic ? live.r : round(at * 54.0);
+    else if (knob == 3) at = automatic ? live.g - 3.0 : round(at * 24.0);
+    else if (knob == 4) at = automatic ? live.b : round(at * 33.0);
+    else if (knob == 5) at = round(at * 18.0);
+    else if (knob == 6) at = automatic ? saturate(1.0 - 0.25 / max(live.a, 0.25)) * 100.0 : at * 100.0;
+    else at = 0.0;
+    return at;
+}
+
+// Lying down with the end of the lens at the left, the button that shoots is
+// at the right; who asked for it at the left has the two ends the other way round.
+bool VRCamSwapped(float asked, float signs)
+{
+    return asked > 0.5 && abs(signs - 1.0) < 0.5;
 }
 
 // ---- Depth --------------------------------------------------------------

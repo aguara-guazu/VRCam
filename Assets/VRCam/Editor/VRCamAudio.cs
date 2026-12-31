@@ -1,3 +1,7 @@
+// VRCam, by aguara-guazu and contributors
+// https://github.com/aguara-guazu/VRCam
+// Under the VRCam Prefab License: Assets/VRCam/LICENSE.md. Keep this notice.
+
 using System;
 using System.IO;
 using UnityEngine;

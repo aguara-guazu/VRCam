@@ -1,3 +1,7 @@
+// VRCam, by aguara-guazu and contributors
+// https://github.com/aguara-guazu/VRCam
+// Under the VRCam Prefab License: Assets/VRCam/LICENSE.md. Keep this notice.
+
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
@@ -24,14 +28,14 @@ namespace VRCam.EditorTools
             return new Param { Name = name, Type = type, Default = value, Saved = saved, Synced = synced };
         }
 
-        // Only what the others need to see and hear the prop is synced: nine
+        // Only what the others need to see and hear the prop is synced: ten
         // bits. The rest lives in the client of whoever carries it and uses no
         // synced parameter memory.
         //
         // Everything the user sets is saved, so the camera is found as it
         // was left in the last session. What is not saved is what belongs to
         // the moment: whether it is on, a shot or a count in progress, the
-        // phone left in the air, the selfie, the quick menu left open, a
+        // phone left in the air, the selfie, what is open on the screen, a
         // real phone in its place and what the touch of the screen and the
         // companion app write.
         public static readonly Param[] All =
@@ -52,6 +56,10 @@ namespace VRCam.EditorTools
             // `Count`, that it is counting, for the lamp and the ticks.
             Make("TimerOn", ValueType.Bool, 0f, false, true),
             Make("Count", ValueType.Bool, 0f, false, true),
+            // Who made the prop and where it comes from, on its screen: synced
+            // so that the others can read it too. The license asks to keep
+            // this switch and its message (Assets/VRCam/LICENSE.md, part 4).
+            Make("Credits", ValueType.Bool, 0f, true, true),
 
             // Holding and self-timer, in the client of whoever carries it.
             Make("Timer", ValueType.Int, 0f, true, false),            // 0 off, 1 to N a time of Spec.TimerSeconds
@@ -64,27 +72,36 @@ namespace VRCam.EditorTools
             // that already had it, and this one is on from the start.
             Make("GripFree", ValueType.Bool, 1f, true, false),
 
-            // What the screen shows; each part can be turned off from the menu.
-            Make("UiSlider", ValueType.Bool, 1f, true, false),
-            Make("UiShutter", ValueType.Bool, 1f, true, false),
-            Make("UiModeBtn", ValueType.Bool, 1f, true, false),
-            Make("UiQuick", ValueType.Bool, 1f, true, false),
-            Make("UiInfo", ValueType.Bool, 1f, true, false),
-            Make("UiFrame", ValueType.Bool, 1f, true, false),
+            // What the screen shows, which is what the app for phones shows:
+            // with a real phone the app writes these, and reads them, so that
+            // both screens are always the same (see docs/phone-link.md).
             Make("UiGrid", ValueType.Bool, 0f, true, false),
-            // State of the touch panel; the animator writes it.
-            Make("UiDisp", ValueType.Int, Spec.DispDefault, true, false),   // what is shown over the image (Spec.DispLevels)
-            Make("UiMenu", ValueType.Int, 0f, false, false),          // quick menu: 0 closed, 1 and 2 its pages
-            Make("UiTarget", ValueType.Int, 0f, true, false),         // what the slider moves (Spec.SliderTargets)
-            Make("UiPress", ValueType.Int, 0f, false, false),         // control being pressed
-            // Position of the pen along the slider, written by the contacts.
-            // They are listed so that the copy to the chosen value finds them.
-            Make("T/SlideR", ValueType.Float, 0f, false, false),
-            Make("T/SlideL", ValueType.Float, 0f, false, false),
-            // The same for the place of the pen over the image, and the focus
-            // point it leaves: across and up the image, as the camera sees it.
+            Make("UiLevel", ValueType.Bool, 1f, true, false),
+            Make("UiLeft", ValueType.Bool, 0f, true, false),          // the button that shoots is at the left
+            Make("UiOpen", ValueType.Int, 0f, false, false),          // what is open on it (Spec.Open...)
+            Make("UiScroll", ValueType.Float, 0f, false, false),      // how far the settings are scrolled (Spec.ScrollUnit)
+            Make("UiShot", ValueType.Bool, 0f, false, false),         // there is a photo to look at; the animator writes it
+            // Only the app says these.
+            Make("UiSay", ValueType.Int, 0f, false, false),           // what it has to say (Spec.Messages)
+            Make("UiMove", ValueType.Int, 0f, false, false),          // what moves the camera without a headset (Spec.MoveCenter)
+            Make("UiTurn", ValueType.Int, 0f, false, false),          // how its signs are turned, and one more; 0 when it does not say
+            Make("UiRead", ValueType.Float, 0f, false, false),        // how much of the photo the computer has read
+            Make("UiSteady", ValueType.Bool, 0f, false, false),
+            Make("UiButtons", ValueType.Bool, 0f, false, false),
+            Make("UiVibrate", ValueType.Bool, 0f, false, false),
+            Make("UiKeep", ValueType.Bool, 0f, false, false),
+            // What is closer to the lens than this is hidden (Spec.Near): 0
+            // nothing is, 1 what is within 5 cm, 2 within 10 and 3 within 20.
+            Make("Near", ValueType.Int, Spec.NearDefault, true, false),
+            // Where the pen is on the screen, written by the contacts. They
+            // are listed so that what copies them finds them.
             Make("T/TapX", ValueType.Float, 0f, false, false),
             Make("T/TapY", ValueType.Float, 0f, false, false),
+            // And where it was put down, when it drags something.
+            Make("DragX", ValueType.Float, 0f, false, false),
+            Make("DragY", ValueType.Float, 0f, false, false),
+            // The focus point that a touch on the image leaves: across and up
+            // the image, as the camera sees it.
             Make("AFX", ValueType.Float, 0.5f, false, false),
             Make("AFY", ValueType.Float, 0.5f, false, false),
             Make("Tap", ValueType.Bool, 0f, false, false),            // the image was touched; the trigger layer takes it
@@ -287,17 +304,25 @@ namespace VRCam.EditorTools
             }
             var sensor = w.Menu("VRCam Menu Sensor", sizes.ToArray());
 
-            // What the screen shows. Each entry turns one part on or off.
+            // What is near the lens is hidden: the fingers that hold the phone, for one.
+            var near = w.Menu(
+                "VRCam Menu Near",
+                Toggle("NearOff", w.T("Off", "Apagado", "オフ"), "Near", 0f),
+                Toggle("Near5", "5 cm", "Near", 1f),
+                Toggle("Near10", "10 cm", "Near", 2f),
+                Toggle("Near20", "20 cm", "Near", 3f));
+
+            // What the screen shows.
             var screen = w.Menu(
                 "VRCam Menu Interface",
                 Toggle("Touch", w.T("Touch panel", "Panel táctil", "タッチパネル"), "UiTouch"),
-                Toggle("Slider", w.T("Slider", "Deslizador", "スライダー"), "UiSlider"),
-                Toggle("ShutterButton", w.T("Shutter button", "Botón de disparo", "シャッターボタン"), "UiShutter"),
-                Toggle("ModeButton", w.T("Mode button", "Botón de modo", "モードボタン"), "UiModeBtn"),
-                Toggle("Menu", w.T("Quick menu", "Menú rápido", "クイックメニュー"), "UiQuick"),
-                Toggle("Data", w.T("Exposure data", "Datos", "露出情報"), "UiInfo"),
-                Toggle("Frame", w.T("Focus frame", "Marco de foco", "フォーカス枠"), "UiFrame"),
-                Toggle("Grid", w.T("Grid", "Cuadrícula", "グリッド"), "UiGrid"));
+                Toggle("Grid", w.T("Grid", "Cuadrícula", "グリッド"), "UiGrid"),
+                Toggle("Level", w.T("Level", "Nivel", "水準器"), "UiLevel"),
+                Toggle("ShutterLeft", w.T("Shutter on the left", "Disparador a la izquierda", "シャッターを左に"), "UiLeft"),
+                // The texts of the screen; it has English and Spanish.
+                Toggle("Language", w.T("Spanish screen", "Texto en español", "スペイン語表示"), Language),
+                // Who made it, on the screen. The license asks to keep it.
+                Toggle("Credits", w.T("Credits", "Créditos", "クレジット"), "Credits"));
 
             var timerEntries = new List<Control> { Toggle("TimerOff", w.T("Off", "Apagado", "オフ"), "Timer", 0f) };
             for (int choice = 1; choice <= Spec.TimerSeconds.Length; choice++)
@@ -317,7 +342,9 @@ namespace VRCam.EditorTools
                 Toggle("GripFree", w.T("Free grip", "Agarre libre", "自由な持ち方"), "GripFree"),
                 // On while a real phone moves the camera (the app turns it
                 // on); from here it is taken back to the hand.
-                Toggle("Phone", w.T("Real phone", "Celular real", "実機スマホ"), "Phone"));
+                Toggle("Phone", w.T("Real phone", "Celular real", "実機スマホ"), "Phone"),
+                // Of the real phone.
+                Toggle("Steady", w.T("Steady shot", "Estabilizador", "手ブレ補正"), "UiSteady"));
 
             var settings = w.Menu(
                 "VRCam Menu Settings",
@@ -326,8 +353,7 @@ namespace VRCam.EditorTools
                 Toggle("TurnLock", w.T("Lock rotation", "Bloquear giro", "向きをロック"), "TurnLock"),
                 Toggle("Monitor", w.T("Desktop view", "Vista en PC", "デスクトップ表示"), "Monitor"),
                 Toggle("VrcCamera", w.T("VRChat camera", "Cámara VRChat", "VRChatカメラ"), "VRCOut"),
-                // The texts of the screen; it has English and Spanish.
-                Toggle("Language", w.T("Spanish screen", "Texto en español", "スペイン語表示"), Language),
+                Sub("Near", w.T("Hide what is near", "Ocultar lo cercano", "近くを隠す"), near),
                 Sub("Sensor", w.T("Sensor", "Sensor", "センサー"), sensor),
                 Sub("Interface", w.T("Interface", "Interfaz", "インターフェース"), screen));
 

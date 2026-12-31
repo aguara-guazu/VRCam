@@ -24,71 +24,51 @@ MonoBehaviour:
     subMenu: {fileID: 0}
     subParameters: []
     labels: []
-  - name: Slider
-    icon: {fileID: 2800000, guid: 21431158bb1e3b058bb759b4933afec5, type: 3}
-    type: 102
-    parameter:
-      name: VRCam/UiSlider
-    value: 1
-    style: 0
-    subMenu: {fileID: 0}
-    subParameters: []
-    labels: []
-  - name: Shutter button
-    icon: {fileID: 2800000, guid: 7bd59293d96ed941a6542497472590dc, type: 3}
-    type: 102
-    parameter:
-      name: VRCam/UiShutter
-    value: 1
-    style: 0
-    subMenu: {fileID: 0}
-    subParameters: []
-    labels: []
-  - name: Mode button
-    icon: {fileID: 2800000, guid: 10606787559259b6255ff99cc998701a, type: 3}
-    type: 102
-    parameter:
-      name: VRCam/UiModeBtn
-    value: 1
-    style: 0
-    subMenu: {fileID: 0}
-    subParameters: []
-    labels: []
-  - name: Quick menu
-    icon: {fileID: 2800000, guid: 6463d81cd8371d16a5abe8c772860e52, type: 3}
-    type: 102
-    parameter:
-      name: VRCam/UiQuick
-    value: 1
-    style: 0
-    subMenu: {fileID: 0}
-    subParameters: []
-    labels: []
-  - name: Exposure data
-    icon: {fileID: 2800000, guid: cdde2cd3875f679941009b5d47178389, type: 3}
-    type: 102
-    parameter:
-      name: VRCam/UiInfo
-    value: 1
-    style: 0
-    subMenu: {fileID: 0}
-    subParameters: []
-    labels: []
-  - name: Focus frame
-    icon: {fileID: 2800000, guid: 84aac954c9d01b9b4259331fd97d1abc, type: 3}
-    type: 102
-    parameter:
-      name: VRCam/UiFrame
-    value: 1
-    style: 0
-    subMenu: {fileID: 0}
-    subParameters: []
-    labels: []
   - name: Grid
     icon: {fileID: 2800000, guid: 1360d34998d0cdb6064579d5adb01662, type: 3}
     type: 102
     parameter:
       name: VRCam/UiGrid
+    value: 1
+    style: 0
+    subMenu: {fileID: 0}
+    subParameters: []
+    labels: []
+  - name: Level
+    icon: {fileID: 2800000, guid: 0f9cd0614182447880bb588fda2f685e, type: 3}
+    type: 102
+    parameter:
+      name: VRCam/UiLevel
+    value: 1
+    style: 0
+    subMenu: {fileID: 0}
+    subParameters: []
+    labels: []
+  - name: Shutter on the left
+    icon: {fileID: 2800000, guid: daed6505fd9d2678833db39736371aaf, type: 3}
+    type: 102
+    parameter:
+      name: VRCam/UiLeft
+    value: 1
+    style: 0
+    subMenu: {fileID: 0}
+    subParameters: []
+    labels: []
+  - name: Spanish screen
+    icon: {fileID: 2800000, guid: 9b994546574bd1fccbf4a115b1c113f7, type: 3}
+    type: 102
+    parameter:
+      name: VRCam/Lang
+    value: 1
+    style: 0
+    subMenu: {fileID: 0}
+    subParameters: []
+    labels: []
+  - name: Credits
+    icon: {fileID: 2800000, guid: 979543db9f0bad2eb02f94c10fadee2a, type: 3}
+    type: 102
+    parameter:
+      name: VRCam/Credits
     value: 1
     style: 0
     subMenu: {fileID: 0}

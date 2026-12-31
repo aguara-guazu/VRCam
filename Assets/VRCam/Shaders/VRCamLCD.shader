@@ -1,34 +1,32 @@
+// VRCam, by aguara-guazu and contributors
+// https://github.com/aguara-guazu/VRCam
+// Under the VRCam Prefab License: Assets/VRCam/LICENSE.md. Keep this notice.
+//
 // VRCam: screen of the prop, the whole front of the phone.
 //
-// Shows the live image with the simulated exposure, the photo just taken,
-// the settings data and the touch panel: buttons, slider and quick menu.
-// What the camera does comes from the state texture; what the panel shows
-// (which parts are on, what is being pressed) comes from the animator.
+// It is the screen of the app for phones (android/app/src/main/java/app/vrcam/
+// phone/ui), drawn the same: the same places, the same measures, the same
+// texts, the same colors. While a real phone moves the camera the two show the
+// same thing at the same moment; without one, this is how the prop is used in
+// the hand. When something changes in the app it has to change here too.
 //
-// The layout is fixed to the body: the panel is at the free end and the
-// hand covers the other one. A left-handed user holds the phone turned half a
-// turn, so for that hand everything is drawn turned and the panel stays at
-// the free end.
+// The measures are the ones of the app, in dp. The screen is 360 dp across its
+// short side, as the phones the app is drawn for, whatever the size of the
+// prop: everything here is a part of the screen, so on a large avatar and on a
+// small one it looks the same.
 //
-// The phone can also be held standing up or upside down. The controls stay
-// where they are, because that is where the pen touches them, but every
-// label turns in place to be read upright, and the exposure data moves to
-// the edges of the image that are then its top and its bottom. Which way is
-// up comes from the state texture (ST_TURN).
+// As in the app, the camera is fixed to the body of the phone: the settings at
+// the end of the lens, the image, its values and the button that shoots at the
+// other end. `s` is a point of that screen seen standing up, with the end of
+// the lens at the top: x to the right and y down. Only the signs turn to be
+// read upright. What is read rather than touched in place (the dials, the
+// settings, the photo) is laid out upright, by quarters of a turn clockwise.
+//
+// What the camera does comes from the state texture, and so does what moves
+// little by little (ST_UI1 to ST_UI3); what is open comes from the animator.
 //
 // The texts come from a texture (VRCamLabels.cginc says where each one is),
 // in the language of `_Lang`, and the icons from another (VRCamIcons.cginc).
-// How much is shown over the image is `_UiDisp`:
-// the usual data, the detailed view (histogram, level, grid), the clean image
-// and nothing at all.
-//
-// The look: a dark panel with round keys, each with a mark and its name; one
-// color, amber, for whatever is on, is being touched or is what the slider
-// moves, and green for what the camera confirms; the data over the image on
-// shades that fade into it, and the quick menu on frosted glass, each tile
-// with its icon, its value where it has one and its name. The icons are one
-// family, the same the expression menu uses. A selfie is shown as a mirror
-// shows it.
 Shader "VRCam/LCD"
 {
     Properties
@@ -47,44 +45,43 @@ Shader "VRCam/LCD"
         _Brightness ("Brightness", Range(0, 2)) = 1
 
         // Millimeters; they must match VRCamSpec.cs, which writes them.
-        _VRCamScreen ("Screen (width, height, panel width, image width)", Vector) = (204, 88, 46, 132)
-        _VRCamPanel ("Panel (buttons x, slider x, slider from, slider to)", Vector) = (11.5, 34.5, 15, 73)
+        _VRCamScreen ("Screen (width, height)", Vector) = (204, 88, 0, 0)
         _VRCamCorner ("Radius of the corners of the screen", Float) = 9.5
 
         _Lang ("Language of the screen (0 English, 1 Spanish)", Float) = 0
         _Left ("Left-handed mode", Float) = 0
-        _Flip ("The slider grows towards the bottom of the body", Float) = 0
-        _UiTouch ("Touch panel", Float) = 1
-        _UiSlider ("Slider", Float) = 1
-        _UiShutter ("Shutter button", Float) = 1
-        _UiModeBtn ("Mode button", Float) = 1
-        _UiQuick ("Quick menu", Float) = 1
-        _UiInfo ("Exposure data", Float) = 1
-        _UiFrame ("Focus frame", Float) = 1
+        _Phone ("A real phone moves the camera", Float) = 0
+        _UiOpen ("Open (0 nothing, 1 to 7 a dial, 8 settings, 9 photo)", Float) = 0
+        _UiSay ("What the app says over the image (0 nothing)", Float) = 0
+        _UiMove ("To move without a headset (0 no, 1 its buttons, 2 the stick too)", Float) = 0
+        _UiRead ("How much of the photo was read", Range(0, 1)) = 0
         _UiGrid ("Grid", Float) = 0
-        _UiDisp ("Shown (0 data, 1 detailed, 2 clean image, 3 nothing)", Float) = 1
-        _UiMenu ("Quick menu (0 closed, 1 camera, 2 phone, 3 screen)", Float) = 0
-        _UiTarget ("What the slider moves", Float) = 0
-        _UiPress ("Control being pressed", Float) = 0
+        _UiLevel ("Level", Float) = 1
+        _UiTouch ("Touch panel", Float) = 1
+        _UiLeft ("Lying down, the button that shoots at the left", Float) = 0
+        _UiSteady ("Steady camera", Float) = 0
+        _UiButtons ("The buttons of the phone shoot", Float) = 0
+        _UiVibrate ("The phone vibrates", Float) = 0
+        _UiKeep ("The phone keeps the photos", Float) = 0
+        _Credits ("Who made it, on the screen", Float) = 0
         _TurnLock ("Orientation locked", Float) = 0
         _GripHold ("Held with the grip", Float) = 1
         _GripFree ("Taken as it is", Float) = 1
-        _GripOn ("The trigger of the hand is being read", Float) = 0
-        _TrigPull ("How far the trigger is pulled", Range(0, 1)) = 0
+        _Tripod ("Left fixed in the air", Float) = 0
         _Monitor ("Monitor on the desktop", Float) = 0
         _VRCOut ("Image in the VRChat camera", Float) = 0
-        _SensorPick ("Sensor chosen (0 automatic)", Float) = 0
-        _SceneEV ("Light of the scene", Range(0, 1)) = 0.6667
         _Silent ("Silent", Float) = 0
+        _SensorPick ("Sensor chosen (0 automatic)", Float) = 0
+        _NearPick ("What is near is hidden (0 no, 1 to 3 a distance)", Float) = 1
         _Timer ("Self-timer (0 off, 1 to 5 a time)", Float) = 0
         _TimerLeft ("Seconds left of the self-timer", Float) = 0
-        _Tripod ("Left fixed in the air", Float) = 0
         _Zoom ("Zoom", Range(0, 1)) = 0.4511
         _Shutter ("Exposure time", Range(0, 1)) = 0.6667
         _Aperture ("Aperture", Range(0, 1)) = 0.375
         _ISO ("ISO", Range(0, 1)) = 0.0909
         _EVComp ("Exposure compensation", Range(0, 1)) = 0.5
         _Focus ("Manual focus", Range(0, 1)) = 0.5
+        _SceneEV ("Light of the scene", Range(0, 1)) = 0.6667
         _Selfie ("The camera looks out of the screen", Float) = 0
         _Lamp ("Lamp of the self-timer, lit", Float) = 0
     }
@@ -107,48 +104,68 @@ Shader "VRCam/LCD"
             sampler2D _VRCamIcons;
             float _Brightness;
             float4 _VRCamScreen;
-            float4 _VRCamPanel;
             float _VRCamCorner;
-            float _Lang, _Left, _Flip, _UiTouch, _UiSlider, _UiShutter, _UiModeBtn, _UiQuick, _UiInfo, _UiFrame, _UiGrid;
-            float _UiDisp, _UiMenu, _UiTarget, _UiPress, _Silent;
-            float _Timer, _TimerLeft, _Tripod, _GripFree, _GripOn, _TrigPull;
-            float _TurnLock, _GripHold, _Monitor, _VRCOut, _SensorPick, _SceneEV;
-            float _Zoom, _Shutter, _Aperture, _ISO, _EVComp, _Focus, _Selfie;
+            float _Lang, _Left, _Phone;
+            float _UiOpen, _UiSay, _UiMove, _UiRead;
+            float _UiGrid, _UiLevel, _UiTouch, _UiLeft, _UiSteady, _UiButtons, _UiVibrate, _UiKeep, _Credits;
+            float _TurnLock, _GripHold, _GripFree, _Tripod, _Monitor, _VRCOut, _Silent, _SensorPick, _NearPick;
+            float _Timer, _TimerLeft;
+            float _Zoom, _Shutter, _Aperture, _ISO, _EVComp, _Focus, _SceneEV, _Selfie;
             float _Lamp;
 
-            #define TEXT_MAX 8
-            static const uint P10[6] = { 1u, 10u, 100u, 1000u, 10000u, 100000u };
+            // ---- Measures of the app, in dp ----
+            // They must match VRCamSpec.cs, where the touch layer has them.
+            #define ACROSS 360.0         // the short side of the screen
+            #define EDGE_LENS 24.0       // what the round corners take at the end of the lens, as the camera of the front does on a phone
+            #define EDGE_HAND 10.0       // and at the other end
+            #define EDGE_RAIL 4.0
+            #define RAIL_SETTINGS 52.0
+            #define RAIL_VALUES 64.0
+            #define RAIL_SHUTTER 100.0
+            #define IMAGE_LONG 540.0
+            #define SETTINGS_WIDE 420.0  // lying down
+            #define SETTINGS_HEAD 56.0
+            #define PART 42.0            // a title in the settings
+            #define ROW 48.0
+            #define CHOICE_ROW 85.0      // a text with its options under it
+            #define LIGHT_ROW 35.0
+            #define DIAL 56.0
+
+            // What is open, as `UiOpen` says it (VRCamSpec.cs), and the light
+            // of the scene, whose dial is in the settings.
+            #define K_ZOOM 1
+            #define K_SHUTTER 2
+            #define K_APERTURE 3
+            #define K_ISO 4
+            #define K_BIAS 5
+            #define K_FOCUS 6
+            #define K_MODE 7
+            #define K_SETTINGS 8
+            #define K_PHOTO 9
+            #define K_LIGHT 10
+
             // Seconds of each choice of the self-timer; they must match VRCamSpec.cs.
             static const float TIMER_SECONDS[6] = { 0.0, 3.0, 5.0, 10.0, 20.0, 30.0 };
-            // The icon of each thing the slider moves, in the order of `_UiTarget`.
-            static const int TARGET_ICON[7] = { I_ZOOM, I_SHUTTER, I_APERTURE, I_FILM, I_EXPOSURE, I_DISTANCE, I_LIGHT };
-            // The buttons of the panel, the pages of the quick menu and what
-            // `_UiPress` says on the first tile and while the slider is held;
-            // they must match VRCamSpec.cs.
-            #define BUTTONS 5
-            #define MENU_PAGES 3
-            #define PRESS_TILE 6
-            #define PRESS_SLIDER 21
-            // From here on the trigger shoots; it must match VRCamSpec.cs.
-            #define TRIG_FULL 0.75
 
-            // The colors of the screen: a few, each with one job.
-            static const float3 INK = float3(0.94, 0.94, 0.95);         // texts and marks
-            static const float3 MUTED = float3(0.5, 0.5, 0.53);         // what says less: names, units
-            static const float3 FAINT = float3(0.2, 0.2, 0.22);         // tracks and scales
-            static const float3 EDGE = float3(0.13, 0.13, 0.145);       // the outline of a key or a tile
-            static const float3 SURFACE = float3(0.05, 0.05, 0.057);    // a key or a tile
-            static const float3 PANEL = float3(0.011, 0.011, 0.013);    // the panel under them
-            static const float3 ACCENT = float3(1.0, 0.62, 0.02);       // on, touched, chosen
-            static const float3 ON_ACCENT = float3(0.03, 0.02, 0.0);    // what is written on it
-            static const float3 GREEN = float3(0.1, 0.85, 0.16);        // confirmed by the camera
-            static const float3 RED = float3(0.85, 0.1, 0.06);          // the shutter is open
+            // The colors of the app (`Ink`, in Style.kt), as it has them: sRGB.
+            // Everything is mixed like that, as a phone does, and it is turned
+            // into linear light at the end.
+            #define RGB(r, g, b) (float3(r, g, b) / 255.0)
+            static const float3 BACK = RGB(8, 8, 9);
+            static const float3 PANEL = RGB(29, 32, 38);
+            static const float3 WELL = RGB(16, 18, 21);
+            static const float3 LINE = RGB(46, 51, 60);
+            static const float3 TEXT = RGB(232, 234, 237);
+            static const float3 MUTED = RGB(154, 160, 166);
+            static const float3 FAINT = RGB(111, 117, 124);
+            static const float3 ACCENT = RGB(242, 163, 58);
+            static const float3 ON_ACCENT = RGB(26, 18, 6);
+            static const float3 GOOD = RGB(63, 185, 80);
+            static const float3 WARN = RGB(210, 153, 34);
+            static const float3 WHITE = float3(1.0, 1.0, 1.0);
             // The lamp of the self-timer: the orange of the band of the pen
             // (VRCamMeshes.Palette), 255, 140, 13, as a linear color.
             static const float3 LAMP = float3(1.0, 0.2622507, 0.0040247);
-
-            // The language in use; `frag` sets it before any text is drawn.
-            static int Language = 0;
 
             struct v2f
             {
@@ -180,239 +197,21 @@ Shader "VRCam/LCD"
                 return o;
             }
 
-            // ---- Texts ----
-            // Ink of one cell of the texture of texts. `local` is in pixels of
-            // the texture, from the bottom left of the text; `mm` is how many
-            // millimeters one of those pixels takes and `aa` the size of a
-            // pixel of whoever looks.
-            float CellInk(float3 cell, float2 local, float mm, float aa)
+            // ---- What is being drawn; `frag` sets it ----
+            static float3 Color;      // of this point so far, in sRGB
+            static float Pixel;       // size of a pixel of whoever looks, in dp
+            static int Language;
+            // The camera, from the state texture.
+            static float Mode, AfMode, Meter, Distance;
+            static float3 Live;       // time, aperture and ISO in use, in thirds of a stop
+            static bool AutoIso;
+
+            void Over(float3 ink, float much)
             {
-                float2 at = (cell.xy + float2(VRCAM_LABELS_PAD + local.x, local.y)) / VRCAM_LABELS_SIZE;
-                float d = (tex2Dlod(_VRCamLabels, float4(at, 0, 0)).a - 0.5) * 2.0 * VRCAM_LABELS_SPREAD * mm;
-                return saturate(0.5 + d / aa);
+                Color = lerp(Color, ink, saturate(much));
             }
 
-            float3 LabelCell(int label)
-            {
-                return VRCAM_CELL[C_COUNT + Language * L_COUNT + label];
-            }
-
-            // Width of a label whose capital letters are `cap` millimeters high.
-            float LabelWidth(int label, float cap)
-            {
-                return (LabelCell(label).z - 2.0 * VRCAM_LABELS_PAD) * cap / VRCAM_LABELS_CAP;
-            }
-
-            // A label in the language in use. `anchor` is at the middle of the
-            // height of its capital letters: where it starts (`align` 0), its
-            // centre (0.5) or where it ends (1). A label wider than `fit` is
-            // drawn smaller, so that none is ever cut.
-            float Label(float2 q, float2 anchor, float cap, float fit, float align, int label, float aa)
-            {
-                float3 cell = LabelCell(label);
-                float advance = max(cell.z - 2.0 * VRCAM_LABELS_PAD, 1.0);
-                float mm = min(cap / VRCAM_LABELS_CAP, fit / advance);
-                float2 local = (q - anchor) / mm + float2(advance * align, VRCAM_LABELS_BASE + VRCAM_LABELS_CAP * 0.5);
-                float ink = 0.0;
-                if (local.x > -VRCAM_LABELS_PAD && local.x < advance + VRCAM_LABELS_PAD && local.y > 0.0 && local.y < VRCAM_LABELS_ROW)
-                {
-                    ink = CellInk(cell, local, mm, aa);
-                }
-                return ink;
-            }
-
-            // Whether a label says anything: the second line of a name that has only one is empty.
-            bool LabelEmpty(int label)
-            {
-                return LabelCell(label).z < 2.0 * VRCAM_LABELS_PAD + 0.5;
-            }
-
-            float DigitsWidth(int g[TEXT_MAX], int count, float cap)
-            {
-                float total = 0.0;
-                for (int k = 0; k < TEXT_MAX; k++)
-                {
-                    if (k < count)
-                    {
-                        total += VRCAM_CELL[g[k]].z - 2.0 * VRCAM_LABELS_PAD;
-                    }
-                }
-                return total * cap / VRCAM_LABELS_CAP;
-            }
-
-            // Characters in a row, anchored like a label.
-            float Digits(float2 q, float2 anchor, float cap, float align, int g[TEXT_MAX], int count, float aa)
-            {
-                float mm = cap / VRCAM_LABELS_CAP;
-                float total = DigitsWidth(g, count, cap) / mm;
-                float2 local = (q - anchor) / mm + float2(total * align, VRCAM_LABELS_BASE + VRCAM_LABELS_CAP * 0.5);
-                float ink = 0.0;
-                if (local.x >= 0.0 && local.x < total && local.y > 0.0 && local.y < VRCAM_LABELS_ROW)
-                {
-                    float cursor = 0.0;
-                    float3 cell = VRCAM_CELL[C_SPACE];
-                    float inside = 0.0;
-                    for (int k = 0; k < TEXT_MAX; k++)
-                    {
-                        if (k < count)
-                        {
-                            float3 c = VRCAM_CELL[g[k]];
-                            float advance = c.z - 2.0 * VRCAM_LABELS_PAD;
-                            if (local.x >= cursor && local.x < cursor + advance)
-                            {
-                                cell = c;
-                                inside = local.x - cursor;
-                            }
-                            cursor += advance;
-                        }
-                    }
-                    ink = CellInk(cell, float2(inside, local.y), mm, aa);
-                }
-                return ink;
-            }
-
-            // A number and, after it, a smaller label with its unit (none with `unit` below 0).
-            float Valued(float2 q, float2 anchor, float cap, float align, int g[TEXT_MAX], int count, int unit, float aa)
-            {
-                float unitCap = cap * 0.74;
-                float number = DigitsWidth(g, count, cap);
-                float gap = unit >= 0 ? cap * 0.3 : 0.0;
-                float tail = unit >= 0 ? LabelWidth(max(unit, 0), unitCap) : 0.0;
-                float x0 = anchor.x - (number + gap + tail) * align;
-                float ink = Digits(q, float2(x0, anchor.y), cap, 0.0, g, count, aa);
-                if (unit >= 0)
-                {
-                    ink = max(ink, Label(q, float2(x0 + number + gap, anchor.y - (cap - unitCap) * 0.5), unitCap, 1000.0, 0.0, unit, aa));
-                }
-                return ink;
-            }
-
-            void Clear(out int g[TEXT_MAX], out int count)
-            {
-                for (int k = 0; k < TEXT_MAX; k++)
-                {
-                    g[k] = C_SPACE;
-                }
-                count = 0;
-            }
-
-            void Put(inout int g[TEXT_MAX], inout int count, int glyph)
-            {
-                if (count < TEXT_MAX)
-                {
-                    g[count] = glyph;
-                    count++;
-                }
-            }
-
-            // The digits are taken with whole numbers: with `fmod` on floats a
-            // digit can come out one short (14 gave 13, and f/5.6 read 5.5).
-            void PutWhole(inout int g[TEXT_MAX], inout int count, uint v)
-            {
-                int digits = v > 99999u ? 6 : v > 9999u ? 5 : v > 999u ? 4 : v > 99u ? 3 : v > 9u ? 2 : 1;
-                // Always the six places, skipping the ones the number does
-                // not have: the compiler unrolls a loop of a fixed length.
-                for (int d = 5; d >= 0; d--)
-                {
-                    if (d < digits)
-                    {
-                        Put(g, count, (int)((v / P10[d]) % 10u));
-                    }
-                }
-            }
-
-            void PutInt(inout int g[TEXT_MAX], inout int count, float value)
-            {
-                PutWhole(g, count, (uint)floor(max(value, 0.0) + 0.5));
-            }
-
-            // One decimal place: 2.5, 0.8.
-            void PutTenths(inout int g[TEXT_MAX], inout int count, float value)
-            {
-                uint tenths = (uint)floor(max(value, 0.0) * 10.0 + 0.5);
-                PutWhole(g, count, tenths / 10u);
-                Put(g, count, C_DOT);
-                Put(g, count, (int)(tenths % 10u));
-            }
-
-            // ---- The settings, as text ----
-            void PutTime(inout int g[TEXT_MAX], inout int count, float index)
-            {
-                float t = VRCAM_SHUTTER_NOMINAL[(int)clamp(index, 0.0, 54.0)];
-                if (t < 0.0)
-                {
-                    Put(g, count, C_1);
-                    Put(g, count, C_SLASH);
-                    PutInt(g, count, -t);
-                }
-                else
-                {
-                    if (abs(t - round(t)) < 0.01) PutInt(g, count, t);
-                    else PutTenths(g, count, t);
-                    Put(g, count, C_SEC);
-                }
-            }
-
-            void PutAperture(inout int g[TEXT_MAX], inout int count, float index)
-            {
-                float number = VRCAM_FNUMBER_NOMINAL[(int)clamp(index, 0.0, 30.0)];
-                Put(g, count, C_F);
-                Put(g, count, C_SLASH);
-                if (number < 9.95) PutTenths(g, count, number);
-                else PutInt(g, count, number);
-            }
-
-            void PutSigned(inout int g[TEXT_MAX], inout int count, float value)
-            {
-                Put(g, count, value < -0.01 ? C_MINUS : C_PLUS);
-                PutTenths(g, count, abs(value));
-            }
-
-            // The value of what the slider can move (`target`, as in
-            // VRCamSpec.SliderTargets), as the camera is using it, and its unit.
-            void TargetValue(int target, float4 focusS, float4 live, float4 in2, out int g[TEXT_MAX], out int count, out int unit)
-            {
-                Clear(g, count);
-                unit = -1;
-                if (target == 0)
-                {
-                    PutInt(g, count, in2.g);
-                    unit = L_MM;
-                }
-                else if (target == 1)
-                {
-                    PutTime(g, count, live.r);
-                }
-                else if (target == 2)
-                {
-                    PutAperture(g, count, live.g);
-                }
-                else if (target == 3)
-                {
-                    PutInt(g, count, VRCAM_ISO_NOMINAL[(int)clamp(live.b, 0.0, 33.0)]);
-                }
-                else if (target == 4)
-                {
-                    PutSigned(g, count, in2.r);
-                }
-                else if (target == 6)
-                {
-                    // The light the scene is taken to have.
-                    PutTenths(g, count, VRCamSceneEV(_SceneEV));
-                    unit = L_EV;
-                }
-                else if (focusS.r > 99.9)
-                {
-                    Put(g, count, C_INF);
-                }
-                else
-                {
-                    PutTenths(g, count, focusS.r);
-                    unit = L_M;
-                }
-            }
-
-            // ---- Shapes, in millimeters ----
+            // ---- Shapes ----
             // Distance to the edge of a rectangle with round corners; negative inside.
             float RoundBox(float2 p, float2 center, float2 halfSize, float radius)
             {
@@ -420,25 +219,173 @@ Shader "VRCam/LCD"
                 return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - radius;
             }
 
-            float Fill(float distance, float aa)
+            // Distance to a line from `a` to `b`, `width` wide and round at its ends.
+            float Segment(float2 p, float2 a, float2 b, float width)
             {
-                return saturate(0.5 - distance / aa);
+                float2 along = b - a;
+                float2 from = p - a;
+                return length(from - along * saturate(dot(from, along) / max(dot(along, along), 1.0e-6))) - width * 0.5;
+            }
+
+            float Fill(float distance)
+            {
+                return saturate(0.5 - distance / Pixel);
             }
 
             // A line of `width` just inside the edge.
-            float Stroke(float distance, float width, float aa)
+            float Stroke(float distance, float width)
             {
-                return saturate(0.5 - (abs(distance + width * 0.5) - width * 0.5) / aa);
+                return Fill(abs(distance + width * 0.5) - width * 0.5);
+            }
+
+            // `d`, a displacement on the screen, as it is read by who sees the
+            // signs turned `quarters` clockwise.
+            float2 Turned(float2 d, float quarters)
+            {
+                float sine, cosine;
+                sincos(quarters * 1.5707963, sine, cosine);
+                return float2(d.x * cosine + d.y * sine, d.y * cosine - d.x * sine);
+            }
+
+            // ---- Texts ----
+            // Ink of a cell of the texture of texts, with letters of `size`:
+            // `at` goes from where its line starts, x to the right and y down.
+            float CellInk(float4 cell, float2 at, float size)
+            {
+                float texels = cell.w / size;
+                float2 place = float2(at.x, -at.y) * texels;
+                float margin = VRCAM_LABELS_PAD - 0.5;
+                float ink = 0.0;
+                if (place.x > -margin && place.x < cell.z + margin && place.y > -cell.w * VRCAM_LABELS_FALL - margin && place.y < cell.w * VRCAM_LABELS_RISE + margin)
+                {
+                    float d = (tex2Dlod(_VRCamLabels, float4((cell.xy + place) / VRCAM_LABELS_SIZE, 0, 0)).a - 0.5) * 2.0 * VRCAM_LABELS_PAD;
+                    ink = Fill(-d / texels);
+                }
+                return ink;
+            }
+
+            // Where the letters stand in a line `high` high, from its middle.
+            #define STAND(high) ((high) * 0.2917)
+
+            // One line of a text. `anchor` is the middle of its height: where it
+            // starts (`align` 0), its center (0.5) or where it ends (1).
+            float Words(float2 p, float2 anchor, float size, float high, float align, int cell)
+            {
+                float4 c = VRCAM_CELL[cell];
+                return CellInk(c, p - anchor - float2(-align * c.z * size / c.w, STAND(high)), size);
+            }
+
+            int LabelCell(int label)
+            {
+                return VRCAM_LABELS_FIRST + Language * L_COUNT + label;
+            }
+
+            float Width(int cell, float size)
+            {
+                return VRCAM_CELL[cell].z * size / VRCAM_CELL[cell].w;
+            }
+
+            // The styles of the app (`Type`, in Style.kt): size, height of the line and weight.
+            #define TITLE 22.0, 28.0
+            #define HEAD 16.0, 22.0
+            #define BODY 15.0, 21.0
+            #define SMALL 13.0, 18.0
+            #define VALUE 16.0, 20.0
+            #define LARGE 26.0, 30.0
+
+            // A number, one character after another: five in each half, of six
+            // bits. In an array, written wherever the count says, this shader
+            // took the compiler four times longer.
+            #define TEXT_MAX 10
+            static uint2 Chars;
+            static int Count;
+            static const uint P10[6] = { 1u, 10u, 100u, 1000u, 10000u, 100000u };
+
+            void Clear()
+            {
+                Chars = uint2(0u, 0u);
+                Count = 0;
+            }
+
+            void Put(int character)
+            {
+                if (Count < TEXT_MAX)
+                {
+                    uint bits = (uint)character << (uint)((Count < 5 ? Count : Count - 5) * 6);
+                    Chars |= Count < 5 ? uint2(bits, 0u) : uint2(0u, bits);
+                    Count++;
+                }
+            }
+
+            int Character(int k)
+            {
+                return (int)(((k < 5 ? Chars.x : Chars.y) >> (uint)((k < 5 ? k : k - 5) * 6)) & 63u);
+            }
+
+            // The digits are taken with whole numbers: with `fmod` on floats a
+            // digit can come out one short (14 gave 13, and f/5.6 read 5.5).
+            void PutWhole(uint v)
+            {
+                int digits = v > 99999u ? 6 : v > 9999u ? 5 : v > 999u ? 4 : v > 99u ? 3 : v > 9u ? 2 : 1;
+                [loop]
+                for (int d = digits - 1; d >= 0; d--)
+                {
+                    Put((int)((v / P10[d]) % 10u));
+                }
+            }
+
+            void PutInt(float value)
+            {
+                PutWhole((uint)floor(max(value, 0.0) + 0.5));
+            }
+
+            // One decimal place: 2.5, 0.8.
+            void PutTenths(float value)
+            {
+                uint tenths = (uint)floor(max(value, 0.0) * 10.0 + 0.5);
+                PutWhole(tenths / 10u);
+                Put(C_DOT);
+                Put((int)(tenths % 10u));
+            }
+
+            float NumberWidth(float size, int weight)
+            {
+                float wide = 0.0;
+                [loop]
+                for (int k = 0; k < Count; k++)
+                {
+                    wide += Width(weight * C_COUNT + Character(k), size);
+                }
+                return wide;
+            }
+
+            // The number, as a line of text.
+            float Number(float2 p, float2 anchor, float size, float high, float align, int weight)
+            {
+                float2 at = p - anchor + float2(align * NumberWidth(size, weight), -STAND(high));
+                float4 cell = VRCAM_CELL[C_SPACE];
+                float inside = -1.0;
+                float cursor = 0.0;
+                [loop]
+                for (int k = 0; k < Count; k++)
+                {
+                    float4 c = VRCAM_CELL[weight * C_COUNT + Character(k)];
+                    float wide = c.z * size / c.w;
+                    if (at.x >= cursor && at.x < cursor + wide)
+                    {
+                        cell = c;
+                        inside = at.x - cursor;
+                    }
+                    cursor += wide;
+                }
+                return inside >= 0.0 ? CellInk(cell, float2(inside, at.y), size) : 0.0;
             }
 
             // ---- Icons ----
-            // Ink of an icon of the texture of icons, `size` millimeters across
-            // and centered on `center`. `weight` thickens its lines by that many
-            // millimeters at each side: the small ones need it to weigh what the
-            // text beside them weighs.
-            float Icon(float2 q, float2 center, float size, int icon, float weight, float aa)
+            // Ink of an icon `size` across, centered; `d` goes from its center, as it is read.
+            float Icon(float2 d, float size, int icon)
             {
-                float2 at = (q - center) / size;
+                float2 at = d / size;
                 // The cell keeps a margin around the icon, for its distances.
                 float reach = (0.5 * VRCAM_ICONS_CELL - 0.5) / VRCAM_ICONS_GRID;
                 float ink = 0.0;
@@ -446,50 +393,666 @@ Shader "VRCam/LCD"
                 {
                     float2 cell = VRCamCell(icon, VRCAM_ICONS_COLUMNS);
                     // The first row of the texture is at its top.
-                    float2 pixel = (cell + 0.5) * VRCAM_ICONS_CELL + float2(at.x, -at.y) * VRCAM_ICONS_GRID;
-                    float2 uv = float2(pixel.x, VRCAM_ICONS_SIZE.y - pixel.y) / VRCAM_ICONS_SIZE;
-                    float mm = size / VRCAM_ICONS_GRID;
-                    float d = (tex2Dlod(_VRCamIcons, float4(uv, 0, 0)).a - 0.5) * 2.0 * VRCAM_ICONS_SPREAD * mm + weight;
-                    ink = saturate(0.5 + d / aa);
+                    float2 texel = (cell + 0.5) * VRCAM_ICONS_CELL + at * VRCAM_ICONS_GRID;
+                    float2 uv = float2(texel.x, VRCAM_ICONS_SIZE.y - texel.y) / VRCAM_ICONS_SIZE;
+                    ink = Fill(-(tex2Dlod(_VRCamIcons, float4(uv, 0, 0)).a - 0.5) * 2.0 * VRCAM_ICONS_SPREAD * size / VRCAM_ICONS_GRID);
                 }
                 return ink;
             }
 
-            // One character, centered on `center`.
-            float Glyph(float2 q, float2 center, float cap, int glyph, float aa)
+            // ---- The settings of the camera, as the app has them (`Now`, in Knobs.kt) ----
+            bool IsAuto(int knob)
             {
-                int one[TEXT_MAX];
-                int count = 0;
-                Clear(one, count);
-                Put(one, count, glyph);
-                return Digits(q, center, cap, 0.5, one, count, aa);
+                return knob == K_SHUTTER ? Mode < 1.5 : knob == K_APERTURE ? (Mode < 0.5 || abs(Mode - 2.0) < 0.5) : knob == K_ISO ? AutoIso : knob == K_FOCUS ? AfMode < 1.5 : false;
             }
 
-            // The image behind a sheet of frosted glass: for what is drawn over it.
-            float3 Frost(float2 at, float gain)
+            // Everything is by hand: the camera only measures.
+            bool Metered()
             {
-                float level = max(log2(_VRCamImage.x / 40.0), 0.0);
-                return saturate(tex2Dlod(_VRCamScene, float4(at, 0, level)).rgb * gain);
+                return Mode > 2.5 && !AutoIso;
+            }
+
+            // Where the camera is, in notches of its dial. It must match
+            // VRCamDialAt, in VRCamCommon.cginc, which the dial follows.
+            float At(int knob)
+            {
+                float4 now = float4(Live, Distance);
+                return knob == K_LIGHT ? round(saturate(_SceneEV) * 36.0)
+                    : VRCamDialAt(knob, IsAuto(knob), now, knob == K_ZOOM ? _Zoom : knob == K_SHUTTER ? _Shutter : knob == K_APERTURE ? _Aperture : knob == K_ISO ? _ISO : knob == K_BIAS ? _EVComp : _Focus);
+            }
+
+            void PutTime(float index)
+            {
+                float t = VRCAM_SHUTTER_NOMINAL[(int)clamp(index, 0.0, 54.0)];
+                if (t < 0.0)
+                {
+                    Put(C_1);
+                    Put(C_SLASH);
+                    PutInt(-t);
+                }
+                else
+                {
+                    if (abs(t - round(t)) < 0.01) PutInt(t);
+                    else PutTenths(t);
+                    Put(C_SEC);
+                }
+            }
+
+            void PutAperture(float index)
+            {
+                float number = VRCAM_FNUMBER_NOMINAL[(int)clamp(index, 0.0, 30.0)];
+                if (number < 9.95) PutTenths(number);
+                else PutInt(number);
+            }
+
+            void PutIso(float index)
+            {
+                PutInt(VRCAM_ISO_NOMINAL[(int)clamp(index, 0.0, 33.0)]);
+            }
+
+            // Stops, in thirds: +1.3.
+            void PutStops(float ev)
+            {
+                float thirds = round(ev * 3.0);
+                if (abs(thirds) < 0.5)
+                {
+                    Put(C_NONE);
+                    Put(C_0);
+                }
+                else
+                {
+                    Put(thirds > 0.0 ? C_PLUS : C_MINUS);
+                    PutTenths(abs(thirds) / 3.0);
+                }
+            }
+
+            void PutDistance(float meters)
+            {
+                if (meters > 99.99)
+                {
+                    Put(C_INF);
+                }
+                else
+                {
+                    if (meters >= 10.0) PutInt(meters);
+                    else PutTenths(meters);
+                    Put(C_METERS);
+                }
+            }
+
+            // The value of a dial, as the app writes it.
+            void PutValue(int knob)
+            {
+                float at = At(knob);
+                if (knob == K_ZOOM)
+                {
+                    PutInt(VRCamFocalMM(at / 60.0));
+                    Put(C_MM);
+                }
+                else if (knob == K_SHUTTER)
+                {
+                    PutTime(at);
+                }
+                else if (knob == K_APERTURE)
+                {
+                    Put(C_F);
+                    Put(C_SLASH);
+                    PutAperture(at + 3.0);
+                }
+                else if (knob == K_ISO)
+                {
+                    Put(C_ISO);
+                    PutIso(at);
+                }
+                else if (knob == K_BIAS)
+                {
+                    PutStops(Metered() ? Meter : (at - 9.0) / 3.0);
+                }
+                else if (knob == K_FOCUS)
+                {
+                    float open = 4.0 * (1.0 - at / 100.0);
+                    PutDistance(IsAuto(knob) ? Distance : open < 0.01 ? 1000.0 : 1.0 / open);
+                }
+                else if (knob == K_LIGHT)
+                {
+                    PutTenths(4.0 + at / 3.0);
+                    Put(C_EV);
+                }
+            }
+
+            // ---- Pieces of the app ----
+            // One of a few options: `box` is its left, its top and its width.
+            void Option(float2 p, float3 box, int cell, bool on)
+            {
+                float2 center = float2(box.x + box.z * 0.5, box.y + 20.0);
+                if (on)
+                {
+                    Over(ACCENT, Fill(RoundBox(p, center, float2(box.z * 0.5, 20.0), 8.0)));
+                }
+                Over(on ? ON_ACCENT : TEXT, Words(p, center, VALUE, 0.5, cell));
+            }
+
+            void Well(float2 p, float3 box)
+            {
+                Over(WELL, Fill(RoundBox(p, float2(box.x + box.z * 0.5, box.y + 23.0), float2(box.z * 0.5, 23.0), 10.0)));
+            }
+
+            // Options as wide as each other, that take the whole row.
+            void Choice(float2 p, float x, float y, float wide, int count, int chosen, int firstCell)
+            {
+                Well(p, float3(x, y, wide));
+                float each = (wide - 6.0) / count;
+                int option = (int)clamp(floor((p.x - x - 3.0) / each), 0.0, count - 1.0);
+                Option(p, float3(x + 3.0 + option * each, y + 3.0, each), firstCell + option, option == chosen);
+            }
+
+            void Switch(float2 p, float2 center, bool on)
+            {
+                float box = RoundBox(p, center, float2(21.0, 12.0), 12.0);
+                if (on)
+                {
+                    Over(ACCENT, Fill(box));
+                }
+                else
+                {
+                    Over(FAINT, Stroke(box, 1.5));
+                }
+                Over(on ? ON_ACCENT : MUTED, Fill(length(p - center - float2(on ? 9.0 : -9.0, 0.0)) - 7.0));
+            }
+
+            // The marks of the dials that stop anywhere, in notches: each
+            // millimeter of the lens, and each distance.
+            static const float ZOOM_MM[11] = { 16, 20, 24, 28, 35, 50, 70, 85, 105, 135, 200 };
+            static const float FOCUS_AT[11] = { 0.0, 16.6667, 37.5, 50.0, 64.2857, 75.0, 83.3333, 87.5, 93.75, 97.5, 100.0 };
+            static const float FOCUS_M[11] = { 0.25, 0.3, 0.4, 0.5, 0.7, 1.0, 1.5, 2.0, 4.0, 10.0, 1000.0 };
+
+            // The dial of a lens (`Dial`, in Dial.kt): `p` goes from its top
+            // left, and `at` is the notch under the needle.
+            void Dial(float2 p, float wide, int knob, float at)
+            {
+                const float floorY = DIAL - 2.0;
+                float middle = wide * 0.5;
+                float gap = knob == K_SHUTTER ? 16.0 : 13.0;
+                float from = p.x - middle;
+                bool stops = knob != K_ZOOM && knob != K_FOCUS;
+                // The nearest written mark: where it is and what it says.
+                float mark = 0.0;
+                Clear();
+                if (stops)
+                {
+                    float steps = knob == K_SHUTTER ? 54.0 : knob == K_APERTURE ? 24.0 : knob == K_ISO ? 33.0 : knob == K_BIAS ? 18.0 : 36.0;
+                    float notch = clamp(round(at + from / gap), 0.0, steps);
+                    float x = (notch - at) * gap;
+                    bool written = fmod(notch + 0.5, 3.0) < 1.0;
+                    if (abs(x) <= middle)
+                    {
+                        float line_ = Segment(float2(from, p.y), float2(x, floorY - (written ? 16.0 : 9.0)), float2(x, floorY), 1.5);
+                        Over(written ? TEXT : MUTED, Fill(line_) * saturate(1.15 - abs(x) / middle));
+                    }
+                    mark = clamp(round((at + from / gap) / 3.0) * 3.0, 0.0, floor(steps / 3.0) * 3.0);
+                    if (knob == K_SHUTTER) PutTime(mark);
+                    else if (knob == K_APERTURE) PutAperture(mark + 3.0);
+                    else if (knob == K_ISO) PutIso(mark);
+                    else if (knob == K_BIAS) PutStops((mark - 9.0) / 3.0);
+                    else PutInt(4.0 + mark / 3.0);
+                }
+                else
+                {
+                    float best = 1.0e6;
+                    int which = 0;
+                    [loop]
+                    for (int k = 0; k < 11; k++)
+                    {
+                        float place = knob == K_ZOOM ? log(ZOOM_MM[k] / 16.0) / log(12.5) * 60.0 : FOCUS_AT[k];
+                        float away = abs((place - at) * gap - from);
+                        if (away < best)
+                        {
+                            best = away;
+                            which = k;
+                            mark = place;
+                        }
+                    }
+                    float x = (mark - at) * gap;
+                    if (abs(x) <= middle)
+                    {
+                        Over(TEXT, Fill(Segment(float2(from, p.y), float2(x, floorY - 16.0), float2(x, floorY), 1.5)) * saturate(1.15 - abs(x) / middle));
+                    }
+                    if (knob == K_ZOOM)
+                    {
+                        PutInt(ZOOM_MM[which]);
+                    }
+                    else if (which == 10)
+                    {
+                        Put(C_INF);
+                    }
+                    else if (which == 0)
+                    {
+                        Put(C_0);
+                        Put(C_DOT);
+                        Put(C_2);
+                        Put(C_5);
+                        Put(C_METERS);
+                    }
+                    else
+                    {
+                        // Only the first one and the meter say their unit.
+                        float meters = FOCUS_M[which];
+                        if (abs(meters - round(meters)) < 0.01) PutInt(meters);
+                        else PutTenths(meters);
+                        if (which == 5) Put(C_METERS);
+                    }
+                }
+                float textAt = (mark - at) * gap;
+                if (abs(textAt) <= middle)
+                {
+                    Over(TEXT, Number(float2(from, p.y), float2(textAt, floorY - 32.0), SMALL, 0.5, W_REGULAR) * saturate(1.15 - abs(textAt) / middle));
+                }
+                Over(ACCENT, Fill(Segment(float2(from, p.y), float2(0.0, floorY - 20.0), float2(0.0, floorY), 3.0)));
+            }
+
+            // The dial of what is open, at the foot of the image
+            // (`KnobPanel`, in Knobs.kt). `p` is read upright, on an image of `size`.
+            void KnobPanel(float2 p, float2 size, int knob, float at)
+            {
+                bool standing = size.x < size.y;
+                bool dial = knob != K_MODE && !(knob == K_BIAS && Metered());
+                int mode = (int)clamp(round(Mode), 0.0, 3.0);
+                // Standing up, the name of a mode may take two lines.
+                int firstLine = VRCAM_MODES_FIRST + Language * 8 + mode * 2;
+                bool two = knob == K_MODE && standing && VRCAM_CELL[firstLine + 1].z > 0.0;
+                float row = two ? 62.0 : ROW;
+                float high = 28.0 + row + (dial ? 4.0 + DIAL : 0.0) + 6.0;
+                float top = size.y - high;
+                if (p.y < top)
+                {
+                    return;
+                }
+                float shade = saturate((p.y - top) / high) * 2.0;
+                Over(BACK, shade < 1.0 ? shade * 0.82 : lerp(0.82, 0.92, shade - 1.0));
+                float2 q = p - float2(20.0, top + 28.0);
+                float wide = size.x - 40.0;
+                float middle = row * 0.5;
+
+                // What it is and, large, how much.
+                int title = knob == K_FOCUS ? L_AFS_TITLE + (int)clamp(round(AfMode), 0.0, 2.0) : knob == K_MODE ? L_MODE : L_ZOOM + knob - 1;
+                float name = knob == K_MODE ? (two ? 44.0 : 22.0) : 30.0;
+                Over(MUTED, Words(q, float2(0.0, middle - name * 0.5), SMALL, 0.0, LabelCell(title)));
+                float under = middle + 9.0;
+                if (knob == K_MODE)
+                {
+                    if (two)
+                    {
+                        Over(TEXT, Words(q, float2(0.0, under - 11.0), HEAD, 0.0, firstLine));
+                        Over(TEXT, Words(q, float2(0.0, under + 11.0), HEAD, 0.0, firstLine + 1));
+                    }
+                    else
+                    {
+                        Over(TEXT, Words(q, float2(0.0, under), HEAD, 0.0, LabelCell(L_MODE_P + mode)));
+                    }
+                }
+                else
+                {
+                    Clear();
+                    PutValue(knob);
+                    Over(TEXT, Number(q, float2(0.0, under), LARGE, 0.0, W_STRONG));
+                }
+
+                // Its options, at the right.
+                float y = middle - 23.0;
+                if (knob == K_MODE)
+                {
+                    float x = wide - 198.0;
+                    Well(q, float3(x, y, 198.0));
+                    int option = (int)clamp(floor((q.x - x - 3.0) / 48.0), 0.0, 3.0);
+                    Option(q, float3(x + 3.0 + option * 48.0, y + 3.0, 48.0), W_MEDIUM * C_COUNT + C_P + option, option == mode);
+                }
+                else if (knob == K_FOCUS)
+                {
+                    float3 w = float3(Width(LabelCell(L_AFS), 16.0), Width(LabelCell(L_AFC), 16.0), Width(LabelCell(L_MF), 16.0));
+                    w = max(w + 24.0, 48.0);
+                    float all = w.x + w.y + w.z + 6.0;
+                    float x = wide - all;
+                    Well(q, float3(x, y, all));
+                    float in_ = q.x - x - 3.0;
+                    int option = in_ < w.x ? 0 : in_ < w.x + w.y ? 1 : 2;
+                    float before = option == 0 ? 0.0 : option == 1 ? w.x : w.x + w.y;
+                    Option(q, float3(x + 3.0 + before, y + 3.0, w[option]), LabelCell(L_AFS + option), option == (int)round(AfMode));
+                }
+                else if (knob == K_SHUTTER || knob == K_APERTURE || knob == K_ISO)
+                {
+                    float w = max(Width(LabelCell(L_AUTO), 16.0) + 24.0, 48.0);
+                    Well(q, float3(wide - w - 6.0, y, w + 6.0));
+                    Option(q, float3(wide - w - 3.0, y + 3.0, w), LabelCell(L_AUTO), IsAuto(knob));
+                }
+
+                if (dial && q.y > row + 4.0)
+                {
+                    Dial(q - float2(0.0, row + 4.0), wide, knob, at);
+                }
+            }
+
+            // What the app has to say (`Banner`, in Attention.kt).
+            void Banner(float2 p, float2 size, int message)
+            {
+                int which = ((size.x > size.y ? VRCAM_LANGUAGES : 0) + Language) * M_COUNT + message - 1;
+                float4 sheet = VRCAM_SHEET[which];
+                int2 text = VRCAM_SHEET_TEXT[which];
+                float2 q = p - float2((size.x - sheet.x) * 0.5, 12.0);
+                float box = RoundBox(q, sheet.xy * 0.5, sheet.xy * 0.5, 12.0);
+                if (box > 2.0)
+                {
+                    return;
+                }
+                Over(PANEL, Fill(box) * 0.92);
+                Over(LINE, Stroke(box, 1.0));
+                float titles = sheet.z * 22.0;
+                float top = (sheet.y - titles - sheet.w * 18.0) * 0.5;
+                float at = q.y - top;
+                if (at < titles)
+                {
+                    int row = (int)clamp(floor(at / 22.0), 0.0, sheet.z - 1.0);
+                    Over(TEXT, Words(q, float2(16.0, top + row * 22.0 + 11.0), HEAD, 0.0, text.x + row));
+                }
+                else if (sheet.w > 0.5)
+                {
+                    int row = (int)clamp(floor((at - titles) / 18.0), 0.0, sheet.w - 1.0);
+                    Over(MUTED, Words(q, float2(16.0, top + titles + row * 18.0 + 9.0), SMALL, 0.0, text.x + (int)sheet.z + row));
+                }
+                if (text.y >= 0)
+                {
+                    Over(ACCENT, Words(q, float2(sheet.x - 20.0, sheet.y * 0.5), HEAD, 1.0, text.y));
+                }
+            }
+
+            // To go farther than the room (`Stick`, in Overlays.kt).
+            void Stick(float2 p, float2 size)
+            {
+                float2 center = float2(68.0, size.y - 68.0);
+                float r = length(p - center);
+                Over(BACK, Fill(r - 56.0) * 0.45);
+                Over(WHITE, Fill(abs(r - 55.0) - 0.75) * 0.5);
+                Over(WHITE, Fill(r - 22.0) * 0.85);
+                float way = p.y < center.y ? 1.0 : -1.0;
+                float2 lift = p - float2(160.0, center.y - 28.0 * way);
+                Over(BACK, Fill(length(lift) - 24.0) * 0.45);
+                float2 tip = float2(0.0, -3.5 * way);
+                Over(WHITE, Fill(Segment(float2(abs(lift.x), lift.y), tip, tip + float2(7.0, 7.0 * way), 2.5)) * 0.85);
+            }
+
+            bool RowOn(int label)
+            {
+                float on = label == L_GRID ? _UiGrid
+                    : label == L_LEVEL ? _UiLevel
+                    : label == L_STEADY ? _UiSteady
+                    : label == L_TOUCH ? _UiTouch
+                    : label == L_SILENT ? _Silent
+                    : label == L_MONITOR ? _Monitor
+                    : label == L_BUTTONS ? _UiButtons
+                    : label == L_LEFT ? _UiLeft
+                    : label == L_VIBRATION ? _UiVibrate
+                    : label == L_KEEP ? _UiKeep
+                    : label == L_CREDITS ? _Credits
+                    : label == L_TRIPOD ? _Tripod
+                    : label == L_GRIPHOLD ? _GripHold
+                    : label == L_GRIPFREE ? _GripFree
+                    : label == L_TURNLOCK ? _TurnLock
+                    : label == L_LEFTHAND ? _Left
+                    : label == L_VRCOUT ? _VRCOut
+                    : label == L_SPANISH ? _Lang
+                    : 1.0;    // what is on can be seen
+                return on > 0.5;
+            }
+
+            // The settings (`Preferences.kt`), read upright on the whole
+            // screen: `quarters` is how much they are turned and `scroll` how
+            // far they were scrolled. The rows must match VRCamSpec.cs, where
+            // the touch layer has them.
+            void Settings(float2 p, float2 size, int quarters, float seen, float scroll, float lightAt, bool peaking, bool spot)
+            {
+                bool standing = size.x < size.y;
+                float left = quarters == 1 ? EDGE_LENS : 0.0;
+                float top = quarters == 0 ? EDGE_LENS : 0.0;
+                float sheet = standing ? size.x : SETTINGS_WIDE + left;
+                // They come from the left.
+                p.x += (1.0 - seen) * size.x / 3.0;
+                if (p.x < 0.0 || p.x > sheet)
+                {
+                    Over(BACK, p.x < 0.0 ? 0.0 : 0.45);
+                    return;
+                }
+                Color = PANEL;
+                if (p.y < top + SETTINGS_HEAD)
+                {
+                    Over(TEXT, Words(p, float2(left + 24.0, top + 32.0), TITLE, 0.0, LabelCell(L_SETTINGS)));
+                    Over(TEXT, Icon(p - float2(sheet - 32.0, top + 32.0), 22.0, I_CLOSE));
+                    return;
+                }
+                float2 q = float2(p.x - left - 24.0, p.y - top - SETTINGS_HEAD + scroll);
+                float wide = sheet - left - 48.0;
+                bool phone = _Phone > 0.5;
+
+                // Which row it is: a title, something that is on or off, or
+                // something else.
+                int part = -1;
+                int row = -1;
+                float y = q.y;
+                float switches = phone ? 6.0 : 5.0;
+                if (y < PART)
+                {
+                    part = L_PART_IMAGE;
+                }
+                else if (y < PART + 3.0 * ROW)
+                {
+                    y -= PART;
+                    row = L_GRID + (int)floor(y / ROW);
+                }
+                else
+                {
+                    y -= PART + 3.0 * ROW;
+                    if (y < PART)
+                    {
+                        part = L_PART_CAMERA;
+                    }
+                    else if (y < PART + switches * ROW)
+                    {
+                        y -= PART;
+                        row = (phone ? L_STEADY : L_TOUCH) + (int)floor(y / ROW);
+                    }
+                    else
+                    {
+                        y -= PART + switches * ROW;
+                        if (y < CHOICE_ROW)
+                        {
+                            Over(TEXT, Words(float2(q.x, y), float2(0.0, 20.5), BODY, 0.0, LabelCell(L_NEAR)));
+                            Choice(float2(q.x, y), 0.0, 39.0, wide, 4, (int)round(_NearPick), LabelCell(L_NEAR0));
+                        }
+                        else if (y < 2.0 * CHOICE_ROW)
+                        {
+                            y -= CHOICE_ROW;
+                            Over(TEXT, Words(float2(q.x, y), float2(0.0, 20.5), BODY, 0.0, LabelCell(L_SIZE)));
+                            Well(float2(q.x, y), float3(0.0, 39.0, wide));
+                            float each = (wide - 6.0) / 6.0;
+                            int option = (int)clamp(floor((q.x - 3.0) / each), 0.0, 5.0);
+                            Option(float2(q.x, y), float3(3.0 + option * each, 42.0, each), LabelCell(option == 0 ? L_AUTO : L_SIZE + option), option == (int)round(_SensorPick));
+                        }
+                        else if (y < 2.0 * CHOICE_ROW + LIGHT_ROW)
+                        {
+                            y -= 2.0 * CHOICE_ROW;
+                            Over(TEXT, Words(float2(q.x, y), float2(0.0, 24.5), BODY, 0.0, LabelCell(L_LIGHT)));
+                            Clear();
+                            PutValue(K_LIGHT);
+                            Over(MUTED, Number(float2(q.x, y), float2(wide, 24.0), VALUE, 1.0, W_MEDIUM));
+                        }
+                        else if (y < 2.0 * CHOICE_ROW + LIGHT_ROW + DIAL)
+                        {
+                            Dial(float2(q.x, y - 2.0 * CHOICE_ROW - LIGHT_ROW), wide, K_LIGHT, lightAt);
+                        }
+                        else
+                        {
+                            y -= 2.0 * CHOICE_ROW + LIGHT_ROW + DIAL;
+                            if (y < PART)
+                            {
+                                part = L_PART_PHONE;
+                            }
+                            else
+                            {
+                                y -= PART;
+                                int k = (int)floor(y / ROW);
+                                // With a real phone, its own; otherwise, how the prop is held.
+                                row = phone ? (k < 4 ? L_BUTTONS + k : k < 5 ? L_CREDITS : -1) : k < 5 ? L_TRIPOD + k : k == 5 ? L_LEFT : k < 9 ? L_VRCOUT + k - 6 : -1;
+                            }
+                        }
+                    }
+                }
+                if (part >= 0)
+                {
+                    Over(ACCENT, Words(float2(q.x, y), float2(0.0, 29.0), SMALL, 0.0, LabelCell(part)));
+                }
+                if (row >= 0)
+                {
+                    float2 r = float2(q.x, y - floor(y / ROW) * ROW);
+                    int line_ = VRCAM_ROWS_FIRST + (Language * L_COUNT + row) * 2;
+                    if (standing && VRCAM_CELL[line_ + 1].z > 0.0)
+                    {
+                        Over(TEXT, Words(r, float2(0.0, 13.5), BODY, 0.0, line_));
+                        Over(TEXT, Words(r, float2(0.0, 34.5), BODY, 0.0, line_ + 1));
+                    }
+                    else
+                    {
+                        Over(TEXT, Words(r, float2(0.0, 24.0), BODY, 0.0, LabelCell(row)));
+                    }
+                    Switch(r, float2(wide - 21.0, 24.0), row == L_PEAKING ? peaking : row == L_SPOT ? spot : RowOn(row));
+                }
+            }
+
+            // The colors are mixed as the app mixes them, in sRGB. These are the
+            // exact curves: the quick ones of Unity darken what is almost black.
+            float3 ToSRGB(float3 c)
+            {
+                return float3(LinearToGammaSpaceExact(c.r), LinearToGammaSpaceExact(c.g), LinearToGammaSpaceExact(c.b));
+            }
+
+            float3 ToLinear(float3 c)
+            {
+                return float3(GammaToLinearSpaceExact(c.r), GammaToLinearSpaceExact(c.g), GammaToLinearSpaceExact(c.b));
+            }
+
+            // The capture that is held, at `v` of it as it is seen upright
+            // (y up), over `step_` of it: a few of its points, because its
+            // texture has no smaller versions.
+            float3 Photo(float2 v, float2 step_, int turn)
+            {
+                float3 sum = 0.0;
+                [loop]
+                for (int k = 0; k < 16; k++)
+                {
+                    float2 at = v + ((VRCamCell(k, 4.0) + 0.5) / 4.0 - 0.5) * step_;
+                    sum += _VRCamRaw.SampleLevel(sampler_VRCamRaw, VRCamTurnedUV(saturate(at), turn), 0).rgb;
+                }
+                return ToSRGB(sum / 16.0);
+            }
+
+            // The photo that was just taken, whole (`Viewer.kt`).
+            void Viewer(float2 p, float2 size, int turn, float4 shot, float focal)
+            {
+                bool standing = size.x < size.y;
+                Color = BACK;
+                float2 whole = turn == 1 || turn == 3 ? _VRCamSensor.yx : _VRCamSensor.xy;
+                float scale = min(size.x / whole.x, size.y / whole.y);
+                float2 v = (p - size * 0.5) / (whole * scale) + 0.5;
+                if (all(v > 0.0) && all(v < 1.0))
+                {
+                    Color = Photo(float2(v.x, 1.0 - v.y), Pixel / (whole * scale), turn);
+                }
+                Over(BACK, 0.8 * saturate(1.0 - p.y / 64.0));
+                float2 about = float2(72.0, 23.0);
+                if (standing)
+                {
+                    Over(BACK, 0.8 * saturate((p.y - size.y + 70.0) / 70.0));
+                    about = float2(24.0, size.y - 44.0);
+                }
+                Over(TEXT, Icon(p - float2(36.0, 32.0), 22.0, I_BACK));
+                if (_Phone > 0.5)
+                {
+                    Over(TEXT, Icon(p - float2(size.x - 36.0, 32.0), 22.0, I_SHARE));
+                    Over(TEXT, Icon(p - float2(size.x - 96.0, 32.0), 22.0, I_SAVE));
+                }
+                if (abs(p.y - about.y - 9.0) < 24.0)
+                {
+                    float x = about.x;
+                    float ink = 0.0;
+                    [loop]
+                    for (int k = 0; k < 4; k++)
+                    {
+                        Clear();
+                        if (k == 0)
+                        {
+                            PutTime(round(15.0 - 3.0 * log2(max(shot.r, 1.0e-6))));
+                            Put(C_SECONDS);
+                        }
+                        else if (k == 1)
+                        {
+                            Put(C_F);
+                            Put(C_SLASH);
+                            PutTenths(VRCAM_FNUMBER_NOMINAL[(int)clamp(round(6.0 * log2(max(shot.g, 1.0))), 0.0, 30.0)]);
+                        }
+                        else if (k == 2)
+                        {
+                            Put(C_ISO);
+                            PutIso(round(3.0 * log2(max(shot.b, 1.0) / 100.0)) + 3.0);
+                        }
+                        else
+                        {
+                            PutInt(focal);
+                            Put(C_MM);
+                        }
+                        Put(C_SPACE);
+                        Put(C_SPACE);
+                        ink += Number(p, float2(x, about.y), VALUE, 0.0, W_MEDIUM);
+                        x += NumberWidth(16.0, W_MEDIUM);
+                    }
+                    Over(TEXT, ink);
+                    Clear();
+                    PutInt(whole.x);
+                    Put(C_TIMES);
+                    PutInt(whole.y);
+                    Over(MUTED, Number(p, float2(about.x, about.y + 19.0), SMALL, 0.0, W_REGULAR));
+                }
+            }
+
+            // How much the light of the image changes from one side of a point
+            // to the other, as the app sees it: in sRGB.
+            float Light(float2 uv, float gain)
+            {
+                return dot(ToSRGB(saturate(VRCamFinal(uv) * gain)), float3(0.2126, 0.7152, 0.0722));
+            }
+
+            float Edge(float2 uv, float2 reach, float gain)
+            {
+                return length(float2(
+                    Light(uv + float2(reach.x, 0.0), gain) - Light(uv - float2(reach.x, 0.0), gain),
+                    Light(uv + float2(0.0, reach.y), gain) - Light(uv - float2(0.0, reach.y), gain)));
             }
 
             float4 frag(v2f i) : SV_Target
             {
-                float W = _VRCamScreen.x;
-                float H = _VRCamScreen.y;
-                float panelW = _VRCamScreen.z;
-                float imageW = _VRCamScreen.w;
-                Language = (int)clamp(round(_Lang), 0.0, VRCAM_LANGUAGES - 1.0);
-
-                // `body`: millimeters from the corner at the free end. `p`: the
-                // same point as the user sees it, from the bottom left.
-                float2 body = i.uv * _VRCamScreen.xy;
+                // The vertices that are the lamp of the self-timer, on the
+                // back of the phone: its light and nothing of the screen.
+                if (i.uv.x > 1.5)
+                {
+                    return float4(LAMP, 1.0);
+                }
                 // The glass follows the round corners of the phone.
+                float2 body = i.uv * _VRCamScreen.xy;
                 clip(-RoundBox(body, _VRCamScreen.xy * 0.5, _VRCamScreen.xy * 0.5, _VRCamCorner));
-                bool left = _Left > 0.5;
-                float2 p = left ? _VRCamScreen.xy - body : body;
-                // `lp`: the layout, with x from the free end for either hand.
-                float2 lp = float2(body.x, p.y);
-                float aa = max(fwidth(body.x), 0.02);
+
+                float scale = ACROSS / _VRCamScreen.y;
+                float2 screen = float2(ACROSS, _VRCamScreen.x * scale);
+                float2 s = body.yx * scale;
+                Pixel = max(max(fwidth(s.x), fwidth(s.y)), 0.02);
+                Language = (int)clamp(round(_Lang), 0.0, VRCAM_LANGUAGES - 1.0);
+                bool leftHand = _Left > 0.5;
+
                 // Where the up of the world points on the screen, for the level:
                 // from how the place in the world changes across the screen, so
                 // that it does not depend on how the mesh of the screen was made.
@@ -503,33 +1066,27 @@ Shader "VRCam/LCD"
                 {
                     float3 alongU = (wx * uy.y - wy * ux.y) / det;
                     float3 alongV = (wy * ux.x - wx * uy.x) / det;
-                    worldUp = float2(alongU.y / max(length(alongU), 1.0e-9), alongV.y / max(length(alongV), 1.0e-9));
-                }
-                // Where a point of the layout is for the user.
-                #define AT(x, y) float2(left ? W - (x) : (x), (y))
-
-                float4 focusS = VRCamState(_VRCamStateA, ST_FOCUS);
-                int g[TEXT_MAX];
-                int count = 0;
-                int unit = -1;
-                Clear(g, count);
-
-                // The vertices that are the lamp of the self-timer, on the
-                // back of the phone: its light and nothing of the screen.
-                if (i.uv.x > 1.5)
-                {
-                    return float4(LAMP, 1.0);
+                    worldUp = float2(alongV.y / max(length(alongV), 1.0e-9), alongU.y / max(length(alongU), 1.0e-9));
                 }
 
                 // Without state there is no camera running (for example, on the avatar
                 // seen by another person): screen on standby.
+                float4 focusS = VRCamState(_VRCamStateA, ST_FOCUS);
                 if (!(focusS.r > 0.0 && focusS.r < 1.0e6))
                 {
-                    // The mark of the phone and, under it, its name.
-                    float logo = max(
-                        Icon(p, float2(W, H) * 0.5 + float2(0.0, 6.5), 17.0, I_MARK, 0.0, aa),
-                        Label(p, float2(W, H) * 0.5 - float2(0.0, 8.5), 7.0, W, 0.5, L_VRCAM, aa));
-                    return float4(lerp(float3(0.01, 0.01, 0.012), float3(0.25, 0.25, 0.27), logo), 1.0);
+                    // The mark of the phone and, under it, its name, for the
+                    // hand that holds it lying down. And who made it, if asked.
+                    float2 d = Turned(s - screen * 0.5, leftHand ? 3.0 : 1.0);
+                    bool credits = _Credits > 0.5;
+                    float2 m = d + float2(0.0, credits ? 52.0 : 0.0);
+                    float logo = max(Icon(m + float2(0.0, 26.0), 70.0, I_MARK), Words(m, float2(0.0, 35.0), 40.0, 48.0, 0.5, LabelCell(L_VRCAM)));
+                    float3 standby = lerp(float3(0.01, 0.01, 0.012), float3(0.25, 0.25, 0.27), logo);
+                    if (credits)
+                    {
+                        float who = max(Words(d, float2(0.0, 40.0), 32.0, 40.0, 0.5, LabelCell(L_CREDITS_BY)), Words(d, float2(0.0, 84.0), 32.0, 40.0, 0.5, LabelCell(L_CREDITS_AT)));
+                        standby = lerp(standby, float3(0.6, 0.6, 0.63), who);
+                    }
+                    return float4(standby, 1.0);
                 }
 
                 float4 expo = VRCamState(_VRCamStateA, ST_EXPO);
@@ -541,694 +1098,300 @@ Shader "VRCam/LCD"
                 float4 pose1 = VRCamState(_VRCamStateA, ST_POSE1);
                 float4 track = VRCamState(_VRCamStateA, ST_TRACK);
                 float4 track2 = VRCamState(_VRCamStateA, ST_TRACK2);
+                float4 turns = VRCamState(_VRCamStateA, ST_TURN);
+                float4 ui1 = VRCamState(_VRCamStateA, ST_UI1);
+                float4 ui2 = VRCamState(_VRCamStateA, ST_UI2);
+                float4 ui3 = VRCamState(_VRCamStateA, ST_UI3);
+                Mode = in1.r;
+                AfMode = in1.g;
+                Meter = in3.a;
+                Distance = focusS.r;
+                Live = live.rgb;
+                AutoIso = ((uint)in2.a & 4u) != 0u;
+                bool phone = _Phone > 0.5;
                 bool exposing = expo.r > 0.5 && expo.r < 1.5;
-                bool review = expo.r > 1.5 && VRCAM_NOW - pose1.a < VRCAM_REVIEW_TIME;
-                bool halfDown = in3.r > 0.5;
+                // The photo just taken stays on the screen for a moment in
+                // the hand, which covers the small one beside the button. The
+                // app does not do it: there it is in sight.
+                bool review = !phone && expo.r > 1.5 && VRCAM_NOW - pose1.a < VRCAM_REVIEW_TIME;
+                bool held = expo.r > 1.5 || (exposing && expo.a > 1.5);
+                int shotTurn = (int)clamp(round(turns.g), 0.0, 3.0);
                 bool selfie = _Selfie > 0.5;
-                bool following = track.a > 0.5;
-                uint flags = (uint)in2.a;
                 float gain = VRCamGain(in2.b, live.r, live.g, live.b);
 
-                // What is shown: 0 the data, 1 the detailed view, 2 the clean
-                // image, 3 nothing (not even the panel).
-                int shown = (int)round(_UiDisp);
-                bool panelOn = _UiTouch > 0.5 && shown < 3;
-                bool data = shown < 2;
-                bool detail = shown == 1;
-                bool menuOpen = panelOn && _UiQuick > 0.5 && _UiMenu > 0.5;
-                // The quick menu has three pages on the same tiles: the camera,
-                // the phone and the screen.
-                int page = (int)clamp(round(_UiMenu), 1.0, MENU_PAGES);
-                int press = (int)round(_UiPress);
-                int target = (int)round(_UiTarget);
-                int timer = (int)clamp(round(_Timer), 0.0, 5.0);
-                int modeGlyph = in1.r < 0.5 ? C_P : in1.r < 1.5 ? C_A : in1.r < 2.5 ? C_S : C_M;
-                int afLabel = in1.g > 1.5 ? L_MF : in1.g > 0.5 ? L_AFC : L_AFS;
+                int open = (int)round(_UiOpen);
+                float sign_ = ui1.r;                                  // quarters the signs are turned
+                int quarters = (int)clamp(round(ui1.g), 0.0, 3.0);    // and the ones of what is laid out upright
+                float seen = saturate(ui1.b);
+                bool swapped = VRCamSwapped(_UiLeft, sign_);
 
-                // Which way is up for whoever looks at the screen, and that
-                // direction on it.
-                int turn = VRCamTurn(_VRCamStateA);
-                bool tall = turn == 1 || turn == 3;
-                float2 upDir = turn == 1 ? float2(-1.0, 0.0) : turn == 2 ? float2(0.0, -1.0) : turn == 3 ? float2(1.0, 0.0) : float2(0.0, 1.0);
-                // A point, turned around the center of a label so that the
-                // label is read upright.
-                #define UP(point, center) ((center) + VRCamUpright((point) - (center), turn))
+                // ---- Where each part is, from the end of the lens ----
+                float head = EDGE_LENS + EDGE_RAIL;
+                float foot = screen.y - EDGE_HAND - EDGE_RAIL;
+                float settingsAt = swapped ? foot - RAIL_SETTINGS : head;
+                float shutterAt = swapped ? head : foot - RAIL_SHUTTER;
+                float valuesAt = swapped ? settingsAt - RAIL_VALUES : shutterAt - RAIL_VALUES;
+                float imageAt = ((swapped ? head + RAIL_SHUTTER : head + RAIL_SETTINGS) + valuesAt - IMAGE_LONG) * 0.5;
 
-                float3 color = float3(0.004, 0.004, 0.005);
-                float ink = 0.0;
-                float dimInk = 0.0;
-                float accentInk = 0.0;
-                float greenInk = 0.0;
-
-                // ---- Image: 3:2, at the full height, next to the panel ----
-                float2 uv = float2((lp.x - panelW) / imageW, p.y / H);
-                if (left)
+                Color = BACK;
+                float2 im = s - float2(0.0, imageAt);
+                float2 imageSize = float2(ACROSS, IMAGE_LONG);
+                if (im.y >= 0.0 && im.y <= IMAGE_LONG)
                 {
-                    uv.x = 1.0 - uv.x;
-                }
-                if (uv.x >= 0.0 && uv.x <= 1.0)
-                {
-                    // The same point in millimeters: `im` on the image as it
-                    // is on the screen, `v` on the image seen upright, both
-                    // from the bottom left.
-                    float2 imageSize = float2(imageW, H);
-                    float2 im = uv * imageSize;
-                    float2 viewSize = tall ? float2(H, imageW) : imageSize;
-                    float2 v = viewSize * 0.5 + VRCamUpright(im - imageSize * 0.5, turn);
-
+                    // ---- The image ----
+                    // `uv` as the camera has it: the left hand holds the phone
+                    // turned half a turn, and the camera turns with it.
+                    float2 uv = im.yx / imageSize.yx;
+                    uv = leftHand ? 1.0 - uv : uv;
                     // What the camera sees at this point of the screen: a
                     // selfie is shown as a mirror shows it, so that the hand
                     // that moves to the right moves to the right.
                     float2 cam = selfie ? float2(1.0 - uv.x, uv.y) : uv;
-                    // The photo just taken is shown upright however the phone
-                    // is held now: whole, with a band at each side when it was
-                    // taken standing up and the phone is lying down, or the
-                    // other way round. And as it was taken, not mirrored.
-                    float2 at = cam;
+                    float3 shown = 0.0;
                     if (review)
                     {
-                        int shotTurn = (int)clamp(round(VRCamState(_VRCamStateA, ST_TURN).g), 0.0, 3.0);
-                        at = VRCamFitUV(v / viewSize, viewSize.x / viewSize.y, shotTurn);
+                        // Upright however the phone is held now: whole, with a
+                        // band at each side when it was taken standing up and
+                        // the phone is lying down, or the other way round.
+                        // And as it was taken, not mirrored.
+                        int turn = VRCamTurn(_VRCamStateA);
+                        float2 viewSize = turn == 1 || turn == 3 ? imageSize : imageSize.yx;
+                        float2 v = viewSize * 0.5 + VRCamUpright((uv - 0.5) * imageSize.yx, turn);
+                        float2 at = VRCamFitUV(v / viewSize, viewSize.x / viewSize.y, shotTurn);
+                        if (at.x >= 0.0)
+                        {
+                            shown = _VRCamRaw.SampleLevel(sampler_VRCamRaw, at, 0).rgb;
+                        }
                     }
-                    color = float3(0.0, 0.0, 0.0);
-                    if (at.x >= 0.0)
+                    else if (!exposing)
                     {
-                        color = VRCamView(at, _VRCamStateA);
+                        shown = VRCamSensorNoise(saturate(VRCamFinal(cam) * gain), floor(cam * _VRCamImage.xy), frac(VRCAM_NOW) * 61.0, VRCamISO(live.b));
                     }
+                    Color = ToSRGB(shown);
 
-                    bool viewing = !exposing && !review;
-                    bool over = data && !menuOpen;
-                    if (viewing && !menuOpen)
+                    if (!exposing && !review)
                     {
-                        // Peaking: sharp edges in red.
+                        // Peaking, as the app does it (`GAME_FRAGMENT`, in
+                        // Portal.kt): sharp is what changes at once; out of
+                        // focus it takes several pixels.
                         if (in1.a > 0.5)
                         {
-                            // As wide as with a sensor of 2160 pixels, whatever the size of the live view.
-                            float2 dx = float2(1.5 / 2160.0, 0.0);
-                            float2 dy = float2(0.0, 1.5 / 1440.0);
-                            float3 gx = tex2Dlod(_VRCamScene, float4(cam + dx, 0, 0)).rgb - tex2Dlod(_VRCamScene, float4(cam - dx, 0, 0)).rgb;
-                            float3 gy = tex2Dlod(_VRCamScene, float4(cam + dy, 0, 0)).rgb - tex2Dlod(_VRCamScene, float4(cam - dy, 0, 0)).rgb;
-                            float edge = (length(gx) + length(gy)) * gain;
-                            // Sharp is what is sharp in the capture: the blur, in pixels of the sensor.
-                            float coc = VRCamCoC(VRCamSceneDepth(cam), focusS.r, in2.g, VRCamFNumber(live.g)) / VRCAM_PIXEL;
-                            float peak = smoothstep(0.06, 0.2, edge) * (1.0 - smoothstep(0.8, 1.8, coc));
-                            color = lerp(color, float3(1.0, 0.03, 0.02), peak);
+                            const float2 texel = float2(1.0 / 1152.0, 1.0 / 768.0);
+                            float close = Edge(cam, texel, gain);
+                            float sharp = smoothstep(0.5, 0.75, close / max(Edge(cam, 3.0 * texel, gain), 0.001));
+                            Over(float3(1.0, 0.16, 0.1), sharp * smoothstep(0.045, 0.11, close));
                         }
-                        // Grid of thirds; the detailed view always has it.
-                        if (over && (_UiGrid > 0.5 || detail))
+                        if (_UiGrid > 0.5)
                         {
-                            float2 third = abs(frac(uv * 3.0 + 0.5) - 0.5) / 3.0 * imageSize;
-                            float2 inner = step(0.17, uv) * step(uv, 0.83);
-                            float lines = max(Fill(third.x - 0.09, aa) * inner.x, Fill(third.y - 0.09, aa) * inner.y);
-                            color = lerp(color, INK, lines * 0.3);
+                            float2 third = min(abs(im - imageSize / 3.0), abs(im - imageSize * 2.0 / 3.0));
+                            Over(WHITE, max(Fill(third.x - 0.5), Fill(third.y - 0.5)) * 0.32);
                         }
-                        // Level: a line that stays with the horizon, green
-                        // when the phone is straight. Not with the lens
-                        // pointing up or down, where there is no horizon.
-                        if (over && detail)
+                        // The app says one thing at a time.
+                        if (_UiSay < 0.5)
                         {
-                            float2 upImage = left ? -worldUp : worldUp;
-                            float across = length(upImage);
-                            if (across > VRCAM_TURN_FLAT)
+                            float across = length(worldUp);
+                            // Straight down there is no horizon.
+                            if (_UiLevel > 0.5 && across > 0.35)
                             {
-                                float2 u = upImage / across;
+                                float2 up = worldUp / across;
+                                float2 side = abs(up.x) > abs(up.y) ? float2(sign(up.x), 0.0) : float2(0.0, sign(up.y));
+                                // Within 0.6 degrees it is straight, and it says so.
+                                bool straight = dot(up, side) > 0.999945;
                                 float2 d = im - imageSize * 0.5;
-                                float along = abs(dot(d, float2(u.y, -u.x)));
-                                float bar = Fill(abs(dot(d, u)) - 0.2, aa) * step(7.0, along) * step(along, 24.0);
-                                // One degree from either side of the screen.
-                                bool straight = min(abs(u.x), abs(u.y)) < 0.0175;
-                                color = lerp(color, straight ? GREEN : INK, bar * 0.9);
+                                float2 bar = straight ? side : up;
+                                float along = abs(dot(d, float2(bar.y, -bar.x)));
+                                float along2 = abs(dot(d, float2(side.y, -side.x)));
+                                float mark = max(
+                                    Fill(abs(dot(d, bar)) - 0.75) * Fill(abs(along - 52.0) - 18.0),
+                                    Fill(abs(dot(d, side)) - 0.75) * Fill(abs(along2 - 81.0) - 5.0));
+                                Over(straight ? GOOD : WHITE, mark * (straight ? 1.0 : 0.75));
                             }
-                        }
-                        // Focus frame, where the camera measures: the middle
-                        // of the image, its very centre or, with the follow
-                        // focus, on what it follows. White, amber while it
-                        // focuses or looks for what it lost, green once the
-                        // focus is there. In the clean views it shows only
-                        // while it follows or the trigger is half pressed.
-                        if (_UiFrame > 0.5 && in1.g < 1.5 && (data || halfDown || following))
-                        {
-                            bool wide = in1.b > 0.5 && !following;
-                            float2 center = imageSize * 0.5;
-                            float2 halfSize = wide ? float2(25.0, 17.5) : float2(5.2, 5.2);
-                            float arm = wide ? 6.0 : 2.3;
-                            bool focusing = focusS.a >= 0.0;
-                            float3 tone = misc.b > 0.5 ? GREEN : focusing ? ACCENT : INK;
-                            if (following)
+                            if (AfMode < 1.5)
                             {
-                                float2 seenAt = saturate(track2.rg);
-                                center = float2(selfie ? 1.0 - seenAt.x : seenAt.x, seenAt.y) * imageSize;
-                                halfSize = float2(6.2, 6.2);
-                                arm = 2.6;
-                                tone = track2.a > 0.5 ? GREEN : ACCENT;
-                            }
-                            if (focusing)
-                            {
-                                halfSize *= 1.0 + 0.3 * (1.0 - smoothstep(0.0, 1.0, (VRCAM_NOW - focusS.a) / VRCAM_AF_TIME));
-                            }
-                            float edge = RoundBox(im, center, halfSize, 1.6);
-                            float2 d = abs(im - center);
-                            float corners = step(halfSize.x - arm, d.x) * step(halfSize.y - arm, d.y);
-                            color = lerp(color, float3(0.0, 0.0, 0.0), Stroke(edge - 0.3, 1.1, aa) * corners * 0.35);
-                            color = lerp(color, tone, Stroke(edge, 0.5, aa) * corners);
-                            if (following)
-                            {
-                                // What is followed has a dot on it.
-                                color = lerp(color, tone, Fill(length(im - center) - 0.55, aa));
+                                // Where the camera focuses: green when it has it.
+                                bool following = track.a > 0.5;
+                                bool locked = misc.b > 0.5;
+                                float2 at = following ? saturate(track2.rg) : float2(0.5, 0.5);
+                                at.x = selfie ? 1.0 - at.x : at.x;
+                                at = leftHand ? 1.0 - at : at;
+                                float2 d = abs(im - at.yx * imageSize);
+                                float half_ = locked ? 22.36 : 26.0;
+                                float corners = min(
+                                    Segment(d, float2(half_, half_), float2(half_ - 9.0, half_), 2.0),
+                                    Segment(d, float2(half_, half_), float2(half_, half_ - 9.0), 2.0));
+                                if (following)
+                                {
+                                    corners = min(corners, length(d) - 2.5);
+                                }
+                                bool found = following && track2.a > 0.5;
+                                Over(locked ? GOOD : found ? ACCENT : WHITE, Fill(corners) * (locked || found ? 1.0 : 0.8));
                             }
                         }
                     }
-
-                    if (menuOpen)
-                    {
-                        // ---- Quick menu: 5 x 3 tiles on frosted glass ----
-                        color = viewing ? Frost(cam, gain) * 0.3 + 0.006 : color * 0.16;
-                        float2 q = im;
-                        float2 cell = float2(imageW / 5.0, H / 3.0);
-                        int column = (int)clamp(floor(q.x / cell.x), 0.0, 4.0);
-                        int row = (int)clamp(floor((H - q.y) / cell.y), 0.0, 2.0);
-                        int tile = row * 5 + column;
-                        float2 center = float2((column + 0.5) * cell.x, H - (row + 0.5) * cell.y);
-                        // The tile stays where the pen touches it; its text turns.
-                        float2 ql = UP(q, center);
-                        // What the tile says: its icon, its name in one or two
-                        // lines and, on some, a value (a label or a number).
-                        int name = L_MORE;
-                        int second = -1;
-                        int valueLabel = -1;
-                        int tileIcon = I_MENU;
-                        bool number = false;
-                        bool on = false;
-                        bool used = true;
-                        bool turnsPage = false;
-                        if (page == 1)
-                        {
-                            // ---- First page: the camera ----
-                            if (tile == 0) { name = L_AFMODE; second = L_AFMODE2; valueLabel = afLabel; tileIcon = I_FOCUS; }
-                            else if (tile == 1) { name = L_AFAREA; second = L_AFAREA2; valueLabel = in1.b > 0.5 ? L_CENTER : L_SPOT; tileIcon = I_SPOT; }
-                            else if (tile == 2) { name = L_PEAKING; on = in1.a > 0.5; tileIcon = I_PEAKING; }
-                            else if (tile == 3) { name = L_AUTOISO; on = (flags & 4u) != 0u; tileIcon = I_AUTO_ISO; }
-                            else if (tile == 4)
-                            {
-                                // Self-timer: each press goes to the next time.
-                                name = L_TIMER;
-                                on = timer > 0;
-                                valueLabel = on ? L_T1 + timer - 1 : L_OFF;
-                                tileIcon = I_TIMER;
-                            }
-                            else if (tile <= 11)
-                            {
-                                // What the slider moves, with its value.
-                                int moved = tile - 5;
-                                name = L_ZOOM + moved;
-                                if (moved == 6) { name = L_LIGHTA; second = L_LIGHTA2; }
-                                on = target == moved;
-                                TargetValue(moved, focusS, live, in2, g, count, unit);
-                                number = true;
-                                tileIcon = TARGET_ICON[moved];
-                            }
-                            else if (tile == 12) { name = L_SELFIE; on = selfie; tileIcon = I_SELFIE; }
-                            else if (tile == 13) { name = L_GRID; on = _UiGrid > 0.5; tileIcon = I_GRID; }
-                            else { turnsPage = true; }
-                        }
-                        else if (page == 2)
-                        {
-                            // ---- Second page: the phone ----
-                            if (tile == 0) { name = L_TRIPOD; on = _Tripod > 0.5; tileIcon = I_TRIPOD; }
-                            else if (tile == 1) { name = L_GRIPHOLD; second = L_GRIPHOLD2; on = _GripHold > 0.5; tileIcon = I_GRIP_HOLD; }
-                            else if (tile == 2) { name = L_FREE; second = L_FREE2; on = _GripFree > 0.5; tileIcon = I_GRIP_FREE; }
-                            else if (tile == 3) { name = L_LOCK; second = L_LOCK2; on = _TurnLock > 0.5; tileIcon = I_TURN_LOCK; }
-                            else if (tile == 4) { name = L_LEFT; second = L_LEFT2; on = left; tileIcon = I_LEFT_HAND; }
-                            else if (tile == 5) { name = L_SILENT; on = _Silent > 0.5; tileIcon = I_SILENT; }
-                            else if (tile == 6)
-                            {
-                                // Sensor: each press goes to the next size. The
-                                // value is the size in use, in megapixels.
-                                float rows = _VRCamSensor.y;
-                                valueLabel = L_MP1 + (rows < 1260.0 ? 0 : rows < 1620.0 ? 1 : rows < 1980.0 ? 2 : rows < 2360.0 ? 3 : 4);
-                                on = _SensorPick > 0.5;
-                                name = on ? L_SENSOR : L_AUTO;
-                                tileIcon = I_SENSOR;
-                            }
-                            else if (tile == 7)
-                            {
-                                // Exposure mode: each press goes to the next one.
-                                name = L_EXPMODE; second = L_EXPMODE2;
-                                tileIcon = I_PASM;
-                            }
-                            else if (tile == 8) { name = L_MONITOR; second = L_MONITOR2; on = _Monitor > 0.5; tileIcon = I_MONITOR; }
-                            else if (tile == 9) { name = L_VRCOUT; second = L_VRCOUT2; on = _VRCOut > 0.5; tileIcon = I_VRC_CAMERA; }
-                            else if (tile == 14) { turnsPage = true; }
-                            else { used = false; }
-                        }
-                        else
-                        {
-                            // ---- Third page: the screen ----
-                            if (tile == 0) { name = L_DATA; second = L_DATA2; on = _UiInfo > 0.5; tileIcon = I_DATA; }
-                            else if (tile == 1) { name = L_FRAME; second = L_FRAME2; on = _UiFrame > 0.5; tileIcon = I_FRAME; }
-                            else if (tile == 2) { name = L_SLIDER; on = _UiSlider > 0.5; tileIcon = I_SLIDER; }
-                            else if (tile == 3) { name = L_SHUTBTN; second = L_SHUTBTN2; on = _UiShutter > 0.5; tileIcon = I_SHUTTER_BUTTON; }
-                            else if (tile == 4) { name = L_MODEBTN; second = L_MODEBTN2; on = _UiModeBtn > 0.5; tileIcon = I_MODE_BUTTON; }
-                            // These two are on while they can be seen at all.
-                            else if (tile == 5) { name = L_QUICK; second = L_QUICK2; on = true; tileIcon = I_MENU; }
-                            else if (tile == 6) { name = L_TOUCH; second = L_TOUCH2; on = true; tileIcon = I_TOUCH; }
-                            else if (tile == 7) { name = L_LANG; valueLabel = L_LANGNAME; tileIcon = I_LANGUAGE; }
-                            else if (tile == 8) { name = L_POWER; tileIcon = I_POWER; }
-                            else if (tile == 14) { name = L_BACK; turnsPage = true; }
-                            else { used = false; }
-                        }
-
-                        if (used)
-                        {
-                            bool pressed = press == tile + PRESS_TILE;
-                            bool valued = number || valueLabel >= 0;
-                            bool twoLines = second >= 0 && !LabelEmpty(max(second, 0));
-                            float fit = min(cell.x, cell.y) - 6.5;
-                            float edge = RoundBox(q, center, cell * 0.5 - 1.3, 4.4);
-                            float3 back = on ? ACCENT : SURFACE;
-                            color = lerp(color, pressed ? lerp(back, INK, 0.35) : back, Fill(edge, aa) * (on ? 0.96 : 0.8));
-                            color = lerp(color, on ? ACCENT : EDGE, Stroke(edge, 0.24, aa) * 0.9);
-                            float text = 0.0;
-                            float soft = 0.0;
-                            float chosen = 0.0;
-                            if (turnsPage)
-                            {
-                                // Where the next page is, and which one this is.
-                                text = Label(ql, center - float2(0.0, 2.4), 2.7, fit, 0.5, name, aa);
-                                for (int k = 0; k < MENU_PAGES; k++)
-                                {
-                                    float2 dotAt = center + float2((k - (MENU_PAGES - 1) * 0.5) * 3.2, 4.6);
-                                    float mark = Fill(length(ql - dotAt) - 0.8, aa);
-                                    color = lerp(color, k + 1 == page ? ACCENT : float3(0.3, 0.3, 0.33), mark);
-                                }
-                            }
-                            else if (tileIcon == I_PASM)
-                            {
-                                // The exposure mode: the four there are, as on
-                                // the dial of a camera, and the one in use lit
-                                // in the color of the mode key.
-                                float letterP = Glyph(ql, center + float2(-3.1, 7.0), 3.5, C_P, aa);
-                                float letterA = Glyph(ql, center + float2(3.1, 7.0), 3.5, C_A, aa);
-                                float letterS = Glyph(ql, center + float2(-3.1, 1.9), 3.5, C_S, aa);
-                                float letterM = Glyph(ql, center + float2(3.1, 1.9), 3.5, C_M, aa);
-                                chosen = modeGlyph == C_P ? letterP : modeGlyph == C_A ? letterA : modeGlyph == C_S ? letterS : letterM;
-                                soft = saturate(letterP + letterA + letterS + letterM - chosen);
-                                soft = max(soft, Label(ql, center - float2(0.0, twoLines ? 4.4 : 6.2), 2.1, fit, 0.5, name, aa));
-                                if (twoLines) soft = max(soft, Label(ql, center - float2(0.0, 8.0), 2.1, fit, 0.5, max(second, 0), aa));
-                            }
-                            else if (valued)
-                            {
-                                // What the tile is about is its value: a small
-                                // icon, the value, large, and the name under them.
-                                float2 valueAt = center + float2(0.0, twoLines ? 0.45 : -1.25);
-                                soft = Icon(ql, center + float2(0.0, twoLines ? 6.8 : 5.1), 5.8, tileIcon, 0.04, aa);
-                                if (number) text = Valued(ql, valueAt, 3.6, 0.5, g, count, unit, aa);
-                                else text = Label(ql, valueAt, 3.6, fit, 0.5, max(valueLabel, 0), aa);
-                                soft = max(soft, Label(ql, center - float2(0.0, twoLines ? 4.8 : 6.7), 2.1, fit, 0.5, name, aa));
-                                if (twoLines) soft = max(soft, Label(ql, center - float2(0.0, 8.4), 2.1, fit, 0.5, max(second, 0), aa));
-                            }
-                            else
-                            {
-                                // What turns something on or off: its icon,
-                                // large, and the name under it.
-                                text = Icon(ql, center + float2(0.0, twoLines ? 4.4 : 2.55), 8.6, tileIcon, 0.0, aa);
-                                text = max(text, Label(ql, center - float2(0.0, twoLines ? 3.45 : 5.6), 2.5, fit, 0.5, name, aa));
-                                if (twoLines) text = max(text, Label(ql, center - float2(0.0, 7.45), 2.5, fit, 0.5, max(second, 0), aa));
-                            }
-                            color = lerp(color, on ? ON_ACCENT : INK, text);
-                            color = lerp(color, on ? float3(0.22, 0.13, 0.0) : float3(0.6, 0.6, 0.64), soft);
-                            color = lerp(color, on ? ON_ACCENT : ACCENT, chosen);
-                        }
-                    }
-                    else if (data && _UiInfo > 0.5)
-                    {
-                        // ---- Data ----
-                        // At the top and at the bottom of the image as it is
-                        // seen, each over a shade that fades into the image.
-                        // Standing up it is narrower, so what is below takes
-                        // two lines.
-                        float topH = detail ? 27.0 : 16.0;
-                        float lowH = tall ? 27.0 : 16.0;
-                        float fromTop = saturate((viewSize.y - v.y) / topH);
-                        float fromLow = saturate(v.y / lowH);
-                        float shade = max(pow(1.0 - fromTop, 1.4), pow(1.0 - fromLow, 1.7));
-                        color = lerp(color, float3(0.0, 0.0, 0.0), shade * 0.66);
-
-                        // During the shot and while the photo is shown, the
-                        // settings are the ones of that photo.
-                        bool manual = in1.r > 2.5;
-                        float kShow = live.r;
-                        float jShow = live.g;
-                        float mShow = live.b;
-                        float evShow = manual ? in3.a : in2.r;
-                        if (!viewing)
-                        {
-                            float4 shot = VRCamState(_VRCamStateA, ST_SHOT);
-                            kShow = clamp(round(15.0 - 3.0 * log2(max(shot.r, 1.0e-5))), 0.0, 54.0);
-                            jShow = clamp(round(6.0 * log2(max(shot.g, 1.0))), 0.0, 30.0);
-                            mShow = clamp(round(3.0 + 3.0 * log2(max(shot.b, 1.0) / 100.0)), 0.0, 33.0);
-                            evShow = VRCamState(_VRCamStateA, ST_SHOT2).b;
-                        }
-                        evShow = clamp(evShow, -3.0, 3.0);
-
-                        if (v.y > viewSize.y - topH)
-                        {
-                            // Top: mode, focus, what is armed; the lens at the right.
-                            float y = viewSize.y - 5.8;
-                            float2 chipAt = float2(8.0, y);
-                            color = lerp(color, ACCENT, Fill(RoundBox(v, chipAt, float2(4.4, 3.4), 1.7), aa));
-                            Clear(g, count);
-                            Put(g, count, modeGlyph);
-                            color = lerp(color, ON_ACCENT, Digits(v, chipAt, 3.6, 0.5, g, count, aa));
-
-                            float x = 15.4;
-                            if (review)
-                            {
-                                // The photo just taken: a play mark.
-                                accentInk += Icon(v, float2(x + 1.7, y), 4.8, I_PLAY, 0.05, aa);
-                                x += 6.0;
-                            }
-                            ink += Label(v, float2(x, y), 2.9, 100.0, 0.0, afLabel, aa);
-                            x += LabelWidth(afLabel, 2.9) + 2.4;
-                            // Focus confirmed.
-                            greenInk += Fill(length(v - float2(x, y)) - 1.05, aa) * step(0.5, misc.b);
-                            x += 3.6;
-                            if (following)
-                            {
-                                // Follow focus: green while what it follows is in sight.
-                                float w = LabelWidth(L_TRACK, 2.1);
-                                float mark = max(Stroke(RoundBox(v, float2(x + w * 0.5 + 1.5, y), float2(w * 0.5 + 1.5, 2.6), 1.3), 0.35, aa), Label(v, float2(x + 1.5, y), 2.1, 100.0, 0.0, L_TRACK, aa));
-                                if (track2.a > 0.5) greenInk += mark; else accentInk += mark;
-                                x += w + 5.8;
-                            }
-                            if (timer > 0)
-                            {
-                                // Self-timer armed: a clock and its seconds.
-                                accentInk += Icon(v, float2(x + 1.9, y + 0.35), 4.8, I_TIMER, 0.05, aa);
-                                x += 5.0;
-                                accentInk += Label(v, float2(x, y), 2.9, 100.0, 0.0, L_T1 + timer - 1, aa);
-                                x += LabelWidth(L_T1 + timer - 1, 2.9) + 3.0;
-                            }
-                            if ((flags & 1u) != 0u)
-                            {
-                                // RAW while the companion app is connected.
-                                float w = LabelWidth(L_RAW, 2.1);
-                                accentInk += Stroke(RoundBox(v, float2(x + w * 0.5 + 1.5, y), float2(w * 0.5 + 1.5, 2.6), 1.3), 0.35, aa);
-                                accentInk += Label(v, float2(x + 1.5, y), 2.1, 100.0, 0.0, L_RAW, aa);
-                                x += w + 5.8;
-                            }
-                            if (_TurnLock > 0.5)
-                            {
-                                // Padlock while the image does not turn with the phone.
-                                accentInk += Icon(v, float2(x + 2.0, y), 4.8, I_LOCK, 0.05, aa);
-                                x += 6.0;
-                            }
-                            if (selfie)
-                            {
-                                // A selfie: head and shoulders.
-                                accentInk += Icon(v, float2(x + 2.0, y), 4.8, I_SELFIE, 0.05, aa);
-                            }
-
-                            // Focal length and, where there is room, the focus distance.
-                            float right = viewSize.x - 4.6;
-                            Clear(g, count);
-                            PutInt(g, count, in2.g);
-                            ink += Valued(v, float2(right, y), 2.9, 1.0, g, count, L_MM, aa);
-                            if (!tall)
-                            {
-                                TargetValue(5, focusS, live, in2, g, count, unit);
-                                dimInk += Valued(v, float2(right - 21.0, y), 2.9, 1.0, g, count, unit, aa);
-                            }
-
-                            if (detail)
-                            {
-                                // Second line of the detailed view: sensor,
-                                // light of the scene and, standing up, the focus distance.
-                                float y2 = viewSize.y - 12.6;
-                                float rows = _VRCamSensor.y;
-                                int size = L_MP1 + (rows < 1260.0 ? 0 : rows < 1620.0 ? 1 : rows < 1980.0 ? 2 : rows < 2360.0 ? 3 : 4);
-                                dimInk += Label(v, float2(4.6, y2), 2.3, 100.0, 0.0, size, aa);
-                                TargetValue(6, focusS, live, in2, g, count, unit);
-                                dimInk += Valued(v, float2(4.6 + LabelWidth(size, 2.3) + 4.0, y2), 2.3, 0.0, g, count, unit, aa);
-                                if (tall)
-                                {
-                                    TargetValue(5, focusS, live, in2, g, count, unit);
-                                    dimInk += Valued(v, float2(right, y2), 2.3, 1.0, g, count, unit, aa);
-                                }
-                            }
-                        }
-                        else if (v.y < lowH)
-                        {
-                            // Bottom: time, aperture, ISO and the exposure
-                            // scale. The one the slider moves is in amber,
-                            // with a line under it.
-                            float cap = tall ? 3.7 : 4.1;
-                            float y = tall ? 15.6 : 6.4;
-                            float shade2;
-                            float width;
-                            float lineY = y - cap * 0.5 - 1.9;
-
-                            Clear(g, count);
-                            PutTime(g, count, kShow);
-                            shade2 = Digits(v, float2(4.6, y), cap, 0.0, g, count, aa);
-                            width = DigitsWidth(g, count, cap);
-                            if (target == 1) accentInk += max(shade2, Fill(RoundBox(v, float2(4.6 + width * 0.5, lineY), float2(width * 0.5, 0.3), 0.3), aa)); else ink += shade2;
-
-                            float apertureAt = tall ? 32.5 : 35.0;
-                            Clear(g, count);
-                            PutAperture(g, count, jShow);
-                            shade2 = Digits(v, float2(apertureAt, y), cap, 0.0, g, count, aa);
-                            width = DigitsWidth(g, count, cap);
-                            if (target == 2) accentInk += max(shade2, Fill(RoundBox(v, float2(apertureAt + width * 0.5, lineY), float2(width * 0.5, 0.3), 0.3), aa)); else ink += shade2;
-
-                            float isoAt = tall ? 58.0 : 62.5;
-                            dimInk += Label(v, float2(isoAt, y - (cap - 2.5) * 0.5), 2.5, 100.0, 0.0, L_ISO, aa);
-                            float isoValueAt = isoAt + LabelWidth(L_ISO, 2.5) + 1.3;
-                            Clear(g, count);
-                            PutInt(g, count, VRCAM_ISO_NOMINAL[(int)mShow]);
-                            shade2 = Digits(v, float2(isoValueAt, y), cap, 0.0, g, count, aa);
-                            width = DigitsWidth(g, count, cap);
-                            if (target == 3) accentInk += max(shade2, Fill(RoundBox(v, float2(isoValueAt + width * 0.5, lineY), float2(width * 0.5, 0.3), 0.3), aa)); else ink += shade2;
-
-                            // Compensation or, in manual, the light meter
-                            // reading: scale from -3 to +3 EV with its mark.
-                            float2 scaleAt = tall ? float2(4.6, 5.0) : float2(94.0, 5.7);
-                            float scaleW = tall ? 44.0 : 22.0;
-                            float2 s = float2((v.x - scaleAt.x) / scaleW, v.y - scaleAt.y);
-                            if (s.x > -0.05 && s.x < 1.05 && s.y > -2.6 && s.y < 3.2)
-                            {
-                                float ev = s.x * 6.0 - 3.0;
-                                float whole = abs(ev - round(ev)) / 6.0 * scaleW;
-                                float thirds = abs(ev * 3.0 - round(ev * 3.0)) / 18.0 * scaleW;
-                                float reach = abs(round(ev)) < 0.5 ? -2.3 : -1.5;
-                                float inside = step(-3.02, ev) * step(ev, 3.02);
-                                ink += Fill(whole - 0.17, aa) * step(reach, s.y) * step(s.y, 0.0) * inside;
-                                dimInk += Fill(thirds - 0.11, aa) * step(-0.7, s.y) * step(s.y, 0.0) * inside;
-                                // The mark: a triangle that points down at the value.
-                                float2 d = float2(v.x - (scaleAt.x + (evShow + 3.0) / 6.0 * scaleW), s.y - 0.6);
-                                accentInk += Fill(max(abs(d.x) - d.y * 0.62, d.y - 2.2), aa) * step(0.0, d.y);
-                            }
-                            Clear(g, count);
-                            PutSigned(g, count, evShow);
-                            shade2 = Digits(v, tall ? float2(52.5, 5.6) : float2(viewSize.x - 4.6, 6.4), 3.1, tall ? 0.0 : 1.0, g, count, aa);
-                            if (target == 4) accentInk += shade2; else ink += shade2;
-                        }
-                        else if (detail && viewing)
-                        {
-                            // Histogram of the image as it is exposed, on a
-                            // card over the bottom data: dark at the left,
-                            // bright at the right.
-                            float2 size = float2(31.0, 13.0);
-                            float2 origin = float2(viewSize.x - size.x - 4.6, lowH + 2.0);
-                            float2 h = (v - origin) / size;
-                            float card = RoundBox(v, origin + size * 0.5, size * 0.5 + 1.2, 1.8);
-                            color = lerp(color, float3(0.0, 0.0, 0.0), Fill(card, aa) * 0.5);
-                            color = lerp(color, INK, Stroke(card, 0.22, aa) * 0.35);
-                            if (h.x > 0.0 && h.x < 1.0 && h.y > 0.0 && h.y < 1.0)
-                            {
-                                const float bins = 24.0;
-                                float bin = floor(h.x * bins);
-                                float level = max(log2(_VRCamImage.x / 36.0), 0.0);
-                                float found = 0.0;
-                                for (int sy = 0; sy < 6; sy++)
-                                {
-                                    for (int sx = 0; sx < 9; sx++)
-                                    {
-                                        float2 spot = (float2(sx, sy) + 0.5) / float2(9.0, 6.0);
-                                        float light = saturate(dot(tex2Dlod(_VRCamScene, float4(spot, 0, level)).rgb, float3(0.2126, 0.7152, 0.0722)) * gain);
-                                        found += abs(min(floor(pow(light, 1.0 / 2.2) * bins), bins - 1.0) - bin) < 0.5 ? 1.0 : 0.0;
-                                    }
-                                }
-                                // Each column a little apart from the next.
-                                float column = step(0.12, frac(h.x * bins));
-                                color = lerp(color, INK, step(h.y, min(sqrt(found / 54.0) * 1.6, 1.0)) * column * 0.85);
-                            }
-                        }
-                    }
-
-                    // Self-timer: the seconds that are left, large.
+                    // The curtain of the shutter: a blink when the photo is taken.
+                    Over(BACK, exposing ? 1.0 : expo.r > 1.5 && !review ? 1.0 - (VRCAM_NOW - pose1.a) / 0.18 : 0.0);
+                    // The seconds left for the self-timer.
                     if (_TimerLeft > 0.5)
                     {
-                        float seconds = floor(_TimerLeft + 0.5);
-                        if (timer > 0)
-                        {
-                            seconds = min(seconds, TIMER_SECONDS[timer]);
-                        }
-                        Clear(g, count);
-                        PutInt(g, count, seconds);
-                        color = lerp(color, float3(0.0, 0.0, 0.0), Fill(length(v - viewSize * 0.5) - 17.0, aa) * 0.4);
-                        accentInk += Digits(v, viewSize * 0.5, 17.0, 0.5, g, count, aa);
+                        int timer = (int)clamp(round(_Timer), 0.0, 5.0);
+                        Clear();
+                        PutInt(timer > 0 ? min(round(_TimerLeft), TIMER_SECONDS[timer]) : round(_TimerLeft));
+                        float grown = lerp(1.35, 1.0, smoothstep(0.0, 0.35, VRCAM_NOW - ui3.a));
+                        Over(WHITE, Number(Turned(im - imageSize * 0.5, sign_) / grown, float2(0.0, 0.0), 96.0, 96.0, 0.5, W_STRONG) * 0.92);
                     }
 
-                    // A long exposure: how much of it has gone by. A short one
-                    // is only the blink of the shutter.
-                    if (exposing)
+                    // What is read upright, over it.
+                    float3 under = Color;
+                    float2 size = quarters == 1 || quarters == 3 ? imageSize.yx : imageSize;
+                    float2 p = size * 0.5 + Turned(im - imageSize * 0.5, quarters);
+                    bool dial = open >= K_ZOOM && open <= K_MODE;
+                    if (_UiMove > 1.5 && !dial)
                     {
-                        float asked = VRCamState(_VRCamStateA, ST_SHOT).r;
-                        if (asked > 0.4)
-                        {
-                            float2 middle = viewSize * 0.5;
-                            ink += Label(v, middle + float2(0.0, 3.4), 4.0, viewSize.x - 12.0, 0.5, L_EXPOSING, aa);
-                            float trackBar = Fill(RoundBox(v, middle - float2(0.0, 4.6), float2(25.0, 0.8), 0.8), aa);
-                            float gone = saturate((VRCAM_NOW - expo.g) / asked);
-                            dimInk += trackBar;
-                            accentInk += trackBar * step(v.x, middle.x - 25.0 + 50.0 * gone);
-                        }
+                        Stick(p, size);
                     }
+                    // Who made it, if that was asked and the app has nothing to say.
+                    int said = _UiSay > 0.5 ? (int)clamp(round(_UiSay), 1.0, M_COUNT) : _Credits > 0.5 ? M_CREDITS : 0;
+                    if (said > 0)
+                    {
+                        Banner(p, size, said);
+                    }
+                    if (dial)
+                    {
+                        KnobPanel(p, size, open, ui2.r);
+                    }
+                    Color = lerp(under, Color, seen);
                 }
-                else if (lp.x < panelW && panelOn)
+                else if (s.y >= settingsAt && s.y < settingsAt + RAIL_SETTINGS)
                 {
-                    // ---- Touch panel ----
-                    color = PANEL;
-                    // A hairline where the panel meets the image.
-                    color = lerp(color, EDGE, Fill(abs(lp.x - (panelW - 0.15)) - 0.12, aa) * 0.7);
-                    float buttonX = _VRCamPanel.x;
-                    if (lp.x < buttonX * 2.0)
+                    // ---- Peaking, selfie, self-timer, mode and settings ----
+                    int button = (int)clamp(floor((s.x + 5.0) / 74.0), 0.0, 4.0);
+                    float2 d = Turned(s - float2(32.0 + 74.0 * button, settingsAt + 26.0), sign_);
+                    int timer = (int)clamp(round(_Timer), 0.0, 5.0);
+                    bool on = button == 0 ? in1.a > 0.5 : button == 1 ? selfie : button == 2 ? timer > 0 : button == 3 ? open == K_MODE : false;
+                    float ink;
+                    if (button == 3)
                     {
-                        // Buttons, from the top: what is shown, quick menu,
-                        // mode, selfie, shutter.
-                        float cellH = H / BUTTONS;
-                        int button = (int)clamp(floor((H - lp.y) / cellH), 0.0, BUTTONS - 1.0);
-                        float2 center = float2(buttonX, H - (button + 0.5) * cellH);
-                        bool pressed = press == button + 1;
-                        // The button stays in place; what it shows turns. `b`
-                        // is the point from the middle of the button, upright.
-                        float2 middle = AT(center.x, center.y);
-                        float2 b = UP(p, middle) - middle;
-                        float r = length(b);
-                        if (button == BUTTONS - 1)
-                        {
-                            if (_UiShutter > 0.5)
-                            {
-                                // The shutter, as on a phone: a ring and a disc
-                                // that gives way under the pen or the trigger.
-                                color = lerp(color, INK, Stroke(r - 7.5, 0.85, aa));
-                                color = lerp(color, pressed ? ACCENT : exposing ? RED : INK, Fill(r - (pressed ? 5.3 : halfDown ? 5.7 : 6.1), aa));
-                                // Around it, the trigger of the hand: the arc
-                                // is there while the camera reads it and fills
-                                // as it is pulled, green from where it shoots.
-                                if (_GripOn > 0.5)
-                                {
-                                    float pull = saturate(_TrigPull);
-                                    float arc = Stroke(r - 8.7, 0.6, aa);
-                                    float around = frac(atan2(b.x, b.y) / 6.2831853 + 1.0);
-                                    color = lerp(color, float3(0.3, 0.3, 0.32), arc);
-                                    color = lerp(color, pull >= TRIG_FULL ? GREEN : ACCENT, arc * step(around, pull));
-                                }
-                            }
-                        }
-                        else if (button == 0 || button == 3 || (button == 1 && _UiQuick > 0.5) || (button == 2 && _UiModeBtn > 0.5))
-                        {
-                            // A round key: a mark and, under it, its name. It
-                            // is lit while the pen is on it and while what it
-                            // turns on is on.
-                            bool lit = pressed || (button == 1 && _UiMenu > 0.5) || (button == 3 && selfie);
-                            color = lerp(color, lit ? ACCENT : SURFACE, Fill(r - 7.3, aa));
-                            color = lerp(color, lit ? ACCENT : EDGE, Stroke(r - 7.3, 0.24, aa));
-                            float mark = 0.0;
-                            int caption = L_VIEW;
-                            float3 markColor = lit ? ON_ACCENT : INK;
-                            if (button == 2)
-                            {
-                                // The exposure mode in use; each press goes to the next one.
-                                Clear(g, count);
-                                Put(g, count, modeGlyph);
-                                mark = Digits(b, float2(0.0, 1.5), 4.4, 0.5, g, count, aa);
-                                markColor = lit ? ON_ACCENT : ACCENT;
-                                caption = L_MODE;
-                            }
-                            else
-                            {
-                                // What is shown (the image with its data, with
-                                // all of it, or alone), the quick menu and the
-                                // selfie.
-                                int keyIcon = shown == 0 ? I_VIEW_DATA : shown == 1 ? I_VIEW_DETAIL : I_VIEW_CLEAN;
-                                if (button == 1) { keyIcon = I_MENU; caption = L_MENU; }
-                                if (button == 3) { keyIcon = I_SELFIE; caption = L_FLIP; }
-                                mark = Icon(b, float2(0.0, 1.5), 6.8, keyIcon, 0.0, aa);
-                            }
-                            color = lerp(color, markColor, mark);
-                            color = lerp(color, lit ? ON_ACCENT : MUTED, Label(b, float2(0.0, -4.3), 1.45, 11.5, 0.5, caption, aa));
-                        }
+                        ink = Words(d, float2(0.0, 0.0), LARGE, 0.5, W_STRONG * C_COUNT + C_P + (int)clamp(round(Mode), 0.0, 3.0));
                     }
-                    else if (_UiSlider > 0.5)
+                    else if (button == 2 && timer > 0)
                     {
-                        // ---- Slider: the name of what it moves, the track and the value ----
-                        float sliderX = _VRCamPanel.y;
-                        float from = _VRCamPanel.z;
-                        float to = _VRCamPanel.w;
-                        float value = saturate(target == 0 ? _Zoom : target == 1 ? _Shutter : target == 2 ? _Aperture : target == 3 ? _ISO : target == 4 ? _EVComp : target == 5 ? _Focus : _SceneEV);
-                        // While the pen is on the track the knob says so, as on a phone.
-                        bool sliding = press == PRESS_SLIDER;
-                        // The end where the value is highest is the one the
-                        // animator reads it from: the top of the body or, with
-                        // `_Flip`, its bottom (see "VRCam Level").
-                        bool downwards = (_Flip > 0.5) != left;
-                        float knobY = lerp(from, to, downwards ? 1.0 - value : value);
-                        float along = clamp(lp.y, from, to);
-                        float trackLine = Fill(length(lp - float2(sliderX, along)) - 0.9, aa);
-                        bool covered = downwards ? lp.y >= knobY : lp.y <= knobY;
-                        // Marks beside the track, one every tenth of it.
-                        float step10 = (to - from) / 10.0;
-                        float mark = abs(lp.y - from - round((lp.y - from) / step10) * step10);
-                        float marks = Fill(mark - 0.12, aa) * step(from - 0.2, lp.y) * step(lp.y, to + 0.2) * step(abs(abs(lp.x - sliderX) - 4.1), 0.9);
-                        color = lerp(color, FAINT, marks);
-                        color = lerp(color, covered ? ACCENT : FAINT, trackLine);
-                        float knob = length(lp - float2(sliderX, knobY));
-                        color = lerp(color, PANEL, Fill(knob - (sliding ? 5.1 : 4.2), aa));
-                        color = lerp(color, sliding ? ACCENT : INK, Fill(knob - (sliding ? 4.3 : 3.4), aa));
-
-                        // The name goes above the track and the value below it,
-                        // as the user sees them: at its ends with the phone
-                        // lying down, at its sides with the phone standing up.
-                        float2 trackMiddle = AT(sliderX, H * 0.5);
-                        float apart = tall ? 7.6 : H * 0.5 - 5.6;
-                        float2 nameAt = trackMiddle + upDir * apart;
-                        float2 valueAt = trackMiddle - upDir * apart;
-                        float room = tall ? 13.0 : 19.0;
-                        dimInk += Label(UP(p, nameAt), nameAt, 2.2, room, 0.5, L_ZOOM + target, aa);
-                        // The value the camera is using, which in the automatic
-                        // modes is not always the one asked for.
-                        TargetValue(target, focusS, live, in2, g, count, unit);
-                        accentInk += Valued(UP(p, valueAt), valueAt, tall ? 2.2 : 2.9, 0.5, g, count, unit, aa);
+                        Clear();
+                        PutInt(TIMER_SECONDS[timer]);
+                        Put(C_SEC);
+                        ink = Number(d, float2(0.0, 0.0), HEAD, 0.5, W_STRONG);
                     }
+                    else
+                    {
+                        ink = Icon(d, 22.0, button == 0 ? I_PEAKING : button == 1 ? I_SELFIE : button == 2 ? I_TIMER_OFF : I_SETTINGS);
+                    }
+                    Over(on ? ACCENT : TEXT, ink);
                 }
-                else if (lp.x < panelW && _UiTouch > 0.5)
+                else if (s.y >= valuesAt && s.y < valuesAt + RAIL_VALUES)
                 {
-                    // Everything hidden: a faint mark where the first button is,
-                    // the one that brings the rest back.
-                    float2 center = float2(_VRCamPanel.x, H - H / (2.0 * BUTTONS));
-                    float r = length(lp - center);
-                    color = lerp(color, press == 1 ? ACCENT : float3(0.16, 0.16, 0.17), Stroke(r - 3.2, 0.6, aa));
+                    // ---- What the photo will be taken with (`InfoLine`, in Knobs.kt) ----
+                    static const int LINE_KNOBS[6] = { K_SHUTTER, K_APERTURE, K_ISO, K_BIAS, K_ZOOM, K_FOCUS };
+                    // Only the ISO and the zoom may need more than 52.
+                    float2 more = 52.0;
+                    [loop]
+                    for (int k = 0; k < 2; k++)
+                    {
+                        Clear();
+                        PutValue(k == 0 ? K_ISO : K_ZOOM);
+                        float wide = max(52.0, NumberWidth(13.0, W_REGULAR) + 6.0);
+                        more = k == 0 ? float2(wide, more.y) : float2(more.x, wide);
+                    }
+                    float space = (ACROSS - 4.0 * 52.0 - more.x - more.y) / 7.0;
+                    float x = space;
+                    int which = 0;
+                    float middle = 0.0;
+                    [loop]
+                    for (int n = 0; n < 6; n++)
+                    {
+                        float wide = n == 2 ? more.x : n == 4 ? more.y : 52.0;
+                        if (n == 0 || s.x > x - space * 0.5)
+                        {
+                            which = n;
+                            middle = x + wide * 0.5;
+                        }
+                        x += wide + space;
+                    }
+                    int knob = LINE_KNOBS[which];
+                    Clear();
+                    PutValue(knob);
+                    bool wrong = knob == K_BIAS && Metered() && abs(Meter) >= 1.0;
+                    // Gray is what the camera decides; white, what was chosen.
+                    bool decided = IsAuto(knob) || (knob == K_BIAS && Metered());
+                    float2 d = Turned(s - float2(middle, valuesAt + 32.0), sign_);
+                    Over(knob == open ? ACCENT : wrong ? WARN : decided ? MUTED : TEXT, Number(d, float2(0.0, 0.0), SMALL, 0.5, W_REGULAR));
+                }
+                else if (s.y >= shutterAt && s.y < shutterAt + RAIL_SHUTTER)
+                {
+                    // ---- The last photo, the shutter and what moves the camera ----
+                    float2 p = s - float2(0.0, shutterAt + 50.0);
+                    if (s.x < 112.0)
+                    {
+                        float2 d = p - float2(62.0, 0.0);
+                        float box = RoundBox(Turned(d, sign_), float2(0.0, 0.0), float2(26.0, 26.0), 10.0);
+                        if (held && box < 2.0)
+                        {
+                            float2 v = Turned(d, sign_) / 52.0;
+                            float2 part = shotTurn == 1 || shotTurn == 3 ? float2(1.0, _VRCamSensor.y / _VRCamSensor.x) : float2(_VRCamSensor.y / _VRCamSensor.x, 1.0);
+                            Over(Photo(0.5 + float2(v.x, -v.y) * part, Pixel / 52.0 * part, shotTurn), Fill(box));
+                            Over(LINE, Stroke(box, 1.0));
+                        }
+                        if (_UiRead > 0.0)
+                        {
+                            // How much of it the computer has read.
+                            float ring = Fill(abs(length(d) - 34.5) - 1.5);
+                            float around = frac(atan2(d.x, -d.y) / 6.2831853 + 1.0);
+                            Over(around < saturate(_UiRead) ? ACCENT : LINE, ring);
+                        }
+                    }
+                    else if (s.x < 248.0)
+                    {
+                        float r = length(p - float2(180.0, 0.0));
+                        Over(misc.b > 0.5 ? GOOD : TEXT, Fill(abs(r - 38.5) - 1.75));
+                        Over(_TimerLeft > 0.5 ? ACCENT : TEXT, Fill(r - 31.5 * lerp(1.0, 0.88, saturate(ui3.g))));
+                    }
+                    else if (_UiMove > 0.5)
+                    {
+                        bool first = s.x < 298.0;
+                        float2 d = Turned(p - float2(first ? 274.0 : 322.0, 0.0), sign_);
+                        Over(first && _UiMove > 1.5 ? ACCENT : TEXT, Icon(d, 22.0, first ? I_MOVE : I_CENTER));
+                    }
                 }
 
-                // What says less is the same white, let through less: over a
-                // bright image a grey would be lost.
-                color = lerp(color, INK, saturate(dimInk) * 0.7);
-                color = lerp(color, INK, saturate(ink));
-                color = lerp(color, ACCENT, saturate(accentInk));
-                color = lerp(color, GREEN, saturate(greenInk));
-                return float4(color * _Brightness, 1.0);
+                // ---- Over all of it: the settings and the photo ----
+                float2 all_ = quarters == 1 || quarters == 3 ? screen.yx : screen;
+                float2 at_ = all_ * 0.5 + Turned(s - screen * 0.5, quarters);
+                float settings = saturate(ui1.a);
+                if (settings > 0.004)
+                {
+                    float3 under = Color;
+                    Settings(at_, all_, quarters, settings, ui2.b, ui3.r, in1.a > 0.5, in1.b < 0.5);
+                    Color = lerp(under, Color, settings * seen);
+                }
+                float photo = saturate(ui2.a);
+                if (photo > 0.004)
+                {
+                    // The round corners take a part of the end of the lens.
+                    float3 under = Color;
+                    float2 room = float2(ACROSS, screen.y - EDGE_LENS);
+                    float2 middle = float2(ACROSS, screen.y + EDGE_LENS) * 0.5;
+                    float2 size = quarters == 1 || quarters == 3 ? room.yx : room;
+                    if (s.y > EDGE_LENS)
+                    {
+                        Viewer(size * 0.5 + Turned(s - middle, quarters), size, shotTurn, VRCamState(_VRCamStateA, ST_SHOT), VRCamState(_VRCamStateA, ST_POSE2).a);
+                        Color = lerp(BACK, Color, seen);
+                    }
+                    else
+                    {
+                        Color = BACK;
+                    }
+                    Color = lerp(under, Color, photo);
+                }
+
+                return float4(ToLinear(saturate(Color)) * _Brightness, 1.0);
             }
             ENDCG
         }

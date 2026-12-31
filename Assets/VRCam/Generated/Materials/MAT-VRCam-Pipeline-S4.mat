@@ -114,14 +114,18 @@ Material:
     - _PhYaw: 0.5
     - _PhZ: 0
     - _Phone: 0
+    - _Quarter: 1
     - _SceneEV: 0.6667
     - _SceneFar: 1999.5
     - _SceneNear: 0.05
     - _Selfie: 0
     - _ShotOn: 0
     - _Shutter: 0.6667
+    - _TimerLeft: 0
     - _Trail: 1
     - _TurnLock: 0
+    - _UiOpen: 0
+    - _UiScroll: 0
     - _VRCOut: 0
     - _Zoom: 0.4511
     m_Colors:

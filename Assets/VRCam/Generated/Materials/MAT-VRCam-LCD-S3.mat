@@ -55,17 +55,18 @@ Material:
     m_Floats:
     - _Aperture: 0.375
     - _Brightness: 1
+    - _Credits: 0
     - _EVComp: 0.5
-    - _Flip: 0
     - _Focus: 0.5
     - _GripFree: 1
     - _GripHold: 1
-    - _GripOn: 0
     - _ISO: 0.0909
     - _Lamp: 0
     - _Lang: 0
     - _Left: 0
     - _Monitor: 0
+    - _NearPick: 1
+    - _Phone: 0
     - _SceneEV: 0.6667
     - _SceneFar: 1999.5
     - _SceneNear: 0.05
@@ -75,27 +76,25 @@ Material:
     - _Silent: 0
     - _Timer: 0
     - _TimerLeft: 0
-    - _TrigPull: 0
     - _Tripod: 0
     - _TurnLock: 0
-    - _UiDisp: 1
-    - _UiFrame: 1
+    - _UiButtons: 0
     - _UiGrid: 0
-    - _UiInfo: 1
-    - _UiMenu: 0
-    - _UiModeBtn: 1
-    - _UiPress: 0
-    - _UiQuick: 1
-    - _UiShutter: 1
-    - _UiSlider: 1
-    - _UiTarget: 0
+    - _UiKeep: 0
+    - _UiLeft: 0
+    - _UiLevel: 1
+    - _UiMove: 0
+    - _UiOpen: 0
+    - _UiRead: 0
+    - _UiSay: 0
+    - _UiSteady: 0
     - _UiTouch: 1
+    - _UiVibrate: 0
     - _VRCOut: 0
     - _VRCamCorner: 9.5
     - _Zoom: 0.4511
     m_Colors:
     - _VRCamImage: {r: 1080, g: 720, b: 0.0009259259, a: 0.0013888889}
-    - _VRCamPanel: {r: 11.5, g: 34.5, b: 15, a: 73}
-    - _VRCamScreen: {r: 204, g: 88, b: 46, a: 132}
+    - _VRCamScreen: {r: 204, g: 88, b: 0, a: 0}
     - _VRCamSensor: {r: 2700, g: 1800, b: 0.00037037037, a: 0.00055555557}
   m_BuildTextureStacks: []

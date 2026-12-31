@@ -64,14 +64,14 @@ MonoBehaviour:
     subMenu: {fileID: 0}
     subParameters: []
     labels: []
-  - name: Spanish screen
-    icon: {fileID: 2800000, guid: 9b994546574bd1fccbf4a115b1c113f7, type: 3}
-    type: 102
+  - name: Hide what is near
+    icon: {fileID: 2800000, guid: 4264a0202d0874a0b3631fdf7d880572, type: 3}
+    type: 103
     parameter:
-      name: VRCam/Lang
+      name: 
     value: 1
     style: 0
-    subMenu: {fileID: 0}
+    subMenu: {fileID: 11400000, guid: eececbb18094d344286f742eeb9b2836, type: 2}
     subParameters: []
     labels: []
   - name: Sensor

@@ -1,3 +1,7 @@
+// VRCam, by aguara-guazu and contributors
+// https://github.com/aguara-guazu/VRCam
+// Under the VRCam Prefab License: Assets/VRCam/LICENSE.md. Keep this notice.
+
 using System.Collections.Generic;
 using System.IO;
 using com.vrcfury.api;
@@ -278,7 +282,7 @@ namespace VRCam.EditorTools
                 settings.npotScale = TextureImporterNPOTScale.None;
                 importer.SetTextureSettings(settings);
                 importer.textureCompression = TextureImporterCompression.Uncompressed;
-                importer.maxTextureSize = 1024;
+                importer.maxTextureSize = 2048;
             });
             return ModelTexture(path);
         }
@@ -315,8 +319,7 @@ namespace VRCam.EditorTools
         {
             material.SetTexture("_VRCamLabels", Distances(Spec.Labels));
             material.SetTexture("_VRCamIcons", Distances(Spec.Icons));
-            material.SetVector("_VRCamScreen", new Vector4(Spec.ScreenW, Spec.ScreenH, Spec.PanelW, Spec.ImageW));
-            material.SetVector("_VRCamPanel", new Vector4(Spec.ButtonX, Spec.SliderX, Spec.SliderY0, Spec.SliderY1));
+            material.SetVector("_VRCamScreen", new Vector4(Spec.ScreenW, Spec.ScreenH));
             material.SetFloat("_VRCamCorner", Spec.ScreenCorner);
         }
 
@@ -559,35 +562,12 @@ namespace VRCam.EditorTools
             return receiver;
         }
 
-        // A control of the screen: a column behind the glass, along the lens
-        // axis (see Spec, "Touch").
-        static void Column(GameObject touch, string name, Vector2 mm, float radius)
-        {
-            var receiver = Receiver(touch, name, Spec.ScreenPoint(mm, Spec.ColumnMiddle(radius)), radius, ContactReceiver.ReceiverType.Constant);
-            receiver.shapeType = ContactBase.ShapeType.Capsule;
-            receiver.height = Spec.ColumnHeight(radius);
-            // A capsule lies along its local Y: this lays it along the lens axis.
-            receiver.rotation = Quaternion.Euler(90f, 0f, 0f);
-        }
-
-        // The controls of the screen. The pen only reaches one when it touches
-        // the glass, never two at once, and it stays in it however deep the
-        // finger sinks into the phone.
+        // What reads the pen on the screen: how deep it is and where. The
+        // controls are rectangles of these readings (see VRCamAnimator.TouchLayer).
         static void Touch(GameObject local)
         {
             var touch = Child(local, "Touch");
             Level(touch);
-            for (int row = 0; row < Spec.Buttons; row++)
-            {
-                Column(touch, "B" + row, Spec.ButtonCentre(row), Spec.ButtonRadius);
-            }
-            for (int row = 0; row < Spec.TileRows; row++)
-            {
-                for (int column = 0; column < Spec.TileCols; column++)
-                {
-                    Column(touch, "Q" + Spec.TileIndex(column, row), Spec.TileCentre(column, row), Spec.TileRadius);
-                }
-            }
 
             // How deep the tip is (see Spec.DepthAt): a capsule far behind
             // the middle of the screen, laid along its long side.
@@ -597,25 +577,14 @@ namespace VRCam.EditorTools
             depth.height = Spec.DepthHeight;
             depth.rotation = Quaternion.Euler(0f, 0f, 90f);
 
-            // Slider. A capsule along the track (its axis is the local Y) says
-            // that the pen is on it; two large spheres, one beyond each end, say
-            // where by their distance to the tip.
-            float middle = (Spec.SliderY0 + Spec.SliderY1) * 0.5f;
-            var gate = Receiver(touch, "Gate", Spec.ScreenPoint(new Vector2(Spec.SliderX, middle), Spec.GateSink), Spec.GateRadius, ContactReceiver.ReceiverType.Constant);
-            gate.shapeType = ContactBase.ShapeType.Capsule;
-            gate.height = Spec.SliderLength + 2f * Spec.GateRadius;
-            float reach = Spec.SlideReach * 1000f;
-            Receiver(touch, "SlideR", Spec.ScreenPoint(new Vector2(Spec.SliderX, Spec.SliderY1 + reach), Spec.SlideSink), Spec.SlideRadius, ContactReceiver.ReceiverType.Proximity);
-            Receiver(touch, "SlideL", Spec.ScreenPoint(new Vector2(Spec.SliderX, Spec.SliderY0 - reach), Spec.SlideSink), Spec.SlideRadius, ContactReceiver.ReceiverType.Proximity);
-
-            // Where the tip is over the image, to choose the focus point: a
-            // capsule beyond the edge of the image at the panel, along the
-            // height of the screen, and one below the screen, along its width.
+            // Where it is (see Spec.TapReach): a capsule beyond the end of the
+            // lens, along the short side, and one below the bottom, along the
+            // long one.
             float away = Spec.TapReach * 1000f;
-            var tapX = Receiver(touch, "TapX", Spec.ScreenPoint(new Vector2(Spec.PanelW - away, Spec.ScreenH * 0.5f), Spec.TapSink), Spec.TapRadiusX, ContactReceiver.ReceiverType.Proximity);
+            var tapX = Receiver(touch, "TapX", Spec.ScreenPoint(new Vector2(-away, Spec.ScreenH * 0.5f), Spec.TapSink), Spec.TapRadiusX, ContactReceiver.ReceiverType.Proximity);
             tapX.shapeType = ContactBase.ShapeType.Capsule;
             tapX.height = Spec.TapHeightX;
-            var tapY = Receiver(touch, "TapY", Spec.ScreenPoint(new Vector2(Spec.PanelW + Spec.ImageW * 0.5f, -away), Spec.TapSink), Spec.TapRadiusY, ContactReceiver.ReceiverType.Proximity);
+            var tapY = Receiver(touch, "TapY", Spec.ScreenPoint(new Vector2(Spec.ScreenW * 0.5f, -away), Spec.TapSink), Spec.TapRadiusY, ContactReceiver.ReceiverType.Proximity);
             tapY.shapeType = ContactBase.ShapeType.Capsule;
             tapY.height = Spec.TapHeightY;
             tapY.rotation = Quaternion.Euler(0f, 0f, 90f);

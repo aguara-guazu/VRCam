@@ -1,3 +1,7 @@
+// VRCam, by aguara-guazu and contributors
+// https://github.com/aguara-guazu/VRCam
+// Under the VRCam Prefab License: Assets/VRCam/LICENSE.md. Keep this notice.
+//
 // Generated from companion/src/nominal.rs. Do not edit by hand.
 // A test of the app (cargo test) checks that it matches.
 #ifndef VRCAM_NOMINAL_INCLUDED

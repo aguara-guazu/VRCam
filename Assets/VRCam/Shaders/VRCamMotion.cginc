@@ -1,3 +1,7 @@
+// VRCam, by aguara-guazu and contributors
+// https://github.com/aguara-guazu/VRCam
+// Under the VRCam Prefab License: Assets/VRCam/LICENSE.md. Keep this notice.
+//
 // VRCam: what moves while the shutter is open.
 //
 // An exposure is the sum of the frames the game draws while the shutter is

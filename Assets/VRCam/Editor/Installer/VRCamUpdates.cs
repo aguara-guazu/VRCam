@@ -1,3 +1,7 @@
+// VRCam, by aguara-guazu and contributors
+// https://github.com/aguara-guazu/VRCam
+// Under the VRCam Prefab License: Assets/VRCam/LICENSE.md. Keep this notice.
+
 using System;
 using System.IO;
 using System.Linq;
@@ -16,7 +20,7 @@ namespace VRCam.EditorTools
     public static class VRCamUpdates
     {
         // The one thing to change for a new version of the camera.
-        public const string Version = "0.3.0";
+        public const string Version = "0.4.0";
 
         const string Feed = "https://api.github.com/repos/aguara-guazu/VRCam/releases?per_page=100";
         const string Tag = "prop-v";

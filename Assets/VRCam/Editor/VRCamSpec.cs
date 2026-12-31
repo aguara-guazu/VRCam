@@ -1,3 +1,7 @@
+// VRCam, by aguara-guazu and contributors
+// https://github.com/aguara-guazu/VRCam
+// Under the VRCam Prefab License: Assets/VRCam/LICENSE.md. Keep this notice.
+
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -192,7 +196,7 @@ namespace VRCam.EditorTools
         public const int FlowHeight = 64;
         // Records of the state texture: it must match VRCAM_STATE_W in VRCamCommon.cginc.
         public const int StateWidth = 32;
-        public const float SceneNear = 0.05f;
+        public static float SceneNear { get { return Near[NearDefault]; } }
         public const float SceneFar = 1999.5f;
 
         // ---- Lens ----
@@ -227,46 +231,132 @@ namespace VRCam.EditorTools
         public const float LampHeight = 0.0006f;
 
         // ---- Screen ----
-        // It takes the whole front of the phone. The image keeps the 3:2 shape of
-        // the sensor at the full height of the screen; what is left at the sides
-        // is the touch panel (at the free end) and a strip under the hand.
+        // It takes the whole front of the phone, and it is the screen of the app
+        // for phones (see VRCamLCD.shader).
         public static readonly Vector2 LcdSize = new Vector2(0.204f, 0.088f);
         public static readonly Vector3 LcdCenter = new Vector3(0f, 0f, -BodySize.z * 0.5f - 0.0006f);
 
-        // Layout of the screen in millimeters, from the corner at the free end
-        // (-X) and the bottom. It is the layout a right-handed user sees; in
-        // left-handed mode the phone is held turned half a turn and the screen
-        // shader mirrors the layout, so every control stays at the same place of
-        // the body. The materials of the screen receive these numbers.
+        // The same in millimeters, from the corner at the free end (-X) and the
+        // bottom. The materials of the screen receive these numbers.
         public const float ScreenW = 204f;
         public const float ScreenH = 88f;
         // The corners of the model have a radius of 14 mm and the screen stops
-        // 3 mm before the edge; a little less than their difference, so that
-        // the corner does not cut the outline of the first button.
+        // 3 mm before the edge.
         public const float ScreenCorner = 9.5f;
-        public const float PanelW = 46f;      // buttons and slider
-        public const float ImageW = 132f;     // 3:2 at the full height
-        public const int Buttons = 5;         // one column, from the top
-        public const float ButtonX = 11.5f;
-        public const float SliderX = 34.5f;
-        // Centred in the height: the track is at the same place for both hands.
-        public const float SliderY0 = 15f;
-        public const float SliderY1 = 73f;
-        public const int TileCols = 5;        // quick menu, over the image
-        public const int TileRows = 3;
 
-        public static Vector2 ButtonCentre(int row)
+        // The layout is the one of the app, in dp, and it is fixed to the body
+        // for either hand: `x` across the short side and `y` along the long one,
+        // from the end of the lens, as the phone is seen standing up. These
+        // measures must match the ones of VRCamLCD.shader. They are all parts of
+        // the screen, so nothing here depends on the size of the prop, which is
+        // the one of the avatar.
+        public const float Across = 360f;
+        public static float Along { get { return ScreenW * Across / ScreenH; } }
+        public const float EdgeLens = 24f;
+        const float EdgeHand = 10f, EdgeRail = 4f;
+        const float RailSettings = 52f, RailValues = 64f, RailShutter = 100f;
+        public const float ImageLong = 540f;
+        public const float SettingsWide = 420f;      // lying down
+        public const float SettingsHead = 56f;
+        public const float Part = 42f, Row = 48f, ChoiceRow = 85f, LightRow = 35f, DialHigh = 56f;
+
+        // A part of the screen, across the whole of it.
+        public struct Band
         {
-            float cell = ScreenH / Buttons;
-            return new Vector2(ButtonX, ScreenH - cell * (row + 0.5f));
+            public float From, To;
         }
 
-        public static Vector2 TileCentre(int column, int row)
+        // Where each part is. `swapped`: lying down with the end of the lens at
+        // the left, who asked for the button that shoots at the left has the two
+        // ends the other way round.
+        public static Band SettingsRail(bool swapped)
         {
-            float w = ImageW / TileCols;
-            float h = ScreenH / TileRows;
-            return new Vector2(PanelW + w * (column + 0.5f), ScreenH - h * (row + 0.5f));
+            float at = swapped ? Along - EdgeHand - EdgeRail - RailSettings : EdgeLens + EdgeRail;
+            return new Band { From = at, To = at + RailSettings };
         }
+
+        public static Band ShutterRail(bool swapped)
+        {
+            float at = swapped ? EdgeLens + EdgeRail : Along - EdgeHand - EdgeRail - RailShutter;
+            return new Band { From = at, To = at + RailShutter };
+        }
+
+        public static Band ValuesRail(bool swapped)
+        {
+            float to = swapped ? SettingsRail(true).From : ShutterRail(false).From;
+            return new Band { From = to - RailValues, To = to };
+        }
+
+        public static Band ImageBand(bool swapped)
+        {
+            float from = swapped ? ShutterRail(true).To : SettingsRail(false).To;
+            float middle = (from + ValuesRail(swapped).From) * 0.5f;
+            return new Band { From = middle - ImageLong * 0.5f, To = middle + ImageLong * 0.5f };
+        }
+
+        // The settings, by how far each one is from the top of the list. With a
+        // real phone they are the ones of the app; without one, the last part has
+        // the ones of holding the prop.
+        public static readonly string[] ImageRows = { "UiGrid", "UiLevel", "Peaking" };
+        public static string[] CameraRows(bool phone)
+        {
+            return phone
+                ? new[] { "UiSteady", "UiTouch", "On", "AFSpot", "Silent", "Monitor" }
+                : new[] { "UiTouch", "On", "AFSpot", "Silent", "Monitor" };
+        }
+
+        public static string[] PhoneRows(bool phone)
+        {
+            return phone
+                ? new[] { "UiButtons", "UiLeft", "UiVibrate", "UiKeep", "Credits" }
+                : new[] { "Tripod", "GripHold", "GripFree", "TurnLock", "Left", "UiLeft", "VRCOut", "Lang", "Credits" };
+        }
+
+        public static float ImageRowsAt { get { return Part; } }
+        public static float CameraRowsAt { get { return ImageRowsAt + ImageRows.Length * Row + Part; } }
+        public static float NearAt(bool phone) { return CameraRowsAt + CameraRows(phone).Length * Row; }
+        public static float SizeAt(bool phone) { return NearAt(phone) + ChoiceRow; }
+        public static float LightAt(bool phone) { return SizeAt(phone) + ChoiceRow + LightRow; }
+        public static float PhoneRowsAt(bool phone) { return LightAt(phone) + DialHigh + Part; }
+        public static float SettingsHigh(bool phone) { return PhoneRowsAt(phone) + PhoneRows(phone).Length * Row + 24f; }
+        // How far they can be scrolled; `UiScroll` is this over ScrollUnit.
+        public const float ScrollUnit = 1000f;
+        public static float ScrollMost(bool phone, bool lying)
+        {
+            return SettingsHigh(phone) + SettingsHead - (lying ? Across : Along - EdgeLens);
+        }
+
+        // What is laid out upright is moved from the end of the lens by this
+        // much, in dp, where its first `quarters` leave that end: up or at the left.
+        public static float InsetTop(int quarters) { return quarters == 0 ? EdgeLens : 0f; }
+        public static float InsetLeft(int quarters) { return quarters == 1 ? EdgeLens : 0f; }
+
+        // A point of the screen in dp, as it is read with the signs turned
+        // `quarters` clockwise, from the top left; and the other way round.
+        public static Vector2 Upright(Vector2 at, int quarters)
+        {
+            switch (quarters)
+            {
+                case 1: return new Vector2(at.y, Across - at.x);
+                case 2: return new Vector2(Across - at.x, Along - at.y);
+                case 3: return new Vector2(Along - at.y, at.x);
+                default: return at;
+            }
+        }
+
+        public static Vector2 FromUpright(Vector2 read, int quarters)
+        {
+            switch (quarters)
+            {
+                case 1: return new Vector2(Across - read.y, read.x);
+                case 2: return new Vector2(Across - read.x, Along - read.y);
+                case 3: return new Vector2(read.y, Along - read.x);
+                default: return read;
+            }
+        }
+
+        // A point in dp, in the millimeters of ScreenPoint.
+        public static Vector2 Millimeters(Vector2 at) { return new Vector2(at.y, at.x) * ScreenH / Across; }
 
         // A point of the screen, given in millimeters, in the space of the rig.
         // `sink` meters behind the glass.
@@ -282,42 +372,28 @@ namespace VRCam.EditorTools
         public const string StylusTag = "VRCamStylus";
         public const float PenTip = 0.032f;          // from the tip of the finger to the centre of the pen's tip
         public const float StylusTip = 0.003f;       // radius of the tip
-        // Nothing stops a finger in VRChat: it goes through the glass, through
-        // the phone and out of its back. So each control is a column behind
-        // the glass, a capsule along the lens axis: the tip answers 2 mm
-        // before the glass and goes on answering 6 cm into it, which is also
-        // what catches a quick tap at a low frame rate, when the tip jumps
-        // several centimeters between two frames. The columns of two
-        // neighbours do not touch, so the tip is never in two controls.
-        public const float TouchLift = 0.002f;       // the tip answers this far before the glass
-        public const float TouchDepth = 0.060f;      // and down to this far behind it
-        // Half the distance between two buttons, less the tip and a little air.
-        public const float ButtonRadius = 0.0055f;
-        public const float TileRadius = 0.010f;
-        // The axis of a column of `radius`, as depths behind the glass: where
-        // it starts and ends, its middle and its length with both ends.
-        public static float ColumnFront(float radius) { return radius - TouchLift; }
-        public static float ColumnBack(float radius) { return TouchDepth - radius - StylusTip; }
-        public static float ColumnMiddle(float radius) { return (ColumnFront(radius) + ColumnBack(radius)) * 0.5f; }
-        public static float ColumnHeight(float radius) { return ColumnBack(radius) - ColumnFront(radius) + 2f * radius; }
-
         // A touch only counts when the tip comes from the front, as on a real
-        // screen. `Depth` is a very large capsule far behind the phone, with
-        // its axis along the long side of the screen: its proximity says how
-        // deep the tip is, the same all along the screen and within 1 mm
-        // across it. The touch layer arms itself when the tip is well in
-        // front of the glass and out of every control, and a control is
-        // pressed only from there. A tip that went through, that comes from
-        // behind the phone or that entered through its side is behind the
-        // glass: nothing is armed, and nothing is pressed again on the way
-        // out. Three depths of the centre of the tip, behind the glass:
+        // screen. Nothing stops a finger in VRChat: it goes through the glass,
+        // through the phone and out of its back. `Depth` is a very large capsule
+        // far behind the phone, with its axis along the long side of the screen:
+        // its proximity says how deep the tip is, the same all along the screen
+        // and within 1 mm across it. The touch layer arms itself when the tip is
+        // well in front of the glass, and a control is pressed only from there. A
+        // tip that went through, that comes from behind the phone or that entered
+        // through its side is behind the glass: nothing is armed, and nothing is
+        // pressed again on the way out. Depths of the centre of the tip, behind
+        // the glass:
         //  - DepthFar: this far before the glass the layer arms itself. A
         //    finger that rests behind the phone and comes through the glass
         //    by less than this arms nothing.
-        //  - DepthFront: after a press the tip only has to be out of the
-        //    glass for the next one, so that quick taps all count.
+        //  - DepthTap: the tip touches the glass.
+        //  - DepthLift: after a press the tip has to be this far out of the glass
+        //    for the next one, so that quick taps all count and a pen that
+        //    rests on the glass touches once.
         //  - DepthBehind: armed, and this deep without having pressed
         //    anything, the tip is inside the phone: disarmed.
+        // They are all parts of the radius of the capsule, which grows with
+        // the avatar as the phone and the pen do.
         public const float DepthCentre = 1.0f;       // of the axis, behind the glass
         public const float DepthReach = 0.030f;      // the capsule starts this far before the glass
         public static float DepthRadius { get { return DepthCentre + DepthReach; } }
@@ -326,70 +402,39 @@ namespace VRCam.EditorTools
         // Proximity of `Depth` with the centre of the tip `depth` meters behind the glass.
         public static float DepthAt(float depth) { return (DepthReach + StylusTip + depth) / DepthRadius; }
         public static float DepthFar { get { return DepthAt(-0.010f); } }
-        public static float DepthFront { get { return DepthAt(0.002f); } }
+        public static float DepthTap { get { return DepthAt(-0.001f); } }
+        public static float DepthLift { get { return DepthAt(-0.004f); } }
         public static float DepthBehind { get { return DepthAt(0.006f); } }
 
-        // Slider: a capsule along the track says that it is being touched and a
-        // large sphere beyond each end says where, by its distance.
-        //
-        // The surface of each sphere passes through the far end of the track,
-        // where a proximity contact reads zero, and it reads zero beyond it
-        // too. Each half of the track is read from the sphere beyond the other
-        // end, so the value cannot leave 0..1 wherever the pen goes, and nothing
-        // depends on whether VRChat clamps the range of a parameter driver
-        // (https://creators.vrchat.com/avatars/state-behaviors/ does not say).
-        //
-        // The spheres are far beyond the ends and their centres a little
-        // behind the glass, in the middle of the depths the tip moves at while
-        // it slides: a finger that sinks into the phone moves the value by
-        // less than a millimeter of track.
-        public const float GateRadius = 0.016f;
-        public static float GateSink { get { return GateRadius - TouchLift; } }
-        public const float SlideReach = 0.100f;      // from the end of the track to the centre of the sphere
-        public const float SlideSink = 0.006f;       // of the centres, behind the glass
-        public static float SliderLength { get { return (SliderY1 - SliderY0) * 0.001f; } }
-        public static float SlideRadius { get { return SlideReach + SliderLength - StylusTip; } }
-        // Proximity of the sphere with the tip at the far end, at the near end
-        // and in the middle of the track.
-        public const float SlideFar = 0f;
-        public static float SlideNear { get { return SliderLength / SlideRadius; } }
-        public static float SlideMiddle { get { return SlideNear * 0.5f; } }
-
-        // Touching the image chooses where the camera focuses. Two capsules
-        // say where the tip is over the image, as the spheres of the slider
-        // do along its track: TapX has its axis along the height of the
-        // screen, beyond the edge of the image at the panel, and TapY along
-        // its width, below the screen. The surface of each one passes
-        // through the far edge of the image, where the proximity is zero,
-        // and its axis is so far away that a finger sinking into the phone
-        // moves the reading by a tenth of a millimeter.
-        public const float TapReach = 0.300f;        // from the near edge of the image to the axis
+        // Two more capsules say where the tip is on the screen: TapX has its
+        // axis along the short side, beyond the end of the lens, and TapY
+        // along the long one, below the bottom of the body. The surface of
+        // each one passes through the far edge of the screen, where the
+        // proximity is zero, and its axis is so far away that a finger sinking
+        // into the phone moves the reading by a tenth of a millimeter. So
+        // every control of the screen is a rectangle of these two readings, and
+        // a new one needs no contact.
+        public const float TapReach = 0.300f;        // from the near edge of the screen to the axis
         public const float TapSink = 0.003f;         // of the axes, behind the glass
-        public static float TapRadiusX { get { return TapReach + ImageW * 0.001f - StylusTip; } }
+        public static float TapRadiusX { get { return TapReach + ScreenW * 0.001f - StylusTip; } }
         public static float TapRadiusY { get { return TapReach + ScreenH * 0.001f - StylusTip; } }
-        // Proximity with the tip at the near edge of the image; at the far one it is zero.
-        public static float TapNearX { get { return ImageW * 0.001f / TapRadiusX; } }
+        // Proximity with the tip at the near edge of the screen; at the far one it is zero.
+        public static float TapNearX { get { return ScreenW * 0.001f / TapRadiusX; } }
         public static float TapNearY { get { return ScreenH * 0.001f / TapRadiusY; } }
-        // Height of each capsule, ends included: its axis covers the image and a margin.
+        // Height of each capsule, ends included: its axis covers the screen and a margin.
         public static float TapHeightX { get { return ScreenH * 0.001f + 0.1f + 2f * TapRadiusX; } }
-        public static float TapHeightY { get { return ImageW * 0.001f + 0.1f + 2f * TapRadiusY; } }
-        // Proximity that counts as being over the image: 2 mm inside its edges.
-        public const float TapMargin = 0.0045f;
-        // The image is touched with the centre of the tip this deep (behind
-        // the glass), and the tip has to come back out to DepthLift before
-        // another touch counts, so that a pen held on the glass touches once.
-        public static float DepthTap { get { return DepthAt(-0.001f); } }
-        public static float DepthLift { get { return DepthAt(-0.006f); } }
+        public static float TapHeightY { get { return ScreenW * 0.001f + 0.1f + 2f * TapRadiusY; } }
+        // Proximity that counts as being over the screen: half a millimeter inside its edges.
+        public const float TapMargin = 0.001f;
+        // The readings with the tip at a point of the screen, in dp.
+        public static float TapXAt(float along) { return TapNearX * (1f - along / Along); }
+        public static float TapYAt(float across) { return TapNearY * (1f - across / Across); }
 
-        // Parameters the contacts write: B0..B3 buttons, Q0..Q14 tiles (by rows),
-        // Gate, SlideR (beyond the top of the track), SlideL (beyond the
-        // bottom), TapX and TapY (where the tip is over the image), Depth
-        // (how deep the tip is), Hand (the hand is where it would hold the
-        // phone) and the side that is up (LevelSides). All of them by their
-        // place on the body.
+        // Parameters the contacts write: TapX and TapY (where the tip is on the
+        // screen), Depth (how deep it is), Hand (the hand is where it would
+        // hold the phone) and the side that is up (LevelSides). All of them by
+        // their place on the body.
         public static string T(string name) { return Prefix + "T/" + name; }
-        public static int TileIndex(int column, int row) { return row * TileCols + column; }
-        public const int Tiles = TileCols * TileRows;
 
         // ---- Which way is up, for the controls ----
         // The animator cannot read the state texture, where the camera keeps
@@ -428,73 +473,66 @@ namespace VRCam.EditorTools
         // The sides, and where each one is in the space of the rig.
         public static readonly string[] LevelSides = { "LvTop", "LvFree", "LvBottom", "LvHand" };
         public static readonly Vector3[] LevelDirections = { Vector3.up, Vector3.left, Vector3.down, Vector3.right };
-        // With the bottom of the body or the end of the hand up, the slider
-        // grows towards the bottom of the body, which for the user is then
-        // upwards or to the right.
-        public static bool LevelFlips(int side) { return side >= 2; }
+        // The quarter turns, clockwise, that make the signs of the screen
+        // upright with each side up, as the app counts them: none with the
+        // phone standing on the end of the hand.
+        public static int LevelQuarters(int side) { return new[] { 1, 0, 3, 2 }[side]; }
 
-        // What each control of the screen does, by its place as the user sees
-        // it. `UiPress` says which one is being pressed: 0 none, 1 to 5 the
-        // buttons, 6 to 20 the tiles, 21 the slider, 22 the image.
-        public const int ButtonDisp = 0;
-        public const int ButtonMenu = 1;
-        public const int ButtonMode = 2;
-        public const int ButtonSelfie = 3;    // the camera looks out of the screen, or back out of the lens
-        public const int ButtonShutter = 4;
-        // How much the screen shows over the image, by the value of `UiDisp`:
-        // 0 the usual data, 1 the detailed view (histogram, level, grid),
-        // 2 the clean image, 3 nothing, not even the panel. The first button
-        // goes from one to the next. The camera starts in the detailed view.
-        public const int DispLevels = 4;
-        public const int DispDefault = 1;
-        // The quick menu has three pages over the same fifteen tiles; `UiMenu`
-        // is 0 closed, 1 the camera, 2 the phone, 3 the screen. The last tile
-        // of each page goes to the next one. Between them they have every
-        // setting of the menu of VRChat.
-        public const int MenuPages = 3;
-        public const int TilePage = 14;
-        // Page 1: the camera.
-        public const int TileAfMode = 0;
-        public const int TileAfArea = 1;      // the middle of the image, or only its very centre
-        public const int TilePeaking = 2;
-        public const int TileAutoIso = 3;
-        public const int TileTimer = 4;       // self-timer: each press goes to the next time
-        public const int TileTarget = 5;      // 5 to 11: what the slider moves
-        public const int TileSelfie = 12;
-        public const int TileGrid = 13;
-        // Page 2: the phone.
-        public const int TileTripod = 0;      // leaves the phone fixed in the air
-        public const int TileGrip = 1;        // the grip of the controller holds and lets go
-        public const int TileFree = 2;        // taken as it is
-        public const int TileLock = 3;        // the image and the screen stop turning with the phone
-        public const int TileLeft = 4;        // left-handed
-        public const int TileSilent = 5;
-        public const int TileSensor = 6;      // sensor size: each press goes to the next one
-        public const int TileExpMode = 7;     // exposure mode: each press goes to the next one
-        public const int TileMonitor = 8;     // monitor in the desktop window
-        public const int TileVrcOut = 9;      // image in the camera of VRChat
-        // Page 3: the screen.
-        public const int TileInfo = 0;        // exposure data
-        public const int TileFrame = 1;       // focus frame
-        public const int TileSlider = 2;      // the slider
-        public const int TileShutter = 3;     // the shutter button of the screen
-        public const int TileModeBtn = 4;     // the mode button
-        public const int TileQuick = 5;       // the quick menu itself; the menu of VRChat brings it back
-        public const int TileTouch = 6;       // the touch panel itself; the menu of VRChat brings it back
-        public const int TileLang = 7;        // language of the screen
-        public const int TilePower = 8;       // turns the camera off
-        // What the slider moves, by the value of `UiTarget`. Each one has a
-        // tile on page 1, in this order.
-        public static readonly string[] SliderTargets = { "Zoom", "Shutter", "Aperture", "ISO", "EVComp", "Focus", "SceneEV" };
-        public const int TargetTiles = 7;
-        public const int TargetLight = 6;
-        public static int PressButton(int button) { return 1 + button; }
-        public static int PressTile(int tile) { return 1 + Buttons + tile; }
-        public static int PressSlider { get { return 1 + Buttons + Tiles; } }
-        public static int PressTap { get { return PressSlider + 1; } }
+        // ---- What is open on the screen, by the value of `UiOpen` ----
+        // 0 is nothing, 1 to 6 a dial, in this order. The app for phones has the
+        // same numbers (`Knob.open`, in Knobs.kt).
+        public static readonly string[] Dials = { "Zoom", "Shutter", "Aperture", "ISO", "EVComp", "Focus" };
+        public const int OpenZoom = 1, OpenShutter = 2, OpenAperture = 3, OpenIso = 4, OpenBias = 5, OpenFocus = 6;
+        public const int OpenMode = 7;
+        public const int OpenSettings = 8;
+        public const int OpenPhoto = 9;
+        // The values under the image, in the order they are in.
+        public static readonly int[] Values = { OpenShutter, OpenAperture, OpenIso, OpenBias, OpenZoom, OpenFocus };
+        // Of a dial: how many steps it moves in from one end to the other, and
+        // how far apart they are, in dp. The zoom and the focus stop anywhere,
+        // so theirs are a quarter of a notch of the app.
+        public static int DialSteps(string dial)
+        {
+            switch (dial)
+            {
+                case "Zoom": return 240;
+                case "Shutter": return 54;
+                case "Aperture": return 24;
+                case "ISO": return 33;
+                case "EVComp": return 18;
+                case "Focus": return 400;
+                default: return 36;     // the light of the scene
+            }
+        }
+
+        public static float DialGap(string dial) { return dial == "Shutter" ? 16f : dial == "Zoom" || dial == "Focus" ? 3.25f : 13f; }
+
+        // To move without a headset (`UiMove`): 0 there is no need, 1 the
+        // buttons are there, 2 the stick is open. The prop writes 3 to ask the
+        // app to put the camera in front of the avatar.
+        public const int MoveCenter = 3;
+
+        // What the app has to say (`UiSay`): MESSAGES in tools/dev/make-labels.py.
+        public const int Messages = 15;
+
+        // ---- What is near is hidden ----
+        // The cameras draw nothing closer to the lens than this, in meters, by
+        // the value of `Near`: the fingers and the nails that go through the
+        // phone do not get into the photo. They are the same meters whatever
+        // the size of the avatar. The first one is for off: a camera always
+        // needs some distance, and this is the least Unity takes.
+        public static readonly float[] Near = { 0.01f, 0.05f, 0.10f, 0.20f };
+        public const int NearDefault = 1;
 
         // A press lasts at least this long, so that the screen shows it.
         public const float TouchHold = 0.12f;
+        // Held on the image this long, what is there is followed, as in the app.
+        public const float TouchFollow = 0.5f;
+        // How far the pen goes before it is dragging and not touching, in dp.
+        public const float TouchSlop = 10f;
+        // What is dragged moves one step at a time. The animator sees where
+        // the pen is one frame late, so each step waits for longer than that.
+        public const float DragStep = 0.05f;
         // The shot of the button of the screen: long enough to reach the others.
         public const float TouchShoot = 0.3f;
 
@@ -563,7 +601,7 @@ namespace VRCam.EditorTools
         public const float FullTime = 0.15f;    // duration of the shot pulse and of the sound
         public const float TrigHalf = 0.25f;
         public const float TrigHalfRelease = 0.2f;
-        public const float TrigFull = 0.75f;    // the screen draws it: TRIG_FULL in VRCamLCD.shader
+        public const float TrigFull = 0.75f;
         public const float TrigFullRelease = 0.6f;
         // After a touch on the image the focus frame stays lit this long.
         public const float TouchAfHold = 0.4f;

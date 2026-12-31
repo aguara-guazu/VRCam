@@ -1,3 +1,7 @@
+// VRCam, by aguara-guazu and contributors
+// https://github.com/aguara-guazu/VRCam
+// Under the VRCam Prefab License: Assets/VRCam/LICENSE.md. Keep this notice.
+//
 // VRCam: what the passes of VRCamPipeline.shader share.
 //
 // Each pass includes this file. A pass of the capture defines VRCAM_SHOT
@@ -12,6 +16,7 @@
 #include "VRCamMotion.cginc"
 
 float _Shutter, _Aperture, _ISO, _EVComp, _Zoom, _Focus, _SceneEV;
+float _Quarter, _UiOpen, _UiScroll, _TimerLeft;
 float _Mode, _AFMode, _AFArea, _AFX, _AFY, _Peaking, _AutoISO, _Left, _Link, _Page, _Half, _Full, _VRCOut, _TurnLock;
 float _Follow, _Selfie;
 // 1 while the cameras of the capture draw (see the exposure layer of the animator).
