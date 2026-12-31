@@ -331,8 +331,9 @@ impl Worker {
 
     /// The camera goes back to the hand.
     fn end(&mut self) {
-        if self.engine.summary().moving {
-            self.set(&[("Phone", Arg::Bool(false))]);
+        let list = self.engine.leave();
+        if !list.is_empty() {
+            self.set(&list);
         }
         self.tell_share(None);
     }

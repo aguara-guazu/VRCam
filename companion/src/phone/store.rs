@@ -81,6 +81,20 @@ struct File {
     code: Option<CodePlace>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     space: Option<SpacePlace>,
+    #[serde(flatten)]
+    hand: Hand,
+}
+
+/// How some things of the screen of the camera in the game were before the phone
+/// took it, until they are so again.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Hand {
+    /// Whether it could be touched.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub touch: Option<bool>,
+    /// The language it was written in (`Lang`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<i32>,
 }
 
 pub struct Store {
@@ -88,6 +102,7 @@ pub struct Store {
     pub identity: Identity,
     pub code: Option<CodePlace>,
     pub space: Option<SpacePlace>,
+    pub hand: Hand,
 }
 
 fn protect(data: &[u8], back: bool) -> Option<Vec<u8>> {
@@ -117,20 +132,20 @@ impl Store {
         let path = config.map(|c| c.with_file_name(FILE_NAME));
         let kept = path.as_ref().and_then(|p| Store::read(p));
         match kept {
-            Some((identity, code, space)) => Store { path, identity, code, space },
+            Some((identity, file)) => Store { path, identity, code: file.code, space: file.space, hand: file.hand },
             None => {
-                let store = Store { path, identity: Identity::random(), code: None, space: None };
+                let store = Store { path, identity: Identity::random(), code: None, space: None, hand: Hand::default() };
                 store.save();
                 store
             }
         }
     }
 
-    fn read(path: &Path) -> Option<(Identity, Option<CodePlace>, Option<SpacePlace>)> {
+    fn read(path: &Path) -> Option<(Identity, File)> {
         let file: File = serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
         let id = from_base64url(&file.id)?.try_into().ok()?;
         let key = protect(&from_base64url(&file.key)?, true)?.try_into().ok()?;
-        Some((Identity { id, key }, file.code, file.space))
+        Some((Identity { id, key }, file))
     }
 
     /// Whether what was kept could be written. It is not essential: without it
@@ -138,7 +153,7 @@ impl Store {
     pub fn save(&self) -> bool {
         let Some(path) = &self.path else { return false };
         let Some(key) = protect(&self.identity.key, false) else { return false };
-        let file = File { id: base64url(&self.identity.id), key: base64url(&key), code: self.code, space: self.space };
+        let file = File { id: base64url(&self.identity.id), key: base64url(&key), code: self.code, space: self.space, hand: self.hand };
         let Ok(text) = serde_json::to_string_pretty(&file) else { return false };
         if let Some(folder) = path.parent().filter(|folder| !folder.as_os_str().is_empty()) {
             let _ = std::fs::create_dir_all(folder);
@@ -152,6 +167,11 @@ impl Store {
     pub fn forget(&mut self) {
         self.identity = Identity::random();
         self.space = None;
+        self.save();
+    }
+
+    pub fn keep_hand(&mut self, hand: Hand) {
+        self.hand = hand;
         self.save();
     }
 

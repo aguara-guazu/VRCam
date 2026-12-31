@@ -3,6 +3,7 @@
 ; It is not compiled by hand: build.ps1 does it, and passes it this data:
 ;   /DVERSION=0.1.0     version, the one in Cargo.toml
 ;   /DEXE=...           path of the already built vrcam-companion.exe
+;   /DCAMERA=...        path of the already built vrcam_camera.dll
 ;   /DICON=...          path of the icon (assets\vrcam-companion.ico)
 ;   /DOUTFILE=...       path of the installer that is generated
 ;   /DPUBLISHER=...     optional: who publishes the app
@@ -20,7 +21,10 @@
 ;   - adds the Windows firewall rules the app needs, only from the local
 ;     network: for VRChat to find it through OSCQuery (mDNS: UDP 5353), and
 ;     for a phone to connect when it is used as the camera (TCP and UDP
-;     29570). Without them, Windows asks the first time the app is opened.
+;     29570). Without them, Windows asks the first time the app is opened;
+;   - adds the virtual camera, "VRCam", to the cameras of Windows, for OBS and
+;     other programs (vrcam_camera.dll, registered with regsvr32). It shows
+;     something only when it is turned on in the app.
 ; The uninstaller removes all of that. Neither of them touches the user's
 ; configuration (%APPDATA%\VRCam Companion) or photos (Pictures\VRCam).
 
@@ -40,6 +44,9 @@ SetCompressor zlib
 !ifndef EXE
   !error "EXE is missing. The installer is compiled with build.ps1."
 !endif
+!ifndef CAMERA
+  !error "CAMERA is missing. The installer is compiled with build.ps1."
+!endif
 !ifndef ICON
   !error "ICON is missing. The installer is compiled with build.ps1."
 !endif
@@ -49,6 +56,7 @@ SetCompressor zlib
 
 !define APP_NAME "VRCam Companion"
 !define APP_EXE "vrcam-companion.exe"
+!define CAMERA_DLL "vrcam_camera.dll"
 !define UNINSTALLER "uninstall.exe"
 
 ; Names shared with the app. If they change there, they change here: the
@@ -73,8 +81,9 @@ SetCompressor zlib
   ; It does the same steps without asking for permissions or changing the
   ; machine: it installs wherever /D= says, writes to its own key in the
   ; user's registry, leaves the shortcut in the installation folder and,
-  ; instead of netsh, runs the command in the VRCAM_TEST_NETSH environment
-  ; variable. It is not an installer to deliver.
+  ; instead of netsh and regsvr32, runs the commands in the VRCAM_TEST_NETSH
+  ; and VRCAM_TEST_REGSVR32 environment variables. It is not an installer to
+  ; deliver.
   !define LEVEL user
   !define ROOT HKCU
   !define CONTEXT current
@@ -128,6 +137,9 @@ ShowUninstDetails show
 !define MUI_FINISHPAGE_TITLE "$(FinishTitle)"
 !define MUI_FINISHPAGE_TEXT "$(FinishText)"
 !define MUI_FINISHPAGE_TEXT_LARGE
+; A library of the virtual camera that was in use is deleted when Windows
+; restarts, which nobody has to do for that.
+!define MUI_FINISHPAGE_NOREBOOTSUPPORT
 !define MUI_FINISHPAGE_RUN
 !define MUI_FINISHPAGE_RUN_TEXT "$(RunText)"
 !define MUI_FINISHPAGE_RUN_FUNCTION LaunchApp
@@ -151,9 +163,9 @@ LangString WelcomeTitle ${LANG_ENGLISH} "${APP_NAME} ${VERSION} Setup"
 LangString WelcomeTitle ${LANG_SPANISHINTERNATIONAL} "Instalación de ${APP_NAME} ${VERSION}"
 LangString WelcomeTitle ${LANG_JAPANESE} "${APP_NAME} ${VERSION} のセットアップ"
 
-LangString WelcomeText ${LANG_ENGLISH} "This wizard installs ${APP_NAME}, the app that goes with the VRCam camera in VRChat: it saves the photos and makes the controllers vibrate.$\r$\n$\r$\nIt also adds two rules to the Windows firewall, for the local network only: one so that VRChat can find the app on this computer (mDNS: UDP port 5353), and one so that a phone can connect to use it as the camera (port 29570). Without them, Windows asks the first time the app is opened.$\r$\n$\r$\nIf ${APP_NAME} is open, the wizard closes it before copying the files.$\r$\n$\r$\nClick Next to continue."
-LangString WelcomeText ${LANG_SPANISHINTERNATIONAL} "Este asistente instala ${APP_NAME}, la aplicación que acompaña a la cámara VRCam en VRChat: guarda las fotos y hace vibrar los controles.$\r$\n$\r$\nTambién agrega dos reglas al cortafuegos de Windows, solo para la red local: una para que VRChat pueda encontrar la aplicación en este equipo (mDNS: puerto UDP 5353) y otra para que un celular pueda conectarse y usarse como cámara (puerto 29570). Sin ellas, Windows lo pregunta la primera vez que se abre la aplicación.$\r$\n$\r$\nSi ${APP_NAME} está abierta, el asistente la cierra antes de copiar los archivos.$\r$\n$\r$\nHaga clic en Siguiente para continuar."
-LangString WelcomeText ${LANG_JAPANESE} "このウィザードは ${APP_NAME} をインストールします。VRChat のカメラ「VRCam」と一緒に使うアプリで、写真の保存とコントローラーの振動を行います。$\r$\n$\r$\nあわせて、Windows ファイアウォールに規則を 2 つ追加します（どちらもローカル ネットワークからのみ）。VRChat がこのパソコン上のアプリを見つけるための規則（mDNS: UDP ポート 5353）と、スマホをカメラとして接続するための規則（ポート 29570）です。規則がない場合は、アプリの初回起動時に Windows が確認を表示します。$\r$\n$\r$\n${APP_NAME} が起動している場合は、ファイルをコピーする前にウィザードが終了させます。$\r$\n$\r$\n続行するには [次へ] をクリックしてください。"
+LangString WelcomeText ${LANG_ENGLISH} "This wizard installs ${APP_NAME}, the app that goes with the VRCam camera in VRChat: it saves the photos and makes the controllers vibrate.$\r$\n$\r$\nIt also adds two rules to the Windows firewall, for the local network only: one so that VRChat can find the app on this computer (mDNS: UDP port 5353), and one so that a phone can connect to use it as the camera (port 29570). Without them, Windows asks the first time the app is opened.$\r$\n$\r$\nAnd it adds the virtual camera $\"VRCam$\" to this computer, for OBS and other programs.$\r$\n$\r$\nIf ${APP_NAME} is open, the wizard closes it before copying the files.$\r$\n$\r$\nClick Next to continue."
+LangString WelcomeText ${LANG_SPANISHINTERNATIONAL} "Este asistente instala ${APP_NAME}, la aplicación que acompaña a la cámara VRCam en VRChat: guarda las fotos y hace vibrar los controles.$\r$\n$\r$\nTambién agrega dos reglas al cortafuegos de Windows, solo para la red local: una para que VRChat pueda encontrar la aplicación en este equipo (mDNS: puerto UDP 5353) y otra para que un celular pueda conectarse y usarse como cámara (puerto 29570). Sin ellas, Windows lo pregunta la primera vez que se abre la aplicación.$\r$\n$\r$\nY agrega a este equipo la cámara virtual «VRCam», para OBS y otros programas.$\r$\n$\r$\nSi ${APP_NAME} está abierta, el asistente la cierra antes de copiar los archivos.$\r$\n$\r$\nHaga clic en Siguiente para continuar."
+LangString WelcomeText ${LANG_JAPANESE} "このウィザードは ${APP_NAME} をインストールします。VRChat のカメラ「VRCam」と一緒に使うアプリで、写真の保存とコントローラーの振動を行います。$\r$\n$\r$\nあわせて、Windows ファイアウォールに規則を 2 つ追加します（どちらもローカル ネットワークからのみ）。VRChat がこのパソコン上のアプリを見つけるための規則（mDNS: UDP ポート 5353）と、スマホをカメラとして接続するための規則（ポート 29570）です。規則がない場合は、アプリの初回起動時に Windows が確認を表示します。$\r$\n$\r$\nまた、OBS などのアプリで使える仮想カメラ「VRCam」をこのパソコンに追加します。$\r$\n$\r$\n${APP_NAME} が起動している場合は、ファイルをコピーする前にウィザードが終了させます。$\r$\n$\r$\n続行するには [次へ] をクリックしてください。"
 
 LangString FinishTitle ${LANG_ENGLISH} "${APP_NAME} is installed"
 LangString FinishTitle ${LANG_SPANISHINTERNATIONAL} "${APP_NAME} quedó instalada"
@@ -199,6 +211,23 @@ LangString RuleFailedBox ${LANG_JAPANESE} "Windows ファイアウォールの�
 LangString RuleRemoving ${LANG_ENGLISH} "Removing the Windows firewall rules"
 LangString RuleRemoving ${LANG_SPANISHINTERNATIONAL} "Quitando las reglas del cortafuegos de Windows"
 LangString RuleRemoving ${LANG_JAPANESE} "Windows ファイアウォールの規則を削除しています"
+
+LangString CameraAdding ${LANG_ENGLISH} "Adding the virtual camera"
+LangString CameraAdding ${LANG_SPANISHINTERNATIONAL} "Agregando la cámara virtual"
+LangString CameraAdding ${LANG_JAPANESE} "仮想カメラを追加しています"
+
+; $0 is the exit code of regsvr32.
+LangString CameraFailed ${LANG_ENGLISH} "Could not add the virtual camera (regsvr32 returned $0)."
+LangString CameraFailed ${LANG_SPANISHINTERNATIONAL} "No se pudo agregar la cámara virtual (regsvr32 devolvió $0)."
+LangString CameraFailed ${LANG_JAPANESE} "仮想カメラを追加できませんでした（regsvr32 の戻り値: $0）。"
+
+LangString CameraFailedBox ${LANG_ENGLISH} "The virtual camera could not be added.$\r$\n$\r$\nThe app was installed and everything else works. To have the camera in OBS, run this installer again."
+LangString CameraFailedBox ${LANG_SPANISHINTERNATIONAL} "No se pudo agregar la cámara virtual.$\r$\n$\r$\nLa aplicación quedó instalada y lo demás funciona. Para tener la cámara en OBS, ejecute de nuevo este instalador."
+LangString CameraFailedBox ${LANG_JAPANESE} "仮想カメラを追加できませんでした。$\r$\n$\r$\nアプリはインストールされており、ほかの機能は使えます。OBS でカメラを使うには、このインストーラーをもう一度実行してください。"
+
+LangString CameraRemoving ${LANG_ENGLISH} "Removing the virtual camera"
+LangString CameraRemoving ${LANG_SPANISHINTERNATIONAL} "Quitando la cámara virtual"
+LangString CameraRemoving ${LANG_JAPANESE} "仮想カメラを削除しています"
 
 ; Version data of the installer, what Explorer shows.
 VIProductVersion "${VERSION}.0"
@@ -276,6 +305,48 @@ FunctionEnd
 !insertmacro RunNetsh ""
 !insertmacro RunNetsh "un."
 
+; --------------------------------------------------------- Virtual camera
+
+; Runs regsvr32 with the arguments in $R0 and leaves its exit code in $0. The
+; one of 64 bits, as the library: the installer is of 32.
+!macro RunRegsvr32 PREFIX
+Function ${PREFIX}RunRegsvr32
+  !ifdef DEV_TEST
+    ReadEnvStr $R1 "VRCAM_TEST_REGSVR32"
+  !else
+    StrCpy $R1 '"$WINDIR\sysnative\regsvr32.exe"'
+  !endif
+  nsExec::Exec '$R1 $R0'
+  Pop $0
+FunctionEnd
+!macroend
+
+!insertmacro RunRegsvr32 ""
+!insertmacro RunRegsvr32 "un."
+
+; Takes the library away. A program that has the camera open, or had it, does
+; not let it be deleted until it closes, but it can be given another name: that
+; is deleted by the next installation or when Windows restarts.
+!macro RemoveCamera PREFIX
+Function ${PREFIX}RemoveCamera
+  Delete "$INSTDIR\${CAMERA_DLL}.*.old"
+  ClearErrors
+  Delete "$INSTDIR\${CAMERA_DLL}"
+  ${If} ${Errors}
+    StrCpy $2 0
+    ${Do}
+      IntOp $2 $2 + 1
+    ${LoopWhile} ${FileExists} "$INSTDIR\${CAMERA_DLL}.$2.old"
+    Rename "$INSTDIR\${CAMERA_DLL}" "$INSTDIR\${CAMERA_DLL}.$2.old"
+    Delete /REBOOTOK "$INSTDIR\${CAMERA_DLL}.$2.old"
+  ${EndIf}
+  ClearErrors
+FunctionEnd
+!macroend
+
+!insertmacro RemoveCamera ""
+!insertmacro RemoveCamera "un."
+
 ; ----------------------------------------------------------- Installation
 
 Function .onInit
@@ -340,6 +411,16 @@ Function AddFirewallRules
   ${EndIf}
 FunctionEnd
 
+Function AddCamera
+  DetailPrint "$(CameraAdding)"
+  StrCpy $R0 '/s "$INSTDIR\${CAMERA_DLL}"'
+  Call RunRegsvr32
+  ${If} $0 != 0
+    DetailPrint "$(CameraFailed)"
+    MessageBox MB_OK|MB_ICONEXCLAMATION "$(CameraFailedBox)" /SD IDOK
+  ${EndIf}
+FunctionEnd
+
 Function LaunchApp
   ; Through Explorer: that way the app starts as the user of the session and
   ; not with the administrator rights of the installer.
@@ -366,6 +447,11 @@ Section "-Application"
 
   SetOutPath "$INSTDIR"
   File "${EXE}"
+  Call RemoveCamera
+  File "${CAMERA}"
+  ; The license of the app and the ones of what it carries (tools\release\licenses.py).
+  File "LICENSE.txt"
+  File "THIRD-PARTY-NOTICES.txt"
   WriteUninstaller "$INSTDIR\${UNINSTALLER}"
   CreateShortcut "${SHORTCUT}" "$INSTDIR\${APP_EXE}"
 
@@ -398,6 +484,7 @@ Section "-Application"
   WriteRegDWORD ${ROOT} "${UNINSTALL_KEY}" "EstimatedSize" "$0"
 
   Call AddFirewallRules
+  Call AddCamera
 SectionEnd
 
 ; --------------------------------------------------------- Uninstallation
@@ -419,10 +506,17 @@ Section "Uninstall"
   StrCpy $R0 'advfirewall firewall delete rule name="${PHONE_RULE_NAME}"'
   Call un.RunNetsh
 
+  DetailPrint "$(CameraRemoving)"
+  StrCpy $R0 '/s /u "$INSTDIR\${CAMERA_DLL}"'
+  Call un.RunRegsvr32
+  Call un.RemoveCamera
+
   Delete "$INSTDIR\${APP_EXE}"
+  Delete "$INSTDIR\LICENSE.txt"
+  Delete "$INSTDIR\THIRD-PARTY-NOTICES.txt"
   Delete "${SHORTCUT}"
   Delete "$INSTDIR\${UNINSTALLER}"
-  RMDir "$INSTDIR"
+  RMDir /REBOOTOK "$INSTDIR"
   DeleteRegKey ${ROOT} "${UNINSTALL_KEY}"
   DeleteRegKey ${ROOT} "${APP_KEY}"
 

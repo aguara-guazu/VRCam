@@ -121,6 +121,8 @@ pub enum Action {
     ConnectPhone,
     /// No phone that was paired can connect any more.
     ForgetPhones,
+    /// Turns the virtual camera of the PC on or off.
+    ToggleFeed,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -152,6 +154,11 @@ pub struct Snapshot {
     pub phone: Row,
     /// A phone may connect: there is something to forget.
     pub phone_on: bool,
+    /// The virtual camera of the PC.
+    pub feed: Row,
+    pub feed_on: bool,
+    /// Windows has it: the installer adds it.
+    pub feed_there: bool,
     pub log: VecDeque<String>,
 }
 
@@ -166,6 +173,7 @@ impl Snapshot {
             Action::ToggleAutostart => self.autostart.is_some(),
             Action::ConnectPhone => self.fatal.is_none(),
             Action::ForgetPhones => self.fatal.is_none() && self.phone_on,
+            Action::ToggleFeed => self.fatal.is_none() && (self.feed_there || self.feed_on),
         }
     }
 }
@@ -353,5 +361,11 @@ mod tests {
         assert!(snap.enabled(Action::ConnectPhone) && !snap.enabled(Action::ForgetPhones));
         snap.phone_on = true;
         assert!(snap.enabled(Action::ForgetPhones));
+        // Without the camera in Windows there is nothing to turn on, but it can be turned off.
+        assert!(!snap.enabled(Action::ToggleFeed));
+        snap.feed_on = true;
+        assert!(snap.enabled(Action::ToggleFeed));
+        (snap.feed_on, snap.feed_there) = (false, true);
+        assert!(snap.enabled(Action::ToggleFeed));
     }
 }

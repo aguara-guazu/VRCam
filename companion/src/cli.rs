@@ -50,6 +50,9 @@ Commands:
                  look without opening them.
   icon PATH      Writes the app's icon to PATH as an .ico file: the one the
                  executables and the installer carry.
+  camera on|off  Adds the virtual camera built next to this program to the
+                 cameras of this user, or takes it away. For development: the
+                 installer adds it for everyone.
   config [PATH]  Prints the default configuration, commented, or writes it to
                  PATH if the file does not exist yet.
 
@@ -103,6 +106,7 @@ fn cmd_run(mut cfg: Config, cfg_path: Option<PathBuf>, read_now: bool) -> Result
         // A single reading does not justify putting a tab in SteamVR.
         cfg.steamvr.panel = false;
         cfg.phone.enabled = false;
+        cfg.virtual_camera.enabled = false;
         Options { max_captures: Some(1), deadline: Some(Duration::from_secs(90)), read_now: true, config_path: cfg_path }
     } else {
         Options { config_path: cfg_path.or_else(Config::default_path), ..Default::default() }
@@ -317,6 +321,7 @@ fn ui_states() -> [(&'static str, Snapshot, Option<Action>); 5] {
     };
     starting.log.push_back(format!("[{}] VRCam Companion {}", wintime::clock(), env!("CARGO_PKG_VERSION")));
     starting.autostart = Some(false);
+    starting.feed = Row::new(Light::Off, t!("Not on this PC: the installer adds it", "No está en este equipo: la agrega el instalador", "未インストール（インストーラーで追加されます）"));
     let fatal = t!(
         "Could not open a local port for OSC (os error 10055).",
         "No se pudo abrir un puerto local para OSC (os error 10055).",
@@ -329,6 +334,8 @@ fn ui_states() -> [(&'static str, Snapshot, Option<Action>); 5] {
     idle.sensor = Some(t!("Sensor: {}, from the headset", "Sensor: {}, según el visor", "センサー: {}（自動・ヘッドセット）", "2700 × 1800"));
     let mut busy = starting.clone();
     busy.vrchat = Row::new(Light::Bad, t!("Open · OSC port 9001 busy", "Abierto · puerto OSC 9001 ocupado", "起動中 · OSCポート 9001 は使用中"));
+    busy.feed = Row::new(Light::Warn, t!("In use · the VRChat window is minimized", "En uso · la ventana de VRChat está minimizada", "使用中 · VRChatのウィンドウが最小化されています"));
+    (busy.feed_on, busy.feed_there) = (true, true);
     [
         ("sample", ui::sample_snapshot(), Some(Action::OpenFolder)),
         ("idle", idle, Some(Action::ConnectPhone)),
@@ -377,6 +384,28 @@ fn cmd_ui_test(target: Option<&String>) -> Result<(), String> {
     output::write_png(&path, 128, 128, png::ColorType::Rgba, png::BitDepth::Eight, &ui::icon_rgba(128))
         .map_err(|e| format!("{}: {e}", path.display()))?;
     println!("{}", path.display());
+    Ok(())
+}
+
+fn cmd_camera(what: Option<&String>) -> Result<(), String> {
+    use vrcam_camera::{Whose, installed, register, unregister};
+    capture::init_thread();
+    match what.map(String::as_str) {
+        Some("on") => {
+            let library = std::env::current_exe().map_err(|e| e.to_string())?.with_file_name("vrcam_camera.dll");
+            if !library.is_file() {
+                return Err(format!("{} is not there: build the whole workspace", library.display()));
+            }
+            register(&library, Whose::User).map_err(|e| e.to_string())?;
+        }
+        Some("off") => unregister(Whose::User).map_err(|e| e.to_string())?,
+        Some(_) => return Err("usage: camera on|off".into()),
+        None => {}
+    }
+    match installed() {
+        Some(library) => println!("The virtual camera is {}.", library.display()),
+        None => println!("There is no virtual camera."),
+    }
     Ok(())
 }
 
@@ -437,6 +466,9 @@ fn real_main() -> Result<(), String> {
         std::fs::write(path, ui::icon_ico()?).map_err(|e| format!("{path}: {e}"))?;
         println!("{path}");
         return Ok(());
+    }
+    if command == "camera" {
+        return cmd_camera(rest.first());
     }
     capture::init_process();
     let (cfg, cfg_path) = Config::load(cfg_arg.as_deref())?;

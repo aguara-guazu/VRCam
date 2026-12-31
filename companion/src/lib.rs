@@ -19,6 +19,7 @@ pub mod config;
 pub mod demo;
 pub mod dng;
 pub mod dns;
+pub mod feed;
 pub mod gui;
 pub mod i18n;
 pub mod nominal;

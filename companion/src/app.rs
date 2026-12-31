@@ -12,6 +12,7 @@ use crate::capture::{self, WindowCapture};
 use crate::channel::{Channel, Via};
 use crate::config::{self, Config, OscMode, Route};
 use crate::dng::Metadata;
+use crate::feed::{self, Feed};
 use crate::osc::{Arg, Message};
 use crate::output::{self, Folders, Saved};
 use crate::phone::{self, Input, Known, Share};
@@ -28,6 +29,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant, SystemTime};
+use vrcam_camera::shared::State;
 
 pub const PARAM_PREFIX: &str = "/avatar/parameters/VRCam/";
 const ADDR_AVATAR_CHANGE: &str = "/avatar/change";
@@ -234,6 +236,13 @@ pub struct App {
     phone_problem: Option<String>,
     /// When to try again to open the link, if it could not be.
     phone_retry: Option<Instant>,
+    /// The virtual camera of the PC, if it is on.
+    feed: Option<Feed>,
+    feed_problem: Option<String>,
+    /// Windows has it.
+    feed_there: bool,
+    /// The desktop view of the prop, which it needs.
+    view: feed::View,
     /// Where the devices of SteamVR are, for that link.
     poses: vr::Poses,
     /// What the prop reported, for whoever connects later.
@@ -326,6 +335,10 @@ impl App {
             phone: None,
             phone_problem: None,
             phone_retry: None,
+            feed: None,
+            feed_problem: None,
+            feed_there: vrcam_camera::installed().is_some(),
+            view: feed::View::default(),
             poses: vr::Poses::default(),
             params: BTreeMap::new(),
             target: None,
@@ -636,6 +649,7 @@ impl App {
                 Action::HapticTest => self.haptic_test(),
                 Action::ConnectPhone => self.connect_phone(),
                 Action::ForgetPhones => self.forget_phones(),
+                Action::ToggleFeed => self.toggle_feed(),
                 // Opening folders and files, choosing the RAW folder and start
                 // with Windows are handled by the interface.
                 Action::OpenFolder | Action::OpenRaws | Action::ChooseRaws | Action::OpenLast | Action::ToggleAutostart => {}
@@ -748,6 +762,90 @@ impl App {
         }
     }
 
+    /// The PC has one more camera, which shows what the one of the avatar sees.
+    fn start_feed(&mut self) {
+        match Feed::start(&self.cfg.capture.window_class, &self.cfg.capture.window_title) {
+            Ok(feed) => {
+                self.feed = Some(feed);
+                self.feed_problem = None;
+            }
+            Err(e) => {
+                let problem = e.message();
+                log(&t!("Virtual camera: {problem}", "Cámara virtual: {problem}", "仮想カメラ: {problem}"));
+                self.feed_problem = Some(problem);
+            }
+        }
+    }
+
+    fn toggle_feed(&mut self) {
+        let on = self.feed.is_none();
+        if on {
+            self.start_feed();
+            if self.feed.is_none() {
+                return;
+            }
+            log(ts!(
+                "Virtual camera on: in OBS, add a video capture device and choose \"VRCam\".",
+                "Cámara virtual activada: en OBS, agregue un dispositivo de captura de video y elija «VRCam».",
+                "仮想カメラをオンにしました。OBSで「映像キャプチャデバイス」を追加し、「VRCam」を選んでください。"
+            ));
+        } else {
+            self.feed = None;
+            log(ts!("Virtual camera off.", "Cámara virtual desactivada.", "仮想カメラをオフにしました。"));
+        }
+        self.cfg.virtual_camera.enabled = on;
+        let Some(path) = &self.opts.config_path else { return };
+        if let Err(e) = Config::set_virtual_camera(path, on) {
+            log(&t!(
+                "The choice about the virtual camera could not be saved ({e}); it applies until the app is closed.",
+                "No se pudo guardar la elección sobre la cámara virtual ({e}); vale hasta cerrar la aplicación.",
+                "仮想カメラの設定を保存できませんでした ({e})。アプリを終了するまでの間だけ有効です。"
+            ));
+        }
+    }
+
+    /// Tells the virtual camera how the prop is, and asks the prop for its
+    /// desktop view while some program looks.
+    fn tick_feed(&mut self, now: Instant) {
+        let said = |name: &str| self.params.get(name).and_then(Arg::as_bool);
+        let phone = said("Phone") == Some(true);
+        // A prop that did not say whether it is on may be.
+        let camera = said("On").or(self.camera_seen.then_some(true));
+        let watched = self.feed.as_ref().is_some_and(Feed::watched);
+        if let Some(on) = self.view.wanted(now, watched, camera == Some(true) && !phone) {
+            self.send("Monitor", Arg::Bool(on));
+        }
+        let view = self.view.on();
+        if let Some(feed) = &mut self.feed {
+            feed.game(feed::Game { camera, phone, view });
+        }
+    }
+
+    fn feed_row(&self) -> Row {
+        let Some(feed) = &self.feed else {
+            return match &self.feed_problem {
+                Some(problem) => Row::new(Light::Bad, problem.clone()),
+                None if self.feed_there => Row::new(Light::Off, ts!("Not in use", "Sin usar", "未使用")),
+                None => Row::new(Light::Off, ts!("Not on this PC: the installer adds it", "No está en este equipo: la agrega el instalador", "未インストール（インストーラーで追加されます）")),
+            };
+        };
+        if !self.feed_there {
+            return Row::new(Light::Warn, ts!("Not on this PC: the installer adds it", "No está en este equipo: la agrega el instalador", "未インストール（インストーラーで追加されます）"));
+        }
+        if !feed.watched() {
+            return Row::new(Light::Good, ts!("Ready · choose \"VRCam\" in OBS", "Lista · elija «VRCam» en OBS", "準備完了 · OBSで「VRCam」を選択"));
+        }
+        let missing = match feed.state() {
+            State::Picture => return Row::new(Light::Good, ts!("In use by another program", "En uso por otro programa", "ほかのアプリで使用中")),
+            State::NoGame => ts!("In use · VRChat is not open", "En uso · VRChat no está abierto", "使用中 · VRChatが起動していません"),
+            State::Minimized => ts!("In use · the VRChat window is minimized", "En uso · la ventana de VRChat está minimizada", "使用中 · VRChatのウィンドウが最小化されています"),
+            State::ViewOff => ts!("In use · the desktop view is off", "En uso · la vista en PC está apagada", "使用中 · デスクトップ表示がオフです"),
+            State::CameraOff => ts!("In use · the camera is off", "En uso · la cámara está apagada", "使用中 · カメラの電源がオフです"),
+            State::Starting | State::Closed => ts!("In use · starting", "En uso · iniciando", "使用中 · 開始しています"),
+        };
+        Row::new(Light::Warn, missing)
+    }
+
     fn phone_row(&self) -> Row {
         let Some(phone) = &self.phone else {
             return match &self.phone_problem {
@@ -812,6 +910,7 @@ impl App {
                 self.sensor_menu = None;
             }
             self.window_seen = seen;
+            self.feed_there = vrcam_camera::installed().is_some();
         }
         let trouble = self.osc.trouble();
         let vrchat = match (self.window_seen, self.osc_seen) {
@@ -875,6 +974,7 @@ impl App {
             self.tell_phone(Input::Reading(Some(activity.as_ref().and_then(|a| a.progress).unwrap_or(0.0) as f64)));
         }
         let (phone, phone_on) = (self.phone_row(), self.phone.is_some());
+        let (feed, feed_on, feed_there) = (self.feed_row(), self.feed.is_some(), self.feed_there);
         let sensor = self.sensor_text();
         let (saved, failed) = (self.saved.len() as u32, self.failures);
         self.status.update(|s| {
@@ -888,6 +988,9 @@ impl App {
             s.failed = failed;
             s.phone = phone;
             s.phone_on = phone_on;
+            s.feed = feed;
+            s.feed_on = feed_on;
+            s.feed_there = feed_there;
         });
     }
 
@@ -900,6 +1003,9 @@ impl App {
             return;
         }
         self.tell_phone(Input::Param(name.to_owned(), value.clone()));
+        if let ("Monitor", Some(on)) = (name, value.as_bool()) {
+            self.view.reported(on);
+        }
         self.params.insert(name.to_owned(), value.clone());
     }
 
@@ -914,6 +1020,10 @@ impl App {
             self.camera_on = None;
             self.sensor_menu = None;
             self.params.clear();
+            self.view.avatar(match m.args.first() {
+                Some(Arg::Str(id)) => id,
+                _ => "",
+            });
             self.tell_phone(Input::Avatar);
             self.send_link(true);
             // The new avatar may bring the prop in a different state.
@@ -1368,6 +1478,9 @@ impl App {
         if self.cfg.phone.enabled {
             self.start_phone();
         }
+        if self.cfg.virtual_camera.enabled {
+            self.start_feed();
+        }
         if self.opts.read_now {
             self.start_reading(true);
         }
@@ -1409,6 +1522,7 @@ impl App {
             self.tick_vr(now);
             self.tick_sensor(now);
             self.handle_requests();
+            self.tick_feed(now);
             if self.phone_retry.is_some_and(|at| now >= at) {
                 self.start_phone();
             }
@@ -1430,6 +1544,9 @@ impl App {
         };
         // The camera goes back to the hand.
         self.phone = None;
+        // And the window, to the game.
+        self.feed = None;
+        self.tick_feed(Instant::now());
         // Leaves the prop at rest and waits for the saves in progress.
         self.send("Page", Arg::Float(0.0));
         self.send("Link", Arg::Bool(false));

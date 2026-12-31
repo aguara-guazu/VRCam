@@ -1,11 +1,12 @@
 # VRCam Companion
 
-Windows app that accompanies the **VRCam** prop of VRChat. It does four things an avatar cannot do on its own:
+Windows app that accompanies the **VRCam** prop of VRChat. It does five things an avatar cannot do on its own:
 
 - **It saves the photos** of the prop as 16-bit linear DNG, with a depth map, exposure data and the world where they were taken.
 - **It makes the controller vibrate** when focusing and when shooting.
 - **It chooses the sensor size** of the prop from the resolution SteamVR renders each eye with.
 - **It lets an Android phone be the camera**: where the phone is in the room, the camera is in the world, and what the camera sees is on the screen of the phone. The app of the phone is in [`android/`](../android/README.md).
+- **It shows what the camera sees as one more camera of the PC**, for OBS and any other program that uses cameras.
 
 It stays open while playing and can be looked at in two ways:
 
@@ -16,7 +17,7 @@ It does not modify the game or read its memory. It uses five paths: OSC, OSCQuer
 
 This file is the reference for whoever builds or maintains the app, in English. The guide for whoever uses it is in [English](../Assets/VRCam/README.md), [Spanish](../Assets/VRCam/README.es.md) and [Japanese](../Assets/VRCam/README.ja.md).
 
-> Status: it builds without warnings and passes its tests on this computer: 150 automatic tests, an end-to-end self-test without VRChat, the window reading photos from a simulated prop, the OSCQuery connection against a simulated VRChat, the tab against a simulated SteamVR, the link with the phone against a simulated game, and the installer in its test variant. The real installer has been run on the author's computer, and the app has been used with VRChat since. The "Unverified" section was written before that and has not been gone through entry by entry: an entry there may already be settled.
+> Status: it builds without warnings and passes its tests on this computer: 169 automatic tests, an end-to-end self-test without VRChat, the window reading photos from a simulated prop, the virtual camera in OBS with a simulated game, the OSCQuery connection against a simulated VRChat, the tab against a simulated SteamVR, the link with the phone against a simulated game, and the installer in its test variant. The real installer has been run on the author's computer, and the app has been used with VRChat since. The "Unverified" section was written before that and has not been gone through entry by entry: an entry there may already be settled.
 
 ## Requirements
 
@@ -49,7 +50,7 @@ powershell -File installer\build.ps1 -Publisher "WHO PUBLISHES THE APP"
 It builds the release version and assembles `installer\dist\VRCamCompanion-Setup-<version>.exe` with [NSIS](https://nsis.sourceforge.io/Main_Page) 3. At the end it prints the SHA-256 of the installer.
 
 - `-Publisher` is who publishes the app: it appears in the list of installed apps and in the installer's data. **It is not decided yet**; without it, those fields are left empty.
-- `-SkipBuild` uses the executable already in `target\release`.
+- `-SkipBuild` uses the executable and the library of the virtual camera already in `target\release`.
 - `-DevTest` builds the test variant, `…-devtest.exe` (see [`tools/dev/README.md`](../tools/dev/README.md)). It is not for delivery.
 - If PowerShell does not allow running scripts because of its execution policy ([about_Execution_Policies](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_execution_policies)), one can be given for that single run: `powershell -ExecutionPolicy Bypass -File installer\build.ps1`.
 
@@ -62,16 +63,17 @@ About the NSIS license: its [license page](https://nsis.sourceforge.io/License) 
 Run `VRCamCompanion-Setup-<version>.exe`. It asks for administrator rights and does this:
 
 - **It asks for the language first**: English, Español or 日本語. The installer continues in that language and leaves it as the language of the app (see "Language").
-- It copies the app to `C:\Program Files\VRCam Companion` (the folder can be changed) and creates its shortcut in the Start menu.
+- It copies the app to `C:\Program Files\VRCam Companion` (the folder can be changed) and creates its shortcut in the Start menu. Its license and the ones of the libraries it carries go with it (`LICENSE.txt` and `THIRD-PARTY-NOTICES.txt`, which [`tools/release/licenses.py`](../tools/release/licenses.py) writes).
 - It records it in the Windows list of installed apps, with its uninstaller.
 - **It adds the Windows firewall rules** the app needs so that VRChat and a phone can find it. The details are below.
-- If the app is open (an update), it asks it to close before replacing it. An update goes to the same folder as the previous installation.
+- **It adds the virtual camera** to the ones of Windows: `vrcam_camera.dll`, next to the app, registered with `regsvr32` for every user. It shows nothing until it is turned on in the app. If it cannot be added, the installation finishes anyway and says so.
+- If the app is open (an update), it asks it to close before replacing it. An update goes to the same folder as the previous installation. A program that has the virtual camera open, such as OBS, does not have to be closed: it goes on with the library it had until it is opened again.
 
 When it finishes it offers to open the app. It opens it through Explorer, so that it starts with the user of the session and not with the administrator rights of the installer.
 
 **The firewall rules** only allow inbound traffic to `vrcam-companion.exe` from the local network (`LocalSubnet`), in every profile: `VRCam Companion (mDNS)`, over UDP to port 5353, so that VRChat finds the app; and `VRCam Companion (phone)`, over TCP and UDP to port 29570, for the phone. The port of the phone is closed while no phone may connect, whatever the rule says. If another port is chosen in the configuration, its rule has to be added by hand. The installer creates them with [`netsh advfirewall firewall add rule`](https://learn.microsoft.com/en-us/troubleshoot/windows-server/networking/netsh-advfirewall-firewall-control-firewall-behavior). The scope is the one that, on this computer, the "mDNS (UDP-In)" rule that comes with Windows has for the private and public profiles (queried with `Get-NetFirewallRule`). The descriptions of the rules are in English whatever the language of the installation. If one cannot be added, the installation finishes anyway and says so: in that case Windows asks the first time the app is opened.
 
-**The uninstaller** (Windows Settings → Installed apps, or `uninstall.exe` in the app's folder) closes the app if it is open and removes the program, the shortcut, the firewall rules, the language record and the start with Windows entry that points to that installation. **It touches neither the configuration nor the photos.** The start entry it removes is that of the user who uninstalls: if another user of the computer had enabled it, it is left pointing to a program that no longer exists until that user disables it from Windows.
+**The uninstaller** (Windows Settings → Installed apps, or `uninstall.exe` in the app's folder) closes the app if it is open and removes the program, the shortcut, the virtual camera, the firewall rules, the language record and the start with Windows entry that points to that installation. **It touches neither the configuration nor the photos.** The start entry it removes is that of the user who uninstalls: if another user of the computer had enabled it, it is left pointing to a program that no longer exists until that user disables it from Windows.
 
 Command line options. `/S` and `/D` are those of NSIS ([documentation](https://nsis.sourceforge.io/Docs/Chapter3.html)); `/LANG` is this installer's own:
 
@@ -91,7 +93,7 @@ A silent installation without `/LANG` keeps the language of the previous install
 
 The way to avoid both warnings is to sign the installer and the executable with a code signing certificate, which has to be bought and renewed. It is a pending decision; meanwhile it is worth telling the buyer that the warning is to be expected and publishing the SHA-256 of the installer next to the download.
 
-**Without the installer.** `vrcam-companion.exe` also works on its own, copied to any folder. In that case nobody adds the firewall rules, and the first time Windows may ask whether the app is allowed to communicate over the network: it has to be allowed on private networks. Its language is the one of Windows, until another one is chosen from the tray icon.
+**Without the installer.** `vrcam-companion.exe` also works on its own, copied to any folder. In that case there is no virtual camera and nobody adds the firewall rules, and the first time Windows may ask whether the app is allowed to communicate over the network: it has to be allowed on private networks. Its language is the one of Windows, until another one is chosen from the tray icon.
 
 ## Use
 
@@ -157,6 +159,24 @@ What is worth knowing:
 
 How it works inside is in [`docs/phone-link.md`](../docs/phone-link.md).
 
+### The virtual camera
+
+What the camera sees, in OBS or in any other program that uses cameras: a stream, a recording, a call.
+
+1. *Turn on*, in the row *Virtual camera* of the window, or *Virtual camera for OBS* in the menu of the tray icon. It is remembered.
+2. In OBS: *Sources → + → Video Capture Device*, and *VRCam* as the device.
+3. The camera of the avatar has to be on. While some program uses the virtual camera, the app turns on the *Desktop view* of the prop by itself, and turns it off when nobody does. If it is turned off by hand meanwhile, that is respected.
+
+What is worth knowing:
+
+- **The window of VRChat cannot be minimized**: the picture comes from there. It can be behind other windows, OBS included. That window shows what the camera sees and not the game; the headset does not change.
+- With a phone as the camera it works the same, and the picture has the detail of the one of the phone: at most 1080 × 720, enlarged. With the camera in the hand of the avatar it is as large as it fits in the window of VRChat.
+- The picture is 1620 × 1080 at 60 a second, 3:2 as the photos. A camera held standing up is seen upright, in the middle. A selfie is not mirrored, as in the photos.
+- While a photo is read from the window, the last picture stays.
+- When there is nothing to show, the picture says why: VRChat is closed or minimized, or the camera is off.
+- Nothing is captured while no program uses it.
+- **Only programs of 64 bits have it**, as OBS is, and not the ones that only look for cameras through Media Foundation, such as the Camera app of Windows: it is a DirectShow camera. That is what OBS uses for its own ([source](https://github.com/obsproject/obs-studio/tree/master/plugins/win-dshow/virtualcam-module)), and what works on Windows 10 too: the newer way, [`MFCreateVirtualCamera`](https://learn.microsoft.com/en-us/windows/win32/api/mfvirtualcamera/nf-mfvirtualcamera-mfcreatevirtualcamera), needs Windows 11.
+
 ### The window
 
 - **Status**: three indicators.
@@ -167,6 +187,7 @@ How it works inside is in [`docs/phone-link.md`](../docs/phone-link.md).
 - **Buttons**: *Photo folder* (opens the one of the developed photos), *Open last photo*, *Read held photo* (reads again the photo the prop keeps, in case a readout failed) and *Test haptics*.
 - **RAW folder**: the folder in use, with *Open* and *Change…*.
 - **Phone as camera**: whether a phone is connected and what it is doing, with *Connect phone…* and *Forget*.
+- **Virtual camera**: whether it is on, whether some program is using it and, if it shows nothing, why. With *Turn on* and *Turn off*.
 - **Start with Windows**: checkbox at the top right. See below.
 - **Log**: the last lines of activity.
 
@@ -179,7 +200,7 @@ The camera shows as detected when some `VRCam/...` parameter of the avatar arriv
 - To close it completely: right click on the tray icon → *Quit*.
 - With `close_to_tray = false` in the configuration, the X closes the app.
 
-The menu of the tray icon also has *Open photo folder*, *Open RAW folder*, *Choose RAW folder…*, *Connect phone as camera…*, *Start with Windows*, *Language* and *Open configuration*.
+The menu of the tray icon also has *Open photo folder*, *Open RAW folder*, *Choose RAW folder…*, *Connect phone as camera…*, *Virtual camera for OBS*, *Start with Windows*, *Language* and *Open configuration*.
 
 ### Start with Windows
 
@@ -245,6 +266,7 @@ Main keys:
 - `[phone] share_to`: `IP:port` of another program that wants to know where the phone is, over OSC. Empty means nobody (default).
 - `[phone] share_as`: `"vmt"` for Virtual Motion Tracker (default) or `"pose"`: `/vrcam/phone/pose` with the place and the rotation, in Unity's axes.
 - `[phone] share_index`: number of the tracker in Virtual Motion Tracker, from 0 to 57 (default, 0).
+- `[virtual_camera] enabled`: whether the PC has the virtual camera. The button of the window turns it on and off (default, no).
 
 The app connects to SteamVR as long as it is needed for the haptics, the tab, the automatic sensor or a phone. With `[haptics] enabled = false`, `[steamvr] panel = false`, `[sensor] auto = false` and no phone it does not connect.
 
@@ -344,6 +366,8 @@ The first thing is the log of the window: it says which way the messages arrive,
 | The phone is connected and says that the avatar does not answer | The avatar has no VRCam, or one from before phone mode; or the camera is off; or OSC is disabled in VRChat. With a prop that was just updated, *Reset Config* (see above) |
 | The camera is not where the phone is | Place the phone again, with the controller. If it happens after centering the headset, that is what it is for |
 | The image of the phone arrives late or looks coarse | The Wi-Fi: the 5 or 6 GHz band, near the access point, with the computer connected by cable. The app of the phone shows the delay |
+| There is no *VRCam* camera in OBS | OBS looks for cameras when its list is opened: open it again. If the row *Virtual camera* says that it is not on this PC, run the installer |
+| OBS shows a gray card, or the camera without a picture | The card says what is missing. With OBS open since before an update, close it and open it again |
 | I closed the window and the app is still open | That is intended: it stays in the tray. *Quit* is in the menu of the icon |
 | The app is in another language | Right click on the tray icon → *Language*. A language chosen there wins over the installer's |
 | Japanese shows as boxes | Yu Gothic UI is missing on that Windows. It was not seen here; see "Language" |
@@ -363,20 +387,25 @@ Everything that follows is implemented and tested outside the game, but depends 
 **The phone**
 
 - *Settled on 2026-12-29: the prop in phone mode inside VRChat, with a virtual headset. The figures are in [`docs/phone-link.md`](../docs/phone-link.md#inside-vrchat).* An avatar with a VRCam from before phone mode was tried there too: it takes photos as always, also with a phone connected, and the phone says that the prop has to be updated.
-- **A real phone.** The app was used in the emulator of Android, connected to the app and to the simulated game; how exactly the engine follows a phone was measured with recordings of real ones (see [`slam/README.md`](../slam/README.md)).
+- **Other phones.** With a Galaxy S20 FE it has been used inside VRChat. Before that, the app was used in the emulator of Android, connected to the app and to the simulated game; how exactly the engine follows a phone was measured with recordings of real ones (see [`slam/README.md`](../slam/README.md)).
 - The calibration with a headset and a controller that somebody holds. With the real SteamVR and a virtual headset, whose driver says where everything is (`tools/vr-puppet`), it worked from beginning to end: learning the room, placing the phone with the controller, keeping its place when the headset was centered again (30 degrees and half a meter) and while the headset slept, and opening the app another time.
 - That Virtual Motion Tracker takes what is sent to it: the messages follow its documentation.
 
+**The virtual camera**
+
+- With OBS 33.1 and the simulated game it is listed, opens at 1620 × 1080 and 60 pictures a second, and what it records is what the camera sees. With VRChat itself, not yet.
+- Other programs than OBS.
+
 **SteamVR**
 
-With the real one and a virtual headset, the tab appears in the dashboard, the right way up; the pointer hits the buttons; the image of 1080 × 906 is accepted (if another version rejects it, the log says so and the 720 × 604 one is used), and the controller vibrates with a shot, also while VRChat has the focus, and with the haptics test. The app stays open when SteamVR closes, and connects again when it is opened anew. What is left:
+With the real one and a virtual headset, the tab appears in the dashboard, the right way up; the pointer hits the buttons; the image of 1080 × 906 it had then is accepted, and now it is 1080 × 954 (if another version rejects it, the log says so and the 720 × 636 one is used), and the controller vibrates with a shot, also while VRChat has the focus, and with the haptics test. The app stays open when SteamVR closes, and connects again when it is opened anew. What is left:
 
 - The same with a real headset and its controllers.
 - That `GetRecommendedRenderTargetSize` reflects the resolution multiplier SteamVR allows to set per application. `openvr.h` only documents the general settings (`supersampleScale`, `supersampleManualOverride`); if that of VRChat is not reflected, the automatic sensor follows the general resolution and the menu of the prop is left to correct it.
 
 **Windows**
 
-- **The real installer.** Its logic was tested with the test variant (installing, updating and uninstalling with the app open, the exact commands `netsh` receives, the language it records), but the copy to "Program Files", the list of installed apps and the real firewall rule need administrator rights and were not run.
+- **The real installer.** Its logic was tested with the test variant (installing, updating and uninstalling with the app open, the exact commands `netsh` and `regsvr32` receive, the language it records), but the copy to "Program Files", the list of installed apps and the real firewall rule need administrator rights and were not run.
 - **The installer in each language.** A silent installation shows no pages, so nobody has seen yet the language dialog or whether the texts of the welcome and finish pages fit in Spanish and Japanese.
 - That the installer's rule is enough for Windows not to show the firewall prompt and for VRChat to find the app. The `LocalSubnet` scope is that of the mDNS rule of Windows, but it was not tested with the game. If it were not enough, the app moves to the fixed port.
 - The firewall prompt with the loose executable and the effect of a block rule on mDNS inside the same PC. The automatic tests use only `127.0.0.1` so as not to trigger the prompt.
@@ -406,6 +435,7 @@ With the real one and a virtual headset, the tab appears in the dashboard, the r
 | `osc-monitor` | Shows the OSC messages of the prop (`--all`: every message) and the values read through OSCQuery |
 | `ui-test [FOLDER]` | Saves images of the interface in several states and in the three languages, and measures how long it takes to draw |
 | `icon PATH` | Writes the app's icon as an `.ico` file: the one the executables and the installer carry |
+| `camera on\|off` | Adds the virtual camera that was built next to the program to the ones of this user, without administrator rights, or takes it away. Alone, says which one there is |
 | `config [PATH]` | Prints the default configuration, commented, or writes it to `PATH` if the file does not exist yet |
 
 Common option: `--config PATH`.
@@ -414,7 +444,7 @@ Common option: `--config PATH`.
 
 ## Code structure
 
-A library (`src/lib.rs`) and two minimal executables (`src/bin/gui.rs`, `src/bin/cli.rs`). Outside `src`: `build.rs` (embeds the icon and the version data), `assets\vrcam-companion.ico` (the icon, generated) and `installer\` (the NSIS script and the one that builds it).
+A library (`src/lib.rs`), two minimal executables (`src/bin/gui.rs`, `src/bin/cli.rs`) and the library other programs load to have the virtual camera (`camera/`). Outside `src`: `build.rs` (embeds the icon and the version data), `assets\vrcam-companion.ico` (the icon, generated) and `installer\` (the NSIS script and the one that builds it).
 
 | File | Content |
 | --- | --- |
@@ -428,6 +458,8 @@ A library (`src/lib.rs`) and two minimal executables (`src/bin/gui.rs`, `src/bin
 | `sensor.rs` | Sensor sizes and choice from the headset. A test compares them with `Assets/VRCam/Editor/VRCamSpec.cs` |
 | `status.rs` | State shared between the main loop and the interface |
 | `phone/` | The phone as the camera: `net` and `secure`, the link; `wire`, its messages; `engine`, what happens with each thing that arrives; `align` and `calibrate`, how the spaces are joined; `strip`, what the game says of each frame (**it has to match `Assets/VRCam/Shaders/VRCamPhone.cginc`**); `stream`, `encoder` and `flow`, the image; `qr`, the codes on the monitor; `store`, what is kept; `sim`, the simulated game |
+| `feed.rs` | What the virtual camera shows: takes it from the window, turns it upright with the graphics card and leaves it in the shared memory. And when the desktop view of the prop is turned on |
+| `camera/` | The virtual camera, `vrcam_camera.dll`. `shared`, the memory between the app and the programs; `picture`, the formats and the cards that say what is missing; `camera`, the DirectShow filter; `lib`, what Windows calls and how it is registered |
 | `ui.rs` | Drawing of the interface on an image, the same for the window and the tab |
 | `vr.rs` | OpenVR: haptics, dashboard tab and resolution per eye |
 | `protocol.rs` | Format of the pages. **It has to match `Assets/VRCam/Shaders/VRCamProtocol.cginc`** |
@@ -439,4 +471,4 @@ A library (`src/lib.rs`) and two minimal executables (`src/bin/gui.rs`, `src/bin
 
 A text the buyer sees is written with `t!(english, spanish, japanese, …)` or `ts!(…)`, so the three versions sit together and a missing one does not compile. The layout of the interface is fixed: a new text has to be looked at in the three languages with `ui-test`.
 
-Tests: `cargo test` and `cargo run --bin vrcam-companion-cli -- selftest`. The self-test also changes the RAW folder between two photos and checks where each file ended up. The tests of the window, of OSCQuery, of the tab and of the installer, without VRChat or a headset, are described in [`tools/dev/README.md`](../tools/dev/README.md).
+Tests: `cargo test`, `cargo test --lib -- --ignored another_program` (the virtual camera from the window of a simulated game, for some seconds) and `cargo run --bin vrcam-companion-cli -- selftest`. The self-test also changes the RAW folder between two photos and checks where each file ended up. The tests of the window, of OSCQuery, of the tab and of the installer, without VRChat or a headset, are described in [`tools/dev/README.md`](../tools/dev/README.md).

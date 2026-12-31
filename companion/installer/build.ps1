@@ -5,7 +5,8 @@ Builds VRCam Companion and its installer.
 .DESCRIPTION
 Builds the release version with cargo and generates with NSIS the installer
 dist\VRCamCompanion-Setup-<version>.exe, which installs the app in English,
-Spanish or Japanese and adds the Windows firewall rules it needs.
+Spanish or Japanese, adds the Windows firewall rules it needs and the virtual
+camera (vrcam_camera.dll, which the same build leaves).
 
 Looks for makensis.exe in this order: the MAKENSIS environment variable, the
 PATH, the usual NSIS installation and the .tools folder of this directory.
@@ -15,7 +16,8 @@ Who publishes the app. It appears in the list of installed programs and in
 the installer's data. Without it, those fields are left empty.
 
 .PARAMETER SkipBuild
-Does not build again: uses the executable already in target\release.
+Does not build again: uses the executable and the library already in
+target\release.
 
 .PARAMETER DevTest
 Builds the test variant of the installer, the one tools\dev\installer_test.py
@@ -66,8 +68,9 @@ if (-not $SkipBuild) {
 }
 
 $exe = Join-Path $companion "target\release\vrcam-companion.exe"
+$camera = Join-Path $companion "target\release\vrcam_camera.dll"
 $icon = Join-Path $companion "assets\vrcam-companion.ico"
-foreach ($needed in @($exe, $icon)) {
+foreach ($needed in @($exe, $camera, $icon)) {
     if (-not (Test-Path -LiteralPath $needed -PathType Leaf)) { throw "$needed is missing." }
 }
 
@@ -76,7 +79,7 @@ New-Item -ItemType Directory -Force -Path $dist | Out-Null
 $name = if ($DevTest) { "VRCamCompanion-Setup-$version-devtest.exe" } else { "VRCamCompanion-Setup-$version.exe" }
 $output = Join-Path $dist $name
 
-$arguments = @("/INPUTCHARSET", "UTF8", "/V2", "/DVERSION=$version", "/DEXE=$exe", "/DICON=$icon", "/DOUTFILE=$output")
+$arguments = @("/INPUTCHARSET", "UTF8", "/V2", "/DVERSION=$version", "/DEXE=$exe", "/DCAMERA=$camera", "/DICON=$icon", "/DOUTFILE=$output")
 if ($Publisher) { $arguments += "/DPUBLISHER=$Publisher" }
 if ($DevTest) { $arguments += "/DDEV_TEST=1" }
 $arguments += Join-Path $installer "vrcam-companion.nsi"

@@ -125,6 +125,11 @@ share_to = ""
 share_as = "vmt"
 # Number of the tracker in Virtual Motion Tracker, from 0 to 57.
 share_index = 0
+
+[virtual_camera]
+# Shows what the camera sees as one more camera of this PC, "VRCam", for OBS and
+# other programs that use cameras. The button of the window turns it on and off.
+enabled = false
 "#;
 
 pub const TEMPLATE_ES: &str = r#"# VRCam Companion — configuración. Todas las claves son opcionales.
@@ -233,6 +238,11 @@ share_to = ""
 share_as = "vmt"
 # Número del rastreador en Virtual Motion Tracker, de 0 a 57.
 share_index = 0
+
+[virtual_camera]
+# Muestra lo que ve la cámara como una cámara más de este equipo, «VRCam», para
+# OBS y otros programas que usan cámaras. Se activa con el botón de la ventana.
+enabled = false
 "#;
 
 pub const TEMPLATE_JA: &str = r#"# VRCam Companion — 設定ファイル。すべての項目は省略できます。
@@ -341,6 +351,11 @@ share_to = ""
 share_as = "vmt"
 # Virtual Motion Tracker でのトラッカー番号（0 ～ 57）。
 share_index = 0
+
+[virtual_camera]
+# カメラの映像を、このパソコンのカメラ「VRCam」として OBS などのアプリで使える
+# ようにします。ウィンドウのボタンで切り替えられます。
+enabled = false
 "#;
 
 /// The template in that language.
@@ -543,6 +558,12 @@ impl Default for Phone {
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
+pub struct VirtualCamera {
+    pub enabled: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct Config {
     pub ui: Ui,
     pub osc: Osc,
@@ -554,6 +575,7 @@ pub struct Config {
     pub updates: Updates,
     pub sensor: Sensor,
     pub phone: Phone,
+    pub virtual_camera: VirtualCamera,
 }
 
 impl Config {
@@ -715,6 +737,11 @@ impl Config {
     /// Remembers whether a phone may connect.
     pub fn set_phone(path: &Path, on: bool) -> Result<(), String> {
         Config::rewrite(path, |text| Config::with_value(text, "phone", "enabled", on, |cfg| cfg.phone.enabled == on))
+    }
+
+    /// Remembers whether the PC has the virtual camera.
+    pub fn set_virtual_camera(path: &Path, on: bool) -> Result<(), String> {
+        Config::rewrite(path, |text| Config::with_value(text, "virtual_camera", "enabled", on, |cfg| cfg.virtual_camera.enabled == on))
     }
 
     /// Saves one text value in the file. `read` says where that value ends up
@@ -914,6 +941,14 @@ mod tests {
         Config::set_phone(&path, true).unwrap();
         let cfg = Config::load(Some(&path)).unwrap().0;
         assert_eq!((cfg.phone.enabled, cfg.ui.language.as_str(), cfg.phone.listen.as_str()), (true, "ja", "0.0.0.0:29570"));
+        // The same with the virtual camera, which a file of an earlier version does not have.
+        let older = std::fs::read_to_string(&path).unwrap().split("[virtual_camera]").next().unwrap().to_owned();
+        std::fs::write(&path, older).unwrap();
+        for on in [true, false] {
+            Config::set_virtual_camera(&path, on).unwrap();
+            let cfg = Config::load(Some(&path)).unwrap().0;
+            assert_eq!((cfg.virtual_camera.enabled, cfg.phone.enabled, cfg.ui.language.as_str()), (on, true, "ja"));
+        }
         // No half-written files are left behind.
         let names: Vec<String> = std::fs::read_dir(path.parent().unwrap()).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
         assert_eq!(names, vec![FILE_NAME.to_string()]);

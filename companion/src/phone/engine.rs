@@ -154,6 +154,10 @@ struct Guest {
     model: String,
     wants_camera: bool,
     wants_video: bool,
+    /// The screen of the camera in the game can be touched while the phone has it.
+    wants_touch: bool,
+    /// The language of its texts (`Lang`): that screen is the one of the phone.
+    language: Option<i32>,
     /// What has to be added to its clock to have this one, in nanoseconds.
     offset: Option<i64>,
     /// Until it says so: the smallest delay seen.
@@ -220,13 +224,15 @@ pub struct Engine {
     read: Wanted,
     capture: Option<u16>,
     locked: bool,
+    /// What that screen shows of the photo that is being read.
+    reading: f32,
     /// From sending a place to seeing it on the window, smoothed.
     latency: Option<f64>,
 }
 
 /// The parameters the phone may change, and between what values.
 fn allowed(name: &str) -> Option<(&'static str, Kind)> {
-    const LIST: [(&str, Kind); 27] = [
+    const LIST: [(&str, Kind); 38] = [
         ("On", Kind::Bool),
         ("Silent", Kind::Bool),
         ("Peaking", Kind::Bool),
@@ -237,8 +243,6 @@ fn allowed(name: &str) -> Option<(&'static str, Kind)> {
         ("Monitor", Kind::Bool),
         ("AFLock", Kind::Bool),
         ("Half", Kind::Bool),
-        ("UiGrid", Kind::Bool),
-        ("UiFrame", Kind::Bool),
         ("Timer", Kind::Int(5)),
         ("Mode", Kind::Int(3)),
         ("AFMode", Kind::Int(2)),
@@ -253,9 +257,26 @@ fn allowed(name: &str) -> Option<(&'static str, Kind)> {
         ("TimerOn", Kind::Bool),
         // To stop the self-timer.
         ("Count", Kind::Bool),
-        // What its own screen shows.
-        ("UiTarget", Kind::Int(6)),
-        ("UiDisp", Kind::Int(3)),
+        // What is closer than that is not seen.
+        ("Near", Kind::Int(3)),
+        // Its own screen is the one of the phone: what is open on it, how far the
+        // settings are scrolled, how its signs are turned, what it says...
+        ("UiOpen", Kind::Int(9)),
+        ("UiScroll", Kind::Real),
+        ("UiTurn", Kind::Int(4)),
+        ("UiSay", Kind::Int(15)),
+        ("UiMove", Kind::Int(3)),
+        // ...and what is chosen.
+        ("UiTouch", Kind::Bool),
+        ("UiGrid", Kind::Bool),
+        ("UiLevel", Kind::Bool),
+        ("UiLeft", Kind::Bool),
+        ("UiSteady", Kind::Bool),
+        ("UiButtons", Kind::Bool),
+        ("UiVibrate", Kind::Bool),
+        ("UiKeep", Kind::Bool),
+        // Who made the camera, on both screens.
+        ("Credits", Kind::Bool),
     ];
     LIST.into_iter().find(|(n, _)| *n == name)
 }
@@ -333,6 +354,7 @@ impl Engine {
             read: Wanted::default(),
             capture: None,
             locked: false,
+            reading: 0.0,
             latency: None,
         }
     }
@@ -436,22 +458,36 @@ impl Engine {
                 self.tell(json!({
                     "is": "photo", "number": number, "name": name, "caption": caption, "width": width, "height": height, "whole": picture.is_some(),
                 }));
+                self.show_reading(0.0);
             }
-            Input::Reading(progress) => self.tell(json!({ "is": "reading", "progress": progress })),
+            Input::Reading(progress) => {
+                self.tell(json!({ "is": "reading", "progress": progress }));
+                // From the start there is something to see.
+                self.show_reading(progress.map_or(0.0, |p| p.clamp(0.02, 1.0) as f32));
+            }
             // The thread that carries the engine takes care of these.
             Input::Target(_) | Input::File(..) | Input::AskCode | Input::CodeClosed | Input::Forget | Input::Stop => {}
         }
+    }
+
+    /// How much of the photo was read, on the screen of the camera in the game too.
+    fn show_reading(&mut self, part: f32) {
+        if self.mode == Mode::Off || self.reading == part || part > 0.0 && part < 1.0 && (part - self.reading).abs() < 0.02 {
+            return;
+        }
+        self.reading = part;
+        self.out.push(Effect::Set(vec![("UiRead", Arg::Float(part))]));
     }
 
     fn connected(&mut self, number: u64) {
         let back = self.guest.take().filter(|g| g.gone.is_some());
         // The same phone after a cut goes on where it was: its space is the
         // same as long as it does not say otherwise.
-        let (track, space, model, wants_camera, wants_video) = match back {
-            Some(g) => (g.track, g.space, g.model, g.wants_camera, g.wants_video),
-            None => (Track::new(30.0), 0, String::new(), false, false),
+        let (track, space, model, wants_camera, wants_video, wants_touch, language) = match back {
+            Some(g) => (g.track, g.space, g.model, g.wants_camera, g.wants_video, g.wants_touch, g.language),
+            None => (Track::new(30.0), 0, String::new(), false, false, false, None),
         };
-        self.guest = Some(Guest { number, model, wants_camera, wants_video, offset: None, guessed: i64::MAX, pose: None, track, space, shows_after: None, middle: None, gone: None });
+        self.guest = Some(Guest { number, model, wants_camera, wants_video, wants_touch, language, offset: None, guessed: i64::MAX, pose: None, track, space, shows_after: None, middle: None, gone: None });
         self.told = None;
         self.changed = self.params.keys().cloned().collect();
         self.values_at = 0.0;
@@ -485,6 +521,8 @@ impl Engine {
                 let on = c["on"].as_bool().unwrap_or(false);
                 if let Some(guest) = &mut self.guest {
                     guest.wants_camera = on;
+                    guest.wants_touch = c["touch"].as_bool().unwrap_or(false);
+                    guest.language = c["spanish"].as_bool().map(i32::from);
                 }
             }
             "video" => {
@@ -573,6 +611,7 @@ impl Engine {
                     guest.wants_camera = false;
                 }
                 self.mode = Mode::Off;
+                self.give_back();
                 self.tell(json!({ "is": "released" }));
             }
         }
@@ -580,8 +619,71 @@ impl Engine {
         if name.starts_with("Ph") || self.params.get(&name) == Some(&value) {
             return;
         }
+        let lent = name == "UiTouch" || name == "Lang";
         self.changed.insert(name.clone());
         self.params.insert(name, value);
+        if lent && self.mode == Mode::Off {
+            // Either it is as it was in the hand, or this is the avatar that was
+            // left without it: the game keeps it with each one.
+            self.give_back();
+        }
+    }
+
+    fn whole(&self, name: &str) -> Option<i32> {
+        match self.params.get(name) {
+            Some(Arg::Int(v)) => Some(*v),
+            _ => None,
+        }
+    }
+
+    /// While the phone has the camera, the screen of the one in the game is the
+    /// one of the phone. It is in its language, and it cannot be touched unless
+    /// the phone says so: whoever films does not touch it, and what passes in
+    /// front of it does. How each was is kept until it is seen to be so again.
+    fn borrow_screen(&mut self) {
+        let Some((touch, language)) = self.guest.as_ref().map(|g| (g.wants_touch, g.language)) else { return };
+        let mut hand = self.store.hand;
+        // The game may not have said it: it is on until someone turns it off.
+        hand.touch = hand.touch.or(Some(self.flag("UiTouch").unwrap_or(true)));
+        let mut list = vec![("UiTouch", Arg::Bool(touch))];
+        // This one is as it was installed: without knowing it, it is left alone.
+        hand.language = hand.language.or(self.whole("Lang"));
+        if let (Some(language), Some(_)) = (language, hand.language) {
+            list.push(("Lang", Arg::Int(language)));
+        }
+        if hand != self.store.hand {
+            self.store.keep_hand(hand);
+        }
+        self.out.push(Effect::Set(list));
+    }
+
+    /// What has to be said for that screen to be as it was in the hand.
+    fn as_in_the_hand(&mut self) -> Vec<(&'static str, Arg)> {
+        let mut hand = self.store.hand;
+        hand.touch = hand.touch.filter(|was| self.flag("UiTouch") != Some(*was));
+        hand.language = hand.language.filter(|was| self.whole("Lang") != Some(*was));
+        if hand != self.store.hand {
+            self.store.keep_hand(hand);
+        }
+        let touch = hand.touch.map(|was| ("UiTouch", Arg::Bool(was)));
+        touch.into_iter().chain(hand.language.map(|was| ("Lang", Arg::Int(was)))).collect()
+    }
+
+    fn give_back(&mut self) {
+        let list = self.as_in_the_hand();
+        if !list.is_empty() {
+            self.out.push(Effect::Set(list));
+        }
+    }
+
+    /// What the game has to be told when nobody will be moving the camera any more.
+    pub fn leave(&mut self) -> Vec<(&'static str, Arg)> {
+        if std::mem::replace(&mut self.mode, Mode::Off) == Mode::Off {
+            return Vec::new();
+        }
+        let mut list = self.as_in_the_hand();
+        list.push(("Phone", Arg::Bool(false)));
+        list
     }
 
     /// The moment of a pose by this clock.
@@ -1163,14 +1265,16 @@ impl Engine {
                 if wanted {
                     self.commands.lock().unwrap_or_else(|e| e.into_inner()).clear();
                     self.mode = start(&mut self.out);
+                    self.reading = 0.0;
+                    self.borrow_screen();
                 }
             }
             _ if !wanted => {
-                self.mode = Mode::Off;
                 self.stage = None;
                 self.strip = None;
                 self.latency = None;
-                self.out.push(Effect::Set(vec![("Phone", Arg::Bool(false))]));
+                let list = self.leave();
+                self.out.push(Effect::Set(list));
             }
             Mode::Starting { since, asked } => {
                 // The prop may show up at any moment: another avatar, another place.
@@ -1312,6 +1416,11 @@ mod tests {
         headset: bool,
         /// What the game has: its parameters and the stage, if it is frozen.
         on: bool,
+        touch: bool,
+        language: i32,
+        reading: Vec<f32>,
+        /// The avatar does not have the camera: what it is told is lost.
+        bare: bool,
         params: [f32; 6],
         stage: Option<Placement>,
         left_handed: bool,
@@ -1355,6 +1464,10 @@ mod tests {
                 controller: Box::new(|t| Pose::new([-0.3, 1.0, 0.2 + 0.05 * t.sin()], Quat::from_unity_angles(20.0 * t.sin(), 30.0, 0.0))),
                 headset: true,
                 on: false,
+                touch: true,
+                language: 0,
+                reading: Vec::new(),
+                bare: false,
                 params: [0.0, 0.0, 0.0, 0.5, 0.5, 0.5],
                 stage: None,
                 left_handed: false,
@@ -1381,6 +1494,21 @@ mod tests {
 
         fn say(&mut self, command: Value) {
             self.engine.handle(Input::Phone(1, FromPhone::Text(command.to_string())), self.now);
+        }
+
+        fn speak(&mut self, language: i32) {
+            self.language = language;
+            self.engine.handle(Input::Param("Lang".into(), Arg::Int(language)), self.now);
+        }
+
+        /// Something changes in the game by itself, or from its menu.
+        fn param(&mut self, name: &str, value: bool) {
+            match name {
+                "UiTouch" => self.touch = value,
+                "Phone" => (self.on, self.stage) = (value, None),
+                _ => {}
+            }
+            self.engine.handle(Input::Param(name.into(), Arg::Bool(value)), self.now);
         }
 
         fn eyes(t: f64) -> Pose {
@@ -1419,10 +1547,16 @@ mod tests {
             let t = self.now;
             let (arrived, waiting): (Vec<_>, Vec<_>) = std::mem::take(&mut self.orders).into_iter().partition(|(at, _)| *at <= t);
             self.orders = waiting;
+            if self.bare {
+                return;
+            }
             for (name, value) in arrived.into_iter().flat_map(|(_, list)| list) {
                 let place = ["PhX", "PhY", "PhZ", "PhYaw", "PhPitch", "PhRoll"].iter().position(|n| *n == name);
                 match (place, &value) {
                     (Some(i), Arg::Float(v)) => self.params[i] = *v,
+                    (None, Arg::Bool(v)) if name == "UiTouch" && *v != self.touch => self.param(name, *v),
+                    (None, Arg::Int(v)) if name == "Lang" => self.speak(*v),
+                    (None, Arg::Float(v)) if name == "UiRead" => self.reading.push(*v),
                     (None, Arg::Bool(v)) if name == "Phone" && *v != self.on => {
                         self.on = *v;
                         if self.on {
@@ -2004,6 +2138,131 @@ mod tests {
     }
 
     #[test]
+    fn the_screen_in_the_game_is_not_touched_while_the_phone_has_the_camera() {
+        // How it is in the hand, and what the phone says about it.
+        for (hand, phone) in [(true, None), (true, Some(false)), (true, Some(true)), (false, None), (false, Some(true))] {
+            let mut play = Play::new();
+            play.param("UiTouch", hand);
+            let mut camera = json!({ "do": "camera", "on": true });
+            if let Some(phone) = phone {
+                camera["touch"] = json!(phone);
+            }
+            play.engine.handle(Input::Param("On".into(), Arg::Bool(true)), play.now);
+            play.say(camera);
+            play.run(1.0);
+            assert!(play.on && play.touch == phone.unwrap_or(false), "{hand} {phone:?}");
+            // From the menu of the game or from the phone, it can be changed meanwhile.
+            play.param("UiTouch", true);
+            play.run(0.3);
+            assert!(play.touch && play.last("values")["values"]["UiTouch"] == json!(true));
+            play.say(json!({ "do": "set", "name": "UiTouch", "value": false }));
+            play.run(0.3);
+            assert!(!play.touch);
+            // The stage that is brought closer is not a reason to give it back.
+            play.world.pose = Pose::new([400.0, 20.0, -350.0], Quat::yaw(-0.7));
+            let renewals = play.renewals;
+            play.run(3.0);
+            assert!(play.renewals > renewals && !play.touch);
+            play.say(json!({ "do": "camera", "on": false }));
+            play.run(0.5);
+            assert_eq!((play.on, play.touch, play.engine.store.hand.touch), (false, hand, None));
+            // In the hand it is of whoever has it.
+            play.param("UiTouch", !hand);
+            play.run(0.3);
+            assert_eq!(play.touch, !hand);
+        }
+        // The user takes the camera back from the menu.
+        let mut play = Play::new();
+        play.take_camera();
+        assert!(!play.touch);
+        play.param("Phone", false);
+        play.run(0.5);
+        assert!(!play.on && play.touch);
+    }
+
+    #[test]
+    fn touching_the_screen_comes_back_whatever_happens() {
+        let dir = std::env::temp_dir().join(format!("vrcam-touch-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let config = dir.join("vrcam-companion.toml");
+        // The companion is gone in the middle, and the game keeps what it had.
+        let mut play = Play::with(Store::open(Some(&config)));
+        play.param("UiTouch", true);
+        play.take_camera();
+        assert!(!play.touch);
+        let mut next = Play::with(Store::open(Some(&config)));
+        next.param("UiTouch", false);
+        next.run(0.3);
+        assert!(next.touch && next.engine.store.hand.touch.is_none());
+        assert_eq!(Store::open(Some(&config)).hand.touch, None);
+        std::fs::remove_dir_all(&dir).unwrap();
+        // It closes as it should: it says so on its way out.
+        play.on = true;
+        assert_eq!(play.engine.leave(), [("UiTouch", Arg::Bool(true)), ("Phone", Arg::Bool(false))]);
+        assert!(play.engine.leave().is_empty());
+        // Another avatar, without the camera: the first one was left without it.
+        let mut play = Play::new();
+        play.param("UiTouch", true);
+        play.take_camera();
+        play.engine.handle(Input::Avatar, play.now);
+        play.bare = true;
+        play.say(json!({ "do": "camera", "on": false }));
+        play.run(0.3);
+        assert_eq!(play.engine.store.hand.touch, Some(true));
+        play.engine.handle(Input::Avatar, play.now);
+        play.bare = false;
+        play.param("UiTouch", false);
+        play.run(0.3);
+        assert!(play.touch && play.engine.store.hand.touch.is_none());
+    }
+
+    #[test]
+    fn the_screen_in_the_game_speaks_as_the_phone_while_it_has_the_camera() {
+        // What it was in, and what the phone speaks; an old app does not say it.
+        for (hand, spanish) in [(0, Some(true)), (1, Some(false)), (1, Some(true)), (1, None)] {
+            let mut play = Play::new();
+            play.speak(hand);
+            let mut camera = json!({ "do": "camera", "on": true });
+            if let Some(spanish) = spanish {
+                camera["spanish"] = json!(spanish);
+            }
+            play.engine.handle(Input::Param("On".into(), Arg::Bool(true)), play.now);
+            play.say(camera);
+            play.run(1.0);
+            assert!(play.on && play.language == spanish.map_or(hand, i32::from), "{hand} {spanish:?}");
+            play.say(json!({ "do": "camera", "on": false }));
+            play.run(0.5);
+            assert_eq!((play.on, play.language, play.engine.store.hand.language), (false, hand, None));
+        }
+        // Without knowing how it was it could not be left as it was.
+        let mut play = Play::new();
+        play.language = 1;
+        play.engine.handle(Input::Param("On".into(), Arg::Bool(true)), play.now);
+        play.say(json!({ "do": "camera", "on": true, "spanish": false }));
+        play.run(1.0);
+        assert!(play.on && play.language == 1);
+    }
+
+    #[test]
+    fn the_game_shows_how_much_of_the_photo_was_read() {
+        let mut play = Play::new();
+        let read = |play: &mut Play, part: Option<f64>| {
+            play.engine.handle(Input::Reading(part), play.now);
+            play.run(0.1);
+            std::mem::take(&mut play.reading)
+        };
+        assert_eq!(read(&mut play, Some(0.4)), [0.0; 0]);
+        play.take_camera();
+        // From the start there is something to see, and it is not said for nothing.
+        assert_eq!(read(&mut play, Some(0.0)), [0.02]);
+        assert_eq!(read(&mut play, Some(0.03)), [0.0; 0]);
+        assert_eq!(read(&mut play, Some(0.5)), [0.5]);
+        assert_eq!(read(&mut play, Some(1.0)), [1.0]);
+        assert_eq!(read(&mut play, None), [0.0]);
+        assert_eq!(read(&mut play, None), [0.0; 0]);
+    }
+
+    #[test]
     fn phone_changes_only_what_it_may() {
         let mut play = Play::new();
         let sent = |play: &mut Play, command: Value| {
@@ -2013,8 +2272,9 @@ mod tests {
         };
         assert_eq!(sent(&mut play, json!({ "do": "set", "name": "Zoom", "value": 1.7 })), Some(vec![("Zoom", Arg::Float(1.0))]));
         assert_eq!(sent(&mut play, json!({ "do": "set", "name": "Mode", "value": 3 })), Some(vec![("Mode", Arg::Int(3))]));
-        assert_eq!(sent(&mut play, json!({ "do": "set", "name": "UiTarget", "value": 6 })), Some(vec![("UiTarget", Arg::Int(6))]));
-        for bad in [json!({ "name": "Mode", "value": 9 }), json!({ "name": "UiTarget", "value": 7 }), json!({ "name": "TimerLeft", "value": 3 }), json!({ "name": "Page", "value": 1 }), json!({ "name": "Zoom", "value": "x" }), json!({ "name": "../On", "value": true }), json!({})] {
+        assert_eq!(sent(&mut play, json!({ "do": "set", "name": "UiOpen", "value": 9 })), Some(vec![("UiOpen", Arg::Int(9))]));
+        assert_eq!(sent(&mut play, json!({ "do": "set", "name": "Near", "value": 3 })), Some(vec![("Near", Arg::Int(3))]));
+        for bad in [json!({ "name": "Mode", "value": 9 }), json!({ "name": "UiOpen", "value": 10 }), json!({ "name": "Near", "value": 4 }), json!({ "name": "UiRead", "value": 0.5 }), json!({ "name": "TimerLeft", "value": 3 }), json!({ "name": "Page", "value": 1 }), json!({ "name": "Zoom", "value": "x" }), json!({ "name": "../On", "value": true }), json!({})] {
             let mut command = bad;
             command["do"] = json!("set");
             assert_eq!(sent(&mut play, command.clone()), None, "{command}");

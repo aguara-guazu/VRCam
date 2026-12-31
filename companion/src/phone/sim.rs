@@ -50,11 +50,13 @@ pub struct World {
     pub room: Placement,
     /// Scale of the avatar, which the prop inherits.
     pub avatar: f64,
+    /// The camera in the hand of the avatar, in the world.
+    pub hand: Pose,
 }
 
 impl Default for World {
     fn default() -> World {
-        World { room: Placement::new(1.0, [1.0, 0.0, -2.0], Quat::yaw(0.4)), avatar: 1.0 }
+        World { room: Placement::new(1.0, [1.0, 0.0, -2.0], Quat::yaw(0.4)), avatar: 1.0, hand: Pose::new([0.0, 1.5, -3.0], Quat::yaw(0.0)) }
     }
 }
 
@@ -64,6 +66,8 @@ pub struct Drawn {
     pub at: f64,
     /// `None` while the prop is in the hand.
     pub camera: Option<Pose>,
+    /// The window has the view of the camera that is in the hand.
+    pub monitor: bool,
 }
 
 /// The headset of someone who stands still, more or less. The simulated SteamVR
@@ -362,13 +366,13 @@ struct Prop {
 
 impl Prop {
     fn new() -> Prop {
-        let real = [("Shutter", 0.6667), ("Aperture", 0.375), ("ISO", 0.0909), ("EVComp", 0.5), ("Zoom", 0.4511), ("Focus", 0.5), ("SceneEV", 0.6667), ("AFX", 0.5), ("AFY", 0.5), ("Page", 0.0), ("PhX", 0.0), ("PhY", 0.0), ("PhZ", 0.0), ("PhYaw", 0.5), ("PhPitch", 0.5), ("PhRoll", 0.5)];
-        let whole = [("Mode", 1), ("AFMode", 0), ("Timer", 0), ("Sensor", 0)];
-        let off = ["Left", "Silent", "Phone", "Follow", "Selfie", "AFSpot", "Peaking", "Monitor", "Link", "Half", "Full", "AFLock", "TimerOn", "UiGrid"];
+        let real = [("Shutter", 0.6667), ("Aperture", 0.375), ("ISO", 0.0909), ("EVComp", 0.5), ("Zoom", 0.4511), ("Focus", 0.5), ("SceneEV", 0.6667), ("AFX", 0.5), ("AFY", 0.5), ("Page", 0.0), ("PhX", 0.0), ("PhY", 0.0), ("PhZ", 0.0), ("PhYaw", 0.5), ("PhPitch", 0.5), ("PhRoll", 0.5), ("UiScroll", 0.0), ("UiRead", 0.0)];
+        let whole = [("Mode", 1), ("AFMode", 0), ("Timer", 0), ("Sensor", 0), ("Near", 1), ("Lang", 0), ("UiOpen", 0), ("UiTurn", 0), ("UiSay", 0), ("UiMove", 0)];
+        let off = ["Left", "Silent", "Phone", "Follow", "Selfie", "AFSpot", "Peaking", "Monitor", "Link", "Half", "Full", "AFLock", "TimerOn", "UiGrid", "UiLeft", "UiSteady", "UiButtons", "UiVibrate", "UiKeep", "Credits"];
         let mut values: BTreeMap<String, Arg> = real.into_iter().map(|(n, v)| (n.to_string(), Arg::Float(v))).collect();
         values.extend(whole.map(|(n, v)| (n.to_string(), Arg::Int(v))));
         values.extend(off.map(|n| (n.to_string(), Arg::Bool(false))));
-        values.extend(["On", "AutoISO", "UiFrame"].map(|n| (n.to_string(), Arg::Bool(true))));
+        values.extend(["On", "AutoISO", "UiLevel", "UiTouch"].map(|n| (n.to_string(), Arg::Bool(true))));
         Prop { values, stage: None, capture: 0, shot_at: None, raw: None, lock_at: None, turn: 0.0, shot_turn: 0.0 }
     }
 
@@ -504,7 +508,7 @@ fn run(stop: &AtomicBool, world: &Mutex<World>, head: &Movement, drawn: &dyn Fn(
             }
         }
         let now = clock::now();
-        let World { room, avatar } = *world.lock().unwrap_or_else(|e| e.into_inner());
+        let World { room, avatar, hand } = *world.lock().unwrap_or_else(|e| e.into_inner());
         let eyes = room.place(head(now));
         inbox.clear();
         link.poll(&mut inbox);
@@ -552,13 +556,15 @@ fn run(stop: &AtomicBool, world: &Mutex<World>, head: &Movement, drawn: &dyn Fn(
 
         let selfie = prop.on("Selfie");
         let lens = prop.camera(avatar);
-        drawn(Drawn { at: now, camera: lens });
+        // The desktop view: the image fitted in the window.
+        let monitor = lens.is_none() && prop.on("On") && prop.on("Monitor");
+        drawn(Drawn { at: now, camera: lens, monitor });
         if let Some(camera) = &lens {
             prop.hold(camera);
         }
         // Out of phone mode, the window shows what the user sees.
-        let mut eye = lens.unwrap_or(eyes);
-        if selfie && lens.is_some() {
+        let mut eye = lens.unwrap_or(if monitor { hand } else { eyes });
+        if selfie && (lens.is_some() || monitor) {
             // The camera of the selfie looks at whoever holds the phone.
             eye.turn = eye.turn * Quat::yaw(std::f64::consts::PI);
         }
@@ -571,10 +577,12 @@ fn run(stop: &AtomicBool, world: &Mutex<World>, head: &Movement, drawn: &dyn Fn(
         let meter = if manual { 12.0 - ((aperture * aperture / time).log2() - (iso / 100.0).log2()) } else { compensation };
         let area = image_area(size.0, size.1);
         let whole = Area { x: 0, y: 0, width: size.0, height: size.1 };
-        let shown = if lens.is_some() { area } else { whole };
+        let across = (size.1 * 3 / 2).min(size.0);
+        let middle = Area { x: (size.0 - across) / 2, width: across, ..whole };
+        let shown = if lens.is_some() { area } else if monitor { middle } else { whole };
         let ahead = eyes.turn.rotate([0.0, 0.0, 1.0]);
         let constants = Constants {
-            eye: four(eye.at, if lens.is_some() { 18.0 / focal } else { 1.0 }),
+            eye: four(eye.at, if lens.is_some() || monitor { 18.0 / focal } else { 1.0 }),
             right: four(axes[0], shown.height as f64 / shown.width as f64),
             up: four(axes[1], 2f64.powf(meter.clamp(-8.0, 8.0))),
             ahead: four(axes[2], now),
@@ -718,6 +726,7 @@ mod tests {
     use crate::vr::{DeviceClass, DevicePose, Poses};
     use serde_json::{Value, json};
     use std::sync::atomic::AtomicU32;
+    use vrcam_camera::shared::{Picture, Reader, State};
 
     /// The clock of the phone is another one.
     const OFFSET: f64 = 777.125;
@@ -756,6 +765,8 @@ mod tests {
         cfg.steamvr.panel = false;
         cfg.sensor.auto = false;
         cfg.phone.enabled = true;
+        // Someone streams it meanwhile.
+        cfg.virtual_camera.enabled = true;
         let listen = "127.0.0.1:29571";
         cfg.phone.listen = listen.into();
 
@@ -766,7 +777,7 @@ mod tests {
             Sim::start(Arc::new(headset), move |drawn| frames.lock().unwrap().push(drawn)).unwrap()
         };
         let room = Placement::new(0.8, [1.5, 0.0, -1.0], Quat::yaw(-0.7));
-        *sim.world.lock().unwrap() = World { room, avatar: 0.8 };
+        *sim.world.lock().unwrap() = World { room, avatar: 0.8, ..World::default() };
         let poses = {
             let together = together.clone();
             Poses::simulated(move |list| {
@@ -901,6 +912,17 @@ mod tests {
         std::thread::sleep(Duration::from_millis(1500));
 
         // From here, where the phone is, the camera is.
+        let streaming = std::thread::spawn(|| {
+            let (mut reader, mut picture, mut count, start) = (Reader::default(), Picture::default(), 0, clock::now());
+            while clock::now() < start + 4.5 {
+                let state = reader.look().0;
+                if reader.wait(15) && reader.take(&mut picture) && state == State::Picture && clock::now() > start + 0.5 {
+                    count += 1;
+                }
+            }
+            count
+        });
+        std::thread::sleep(Duration::from_millis(500));
         frames.lock().unwrap().clear();
         images.lock().unwrap().clear();
         std::thread::sleep(Duration::from_secs(4));
@@ -921,6 +943,9 @@ mod tests {
         println!("calibration: {calibration}");
         println!("camera: {count} frames, {:.1} mm off as usual and {:.1} mm at most (98 %); {turned:.2} degrees at most", middle.0, most.0);
         println!("video: {} images in 4 s; latency from the command to the frame: {} ms", shown.len(), live["latency"]);
+        let streamed = streaming.join().unwrap();
+        println!("virtual camera: {streamed} pictures in 4 s");
+        assert!(streamed > 200, "{streamed} pictures");
         assert!(count > 150 && middle.0 < 15.0 && most.0 < 30.0 && turned < 4.0);
         assert!(shown.len() > 150, "{} images", shown.len());
         assert!(live["latency"].as_f64().is_some_and(|l| l < 100.0));

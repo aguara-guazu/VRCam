@@ -24,13 +24,13 @@ use windows::core::{HSTRING, PCWSTR, w};
 
 /// Logical size of the interface.
 pub const WIDTH: i32 = 720;
-pub const HEIGHT: i32 = 604;
+pub const HEIGHT: i32 = 636;
 
 const BUTTONS: [Action; 4] = [Action::OpenFolder, Action::OpenLast, Action::ReadNow, Action::HapticTest];
-const LOG_ROWS: usize = 4;
+const LOG_ROWS: usize = 3;
 
 /// Text of a control, in the language in use.
-fn label(action: Action) -> &'static str {
+fn label(action: Action, s: &Snapshot) -> &'static str {
     match action {
         Action::OpenFolder => ts!("Photo folder", "Carpeta de fotos", "写真フォルダー"),
         Action::OpenLast => ts!("Open last photo", "Abrir última foto", "最後の写真を開く"),
@@ -41,6 +41,8 @@ fn label(action: Action) -> &'static str {
         Action::ToggleAutostart => ts!("Start with Windows", "Iniciar con Windows", "Windows起動時に実行"),
         Action::ConnectPhone => ts!("Connect phone…", "Conectar celular…", "スマホを接続…"),
         Action::ForgetPhones => ts!("Forget", "Olvidar", "解除"),
+        Action::ToggleFeed if s.feed_on => ts!("Turn off", "Desactivar", "オフにする"),
+        Action::ToggleFeed => ts!("Turn on", "Activar", "オンにする"),
     }
 }
 
@@ -93,7 +95,11 @@ const RAW_BUTTONS: [(R, Action); 2] = [(r(510.0, 402.0, 78.0, 28.0), Action::Ope
 /// Row of the phone that acts as the camera, laid out like the one above.
 const PHONE_ROW: R = r(16.0, 448.0, 688.0, 40.0);
 const PHONE_BUTTONS: [(R, Action); 2] = [(r(462.0, 454.0, 142.0, 28.0), Action::ConnectPhone), (r(612.0, 454.0, 80.0, 28.0), Action::ForgetPhones)];
-const LOG: R = r(16.0, 500.0, 688.0, 92.0);
+
+/// Row of the virtual camera of the PC.
+const FEED_ROW: R = r(16.0, 500.0, 688.0, 40.0);
+const FEED_BUTTONS: [(R, Action); 1] = [(r(596.0, 506.0, 96.0, 28.0), Action::ToggleFeed)];
+const LOG: R = r(16.0, 552.0, 688.0, 72.0);
 
 fn inside(at: R, x: f32, y: f32) -> bool {
     x >= at.x && x < at.x + at.w && y >= at.y && y < at.y + at.h
@@ -104,7 +110,7 @@ pub fn hit(x: f32, y: f32) -> Option<Action> {
     if inside(AUTOSTART, x, y) {
         return Some(Action::ToggleAutostart);
     }
-    if let Some((_, action)) = RAW_BUTTONS.iter().chain(&PHONE_BUTTONS).find(|(at, _)| inside(*at, x, y)) {
+    if let Some((_, action)) = RAW_BUTTONS.iter().chain(&PHONE_BUTTONS).chain(&FEED_BUTTONS).find(|(at, _)| inside(*at, x, y)) {
         return Some(*action);
     }
     BUTTONS.iter().enumerate().find_map(|(i, action)| inside(button_rect(i), x, y).then_some(*action))
@@ -392,8 +398,8 @@ impl Canvas {
     }
 
     /// Buttons inside a row. The ones that make no sense now are not offered.
-    fn row_buttons(&mut self, buttons: [(R, Action); 2], s: &Snapshot, hover: Option<Action>, pressed: Option<Action>) {
-        for (at, action) in buttons {
+    fn row_buttons(&mut self, buttons: &[(R, Action)], s: &Snapshot, hover: Option<Action>, pressed: Option<Action>) {
+        for &(at, action) in buttons {
             if !s.enabled(action) {
                 continue;
             }
@@ -403,7 +409,7 @@ impl Canvas {
                 _ => BUTTON,
             };
             self.shape(at, 6.0, fill);
-            self.text(at, label(action), Font::Small, TEXT, Align::Center);
+            self.text(at, label(action, s), Font::Small, TEXT, Align::Center);
         }
     }
 
@@ -435,7 +441,7 @@ impl Canvas {
                 self.shape(r(x + 4.0, y + 4.0, 8.0, 8.0), 2.0, ACCENT);
             }
             let color = if on || over { TEXT } else { MUTED };
-            self.text(r(x + 24.0, AUTOSTART.y, AUTOSTART.w - 34.0, AUTOSTART.h), label(Action::ToggleAutostart), Font::Small, color, Align::Left);
+            self.text(r(x + 24.0, AUTOSTART.y, AUTOSTART.w - 34.0, AUTOSTART.h), label(Action::ToggleAutostart, s), Font::Small, color, Align::Left);
         }
 
         // Status.
@@ -503,7 +509,7 @@ impl Canvas {
                 _ => BUTTON,
             };
             self.shape(button_rect(i), 8.0, fill);
-            self.text(button_rect(i), label(*action), Font::Label, if enabled { TEXT } else { FAINT }, Align::Center);
+            self.text(button_rect(i), label(*action, s), Font::Label, if enabled { TEXT } else { FAINT }, Align::Center);
         }
 
         // RAW folder: where they are saved, and the buttons to open it and change it.
@@ -512,14 +518,21 @@ impl Canvas {
         let folder = s.raws.to_string_lossy();
         self.text(r(158.0, RAW_ROW.y, 340.0, RAW_ROW.h), &folder, Font::Body, TEXT, Align::Path);
         // Without a desktop window there is nowhere to show the dialog to change it.
-        self.row_buttons(RAW_BUTTONS, s, hover, pressed);
+        self.row_buttons(&RAW_BUTTONS, s, hover, pressed);
 
         // The phone that acts as the camera.
         self.shape(PHONE_ROW, 10.0, PANEL);
         self.text(r(30.0, PHONE_ROW.y, 118.0, PHONE_ROW.h), ts!("Phone as camera", "Celular", "スマホカメラ"), Font::Small, MUTED, Align::Left);
         self.shape(r(158.0, PHONE_ROW.y + 15.0, 10.0, 10.0), 5.0, light_color(s.phone.light));
         self.text(r(176.0, PHONE_ROW.y, 278.0, PHONE_ROW.h), &s.phone.text, Font::Body, TEXT, Align::Left);
-        self.row_buttons(PHONE_BUTTONS, s, hover, pressed);
+        self.row_buttons(&PHONE_BUTTONS, s, hover, pressed);
+
+        // What the camera sees, as one more camera of the PC.
+        self.shape(FEED_ROW, 10.0, PANEL);
+        self.text(r(30.0, FEED_ROW.y, 118.0, FEED_ROW.h), ts!("Virtual camera", "Cámara virtual", "仮想カメラ"), Font::Small, MUTED, Align::Left);
+        self.shape(r(158.0, FEED_ROW.y + 15.0, 10.0, 10.0), 5.0, light_color(s.feed.light));
+        self.text(r(176.0, FEED_ROW.y, 412.0, FEED_ROW.h), &s.feed.text, Font::Body, TEXT, Align::Left);
+        self.row_buttons(&FEED_BUTTONS, s, hover, pressed);
 
         // Log: the last lines, the newest at the bottom.
         self.shape(LOG, 10.0, PANEL);
@@ -679,7 +692,7 @@ pub fn perform(status: &Status, action: Action) {
                 }
             }
         }
-        Action::ReadNow | Action::HapticTest | Action::ConnectPhone | Action::ForgetPhones => status.request(action),
+        Action::ReadNow | Action::HapticTest | Action::ConnectPhone | Action::ForgetPhones | Action::ToggleFeed => status.request(action),
         Action::ToggleAutostart => {
             let Some(entry) = crate::autostart::current() else { return };
             let want = !entry.enabled();
@@ -731,6 +744,9 @@ pub fn sample_snapshot() -> Snapshot {
         can_choose_raws: true,
         phone: Row::new(Light::Good, t!("Pixel 9 · is the camera", "Pixel 9 · es la cámara", "Pixel 9 · カメラとして動作中")),
         phone_on: true,
+        feed: Row::new(Light::Good, ts!("In use by another program", "En uso por otro programa", "ほかのアプリで使用中")),
+        feed_on: true,
+        feed_there: true,
         ..Default::default()
     };
     for line in [
@@ -786,18 +802,21 @@ mod tests {
         assert!(last.x + last.w <= WIDTH as f32 - 15.9);
         // The ones of the RAW folder and of the phone are inside their row, after
         // its text, and do not overlap.
-        for (row, buttons, text_end) in [(RAW_ROW, RAW_BUTTONS, 158.0 + 340.0), (PHONE_ROW, PHONE_BUTTONS, 176.0 + 278.0)] {
-            for (at, action) in buttons {
+        for (row, buttons, text_end) in
+            [(RAW_ROW, &RAW_BUTTONS[..], 158.0 + 340.0), (PHONE_ROW, &PHONE_BUTTONS, 176.0 + 278.0), (FEED_ROW, &FEED_BUTTONS, 176.0 + 412.0)]
+        {
+            for &(at, action) in buttons {
                 assert_eq!(hit(at.x + at.w / 2.0, at.y + at.h / 2.0), Some(action));
                 assert!(at.x >= text_end && at.x + at.w <= row.x + row.w - 8.0);
                 assert!(at.y >= row.y && at.y + at.h <= row.y + row.h);
             }
-            assert!(buttons[0].0.x + buttons[0].0.w < buttons[1].0.x);
+            assert!(buttons.windows(2).all(|pair| pair[0].0.x + pair[0].0.w < pair[1].0.x));
             assert_eq!(hit(row.x + 200.0, row.y + 20.0), None);
         }
         // The bands do not overlap and the log fits in the surface.
         assert!(button_rect(0).y + button_rect(0).h < RAW_ROW.y && RAW_ROW.y + RAW_ROW.h < PHONE_ROW.y);
-        assert!(PHONE_ROW.y + PHONE_ROW.h < LOG.y);
+        assert!(PHONE_ROW.y + PHONE_ROW.h < FEED_ROW.y && FEED_ROW.y + FEED_ROW.h < LOG.y);
+        assert!(LOG_ROWS as f32 * 20.0 + 12.0 <= LOG.h);
         assert!(LOG.y + LOG.h <= HEIGHT as f32 - 12.0);
     }
 
@@ -828,6 +847,14 @@ mod tests {
         canvas.draw(&snapshot, None, None);
         assert_eq!(pixel(&canvas, forget.0, forget.1), button);
         assert_eq!(pixel(&canvas, 163.0, PHONE_ROW.y + 20.0), [GOOD.0, GOOD.1, GOOD.2]);
+        // The virtual camera: its button, only if Windows has it.
+        let toggle = middle(FEED_BUTTONS[0].0);
+        assert_eq!(pixel(&canvas, toggle.0, toggle.1), panel);
+        snapshot.feed_there = true;
+        snapshot.feed = Row::new(Light::Warn, "On");
+        canvas.draw(&snapshot, None, None);
+        assert_eq!(pixel(&canvas, toggle.0, toggle.1), button);
+        assert_eq!(pixel(&canvas, 163.0, FEED_ROW.y + 20.0), [WARN.0, WARN.1, WARN.2]);
         // The button under the pointer changes color.
         canvas.draw(&snapshot, Some(Action::ChooseRaws), None);
         assert_eq!(pixel(&canvas, choose.0, choose.1), [BUTTON_HOVER.0, BUTTON_HOVER.1, BUTTON_HOVER.2]);

@@ -36,7 +36,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, AppendMenuW, CW_USEDEFAULT, CreateIconIndirect, CreatePopupMenu, CreateWindowExW, DefWindowProcW,
     DestroyIcon, DestroyMenu, DestroyWindow, DispatchMessageW, FindWindowW, GetClientRect, GetCursorPos, GetMessageW,
     GetWindowRect, GetWindowThreadProcessId, HICON, HMENU, ICONINFO, IDC_ARROW, IDYES, IsIconic, LoadCursorW, MB_ICONERROR,
-    MB_ICONQUESTION, MB_OK, MB_YESNO, MENU_ITEM_FLAGS, MF_CHECKED, MF_POPUP, MF_SEPARATOR, MF_STRING, MF_UNCHECKED, MSG, MessageBoxW, PostMessageW, PostQuitMessage, RegisterClassW, RegisterWindowMessageW,
+    MB_ICONQUESTION, MB_OK, MB_YESNO, MENU_ITEM_FLAGS, MF_CHECKED, MF_GRAYED, MF_POPUP, MF_SEPARATOR, MF_STRING, MF_UNCHECKED, MSG, MessageBoxW, PostMessageW, PostQuitMessage, RegisterClassW, RegisterWindowMessageW,
     SW_HIDE, SW_RESTORE, SW_SHOW, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER, SetForegroundWindow, SetTimer,
     SetWindowPos, ShowWindow, TPM_BOTTOMALIGN, TPM_RIGHTBUTTON, TrackPopupMenu, TranslateMessage, WINDOW_EX_STYLE, WM_APP,
     WM_CLOSE, WM_COMMAND, WM_CONTEXTMENU, WM_DESTROY, WM_DPICHANGED, WM_ERASEBKGND, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN,
@@ -67,6 +67,7 @@ const MENU_RAWS: usize = 106;
 const MENU_CHOOSE_RAWS: usize = 107;
 const MENU_PHONE: usize = 108;
 const MENU_UPDATE: usize = 109;
+const MENU_FEED: usize = 110;
 /// First of the language entries: one per language, in the order of `Lang::ALL`.
 const MENU_LANGUAGE: usize = 120;
 /// "Facility" code of Win32 errors inside an HRESULT (`HRESULT_FROM_WIN32`).
@@ -209,6 +210,11 @@ fn tray_menu(hwnd: HWND) {
         menu_item(menu, MF_STRING, MENU_RAWS, ts!("Open RAW folder", "Abrir carpeta de los RAW", "RAWフォルダーを開く"));
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
         menu_item(menu, MF_STRING, MENU_PHONE, ts!("Connect phone as camera…", "Conectar celular como cámara…", "スマホをカメラとして接続…"));
+        if let Some(s) = with_ui(|ui| ui.status.snapshot()) {
+            let mark = if s.feed_on { MF_CHECKED } else { MF_UNCHECKED };
+            let able = if s.enabled(Action::ToggleFeed) { MF_STRING } else { MF_GRAYED };
+            menu_item(menu, able | mark, MENU_FEED, ts!("Virtual camera for OBS", "Cámara virtual para OBS", "OBS用の仮想カメラ"));
+        }
         menu_item(menu, MF_STRING, MENU_CHOOSE_RAWS, ts!("Choose RAW folder…", "Elegir carpeta de los RAW…", "RAWフォルダーを選択…"));
         if let Some(entry) = autostart::current() {
             let mark = if entry.enabled() { MF_CHECKED } else { MF_UNCHECKED };
@@ -559,12 +565,13 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             WM_COMMAND => {
                 match wparam.0 & 0xFFFF {
                     MENU_OPEN => reveal(hwnd),
-                    command @ (MENU_FOLDER | MENU_RAWS | MENU_CHOOSE_RAWS | MENU_AUTOSTART | MENU_PHONE) => {
+                    command @ (MENU_FOLDER | MENU_RAWS | MENU_CHOOSE_RAWS | MENU_AUTOSTART | MENU_PHONE | MENU_FEED) => {
                         let action = match command {
                             MENU_FOLDER => Action::OpenFolder,
                             MENU_RAWS => Action::OpenRaws,
                             MENU_CHOOSE_RAWS => Action::ChooseRaws,
                             MENU_PHONE => Action::ConnectPhone,
+                            MENU_FEED => Action::ToggleFeed,
                             _ => Action::ToggleAutostart,
                         };
                         if let Some(status) = with_ui(|ui| ui.status.clone()) {

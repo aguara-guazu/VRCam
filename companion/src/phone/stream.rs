@@ -13,6 +13,7 @@ use super::strip::{self, Area, Pixels, Strip, flag};
 use super::wire::{self, FrameInfo, video};
 use super::{Input, clock};
 use crate::capture;
+use crate::protocol;
 use crate::t;
 use std::collections::VecDeque;
 use std::mem::ManuallyDrop;
@@ -44,8 +45,12 @@ const FPS: u32 = 60;
 /// not come at an even pace. How many the way can take is up to `flow.rs`.
 const LEAST_GAP: f64 = 0.007;
 /// How far from its place the strip is looked for.
-const REACH: u32 = 8;
-const LOOK_WIDTH: u32 = strip::PIXELS as u32 + 2 * REACH;
+pub const REACH: u32 = 8;
+/// What is read of each frame: where the strip goes and, before it, where a
+/// page of a photo starts.
+const LOOK_X: u32 = protocol::MARGIN as u32 - REACH;
+const LOOK_Y: u32 = strip::Y as u32 - REACH;
+const LOOK_WIDTH: u32 = (strip::X + strip::PIXELS) as u32 + REACH - LOOK_X;
 const LOOK_HEIGHT: u32 = strip::ROWS as u32 + 2 * REACH;
 /// Textures for the encoder: the ones it has inside, the one being drawn and one more.
 const RING: usize = 5;
@@ -126,7 +131,7 @@ impl Drop for Stream {
     }
 }
 
-fn texture(device: &ID3D11Device, width: u32, height: u32, format: DXGI_FORMAT, bind: i32, staging: bool) -> Result<ID3D11Texture2D> {
+pub fn texture(device: &ID3D11Device, width: u32, height: u32, format: DXGI_FORMAT, bind: i32, staging: bool) -> Result<ID3D11Texture2D> {
     let desc = D3D11_TEXTURE2D_DESC {
         Width: width,
         Height: height,
@@ -252,7 +257,7 @@ impl Converter {
 }
 
 impl Area {
-    fn fits(&self, frame: &ID3D11Texture2D) -> bool {
+    pub fn fits(&self, frame: &ID3D11Texture2D) -> bool {
         let mut whole = D3D11_TEXTURE2D_DESC::default();
         unsafe { frame.GetDesc(&mut whole) };
         self.x + self.width <= whole.Width && self.y + self.height <= whole.Height
@@ -260,7 +265,7 @@ impl Area {
 }
 
 /// The capture of a window.
-struct Source {
+pub struct Source {
     hwnd: HWND,
     _item: GraphicsCaptureItem,
     pool: Direct3D11CaptureFramePool,
@@ -274,7 +279,8 @@ struct Source {
 }
 
 impl Source {
-    fn open(hwnd: HWND, device: &ID3D11Device, tx: Sender<Message>) -> Result<Source> {
+    /// `arrived` is called, from another thread, when there is a new frame.
+    pub fn open(hwnd: HWND, device: &ID3D11Device, arrived: impl Fn() + Send + Sync + 'static) -> Result<Source> {
         let dxgi: IDXGIDevice = device.cast()?;
         let winrt: IDirect3DDevice = unsafe { CreateDirect3D11DeviceFromDXGIDevice(&dxgi)? }.cast()?;
         let interop = factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()?;
@@ -282,7 +288,7 @@ impl Source {
         let size = item.Size()?;
         let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(&winrt, DirectXPixelFormat::B8G8R8A8UIntNormalized, 3, size)?;
         pool.FrameArrived(&TypedEventHandler::new(move |_, _| {
-            let _ = tx.send(Message::Frame);
+            arrived();
             Ok(())
         }))?;
         let session = pool.CreateCaptureSession(&item)?;
@@ -295,15 +301,15 @@ impl Source {
         Ok(Source { hwnd, _item: item, pool, session, size, winrt, look, client: (0, 0, 0, 0), client_at: Instant::now() - WINDOW_CHECK })
     }
 
-    fn alive(&self) -> bool {
+    pub fn alive(&self) -> bool {
         unsafe { IsWindow(Some(self.hwnd)).as_bool() }
     }
 
-    fn minimized(&self) -> bool {
+    pub fn minimized(&self) -> bool {
         unsafe { IsIconic(self.hwnd).as_bool() }
     }
 
-    fn newest(&mut self) -> Result<Option<(Direct3D11CaptureFrame, ID3D11Texture2D)>> {
+    pub fn newest(&mut self) -> Result<Option<(Direct3D11CaptureFrame, ID3D11Texture2D)>> {
         let mut newest: Option<Direct3D11CaptureFrame> = None;
         while let Ok(frame) = self.pool.TryGetNextFrame() {
             if let Some(old) = newest.replace(frame) {
@@ -324,8 +330,19 @@ impl Source {
         Ok(Some((frame, texture)))
     }
 
+    /// Where the client area of the window is in the frames.
+    pub fn client(&self) -> Area {
+        let (x, y, width, height) = self.client;
+        Area { x, y, width, height }
+    }
+
     /// Looks for the strip in a frame. Gives where the client area starts and what it says.
     fn strip(&mut self, context: &ID3D11DeviceContext, frame: &ID3D11Texture2D) -> Result<Option<(u32, u32, Strip)>> {
+        Ok(self.look(context, frame, |look| look.strip())?.flatten())
+    }
+
+    /// Reads the corner of a frame where the prop writes.
+    pub fn look<T>(&mut self, context: &ID3D11DeviceContext, frame: &ID3D11Texture2D, read: impl FnOnce(&Look) -> T) -> Result<Option<T>> {
         if self.client_at.elapsed() >= WINDOW_CHECK {
             self.client_at = Instant::now();
             if let Some((x, y, w, h)) = capture::client_area(self.hwnd) {
@@ -333,8 +350,7 @@ impl Source {
             }
         }
         let (width, height) = (self.size.Width.max(0) as u32, self.size.Height.max(0) as u32);
-        let left = (self.client.0 + strip::X as u32).saturating_sub(REACH);
-        let top = (self.client.1 + strip::Y as u32).saturating_sub(REACH);
+        let (left, top) = (self.client.0 + LOOK_X, self.client.1 + LOOK_Y);
         if left + LOOK_WIDTH > width || top + LOOK_HEIGHT > height {
             return Ok(None);
         }
@@ -347,12 +363,55 @@ impl Source {
             let size = stride * (LOOK_HEIGHT as usize - 1) + LOOK_WIDTH as usize * 4;
             let data = std::slice::from_raw_parts(mapped.pData as *const u8, size);
             let pixels = Pixels { data, width: LOOK_WIDTH as usize, height: LOOK_HEIGHT as usize, stride };
-            let found = pixels.find(REACH as usize, REACH as usize, REACH as usize);
+            let found = read(&Look { pixels, left, top, client: self.client() });
             context.Unmap(&self.look, 0);
-            Ok(found.and_then(|(x, y, strip)| {
-                Some(((left + x as u32).checked_sub(strip::X as u32)?, (top + y as u32).checked_sub(strip::Y as u32)?, strip))
-            }))
+            Ok(Some(found))
         }
+    }
+}
+
+/// The corner of a frame.
+pub struct Look<'a> {
+    pixels: Pixels<'a>,
+    /// Where it is in the frame.
+    left: u32,
+    top: u32,
+    /// And the client area of the window.
+    pub client: Area,
+}
+
+impl Look<'_> {
+    /// Where the client area starts, by where the strip is, and what the strip says.
+    pub fn strip(&self) -> Option<(u32, u32, Strip)> {
+        let (x, y, strip) = self.pixels.find(strip::X - LOOK_X as usize, REACH as usize, REACH as usize)?;
+        Some(((self.left + x as u32).checked_sub(strip::X as u32)?, (self.top + y as u32).checked_sub(strip::Y as u32)?, strip))
+    }
+
+    /// The window has a page of a photo and not an image.
+    pub fn page(&self) -> bool {
+        let [v, r, c, m] = protocol::MAGIC;
+        let reach = 2 * REACH as usize;
+        (0..=reach).any(|y| {
+            let row = &self.pixels.data[y * self.pixels.stride..];
+            (0..=reach).any(|x| row[x * 4..x * 4 + 3] == [c, r, v] && row[x * 4 + 6] == m)
+        })
+    }
+
+    /// How much of the band beside an image is black, from 0 to 1. The band is
+    /// `width` wide, at the left, or `height` high, at the top; `None` if it is
+    /// too thin to say.
+    pub fn black(&self, width: u32, height: u32) -> Option<f64> {
+        let columns = (self.client.x + width).saturating_sub(self.left).min(LOOK_WIDTH);
+        let rows = (self.client.y + height).saturating_sub(self.top).min(LOOK_HEIGHT);
+        let (columns, rows) = if columns >= 32 { (columns, LOOK_HEIGHT) } else { (LOOK_WIDTH, rows) };
+        if rows < 6 {
+            return None;
+        }
+        let black = (0..rows as usize)
+            .flat_map(|y| self.pixels.data[y * self.pixels.stride..][..columns as usize * 4].chunks_exact(4))
+            .filter(|p| p[..3].iter().all(|c| *c <= 2))
+            .count();
+        Some(black as f64 / (rows * columns) as f64)
     }
 }
 
@@ -521,7 +580,10 @@ impl Worker {
             if self.device.is_none() {
                 self.device = Some(create_device()?);
             }
-            Source::open(hwnd, &self.device.as_ref().expect("just created").0, self.tx.clone())
+            let tx = self.tx.clone();
+            Source::open(hwnd, &self.device.as_ref().expect("just created").0, move || {
+                let _ = tx.send(Message::Frame);
+            })
         })();
         match opened {
             Ok(source) => self.source = Some(source),
