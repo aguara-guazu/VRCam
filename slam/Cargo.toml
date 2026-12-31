@@ -3,6 +3,7 @@ name = "vrcam-slam"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.88"
+license-file = "../LICENSE-NONCOMMERCIAL.md"
 description = "Where a phone is in a room, from its camera and its motion sensors."
 
 [lib]

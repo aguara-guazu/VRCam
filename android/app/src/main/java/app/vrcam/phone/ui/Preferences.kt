@@ -1,6 +1,9 @@
 package app.vrcam.phone.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -17,11 +20,11 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -29,9 +32,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -44,6 +49,7 @@ import app.vrcam.phone.R
 import app.vrcam.phone.Screen
 import app.vrcam.phone.Updates
 import app.vrcam.phone.link.LinkState
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** The settings, over the image: at the left, or the whole screen with the phone standing up. */
@@ -65,13 +71,36 @@ fun Preferences(phone: Phone, place: Place, onClose: () -> Unit) {
                     if (licenses) licenses = false else onClose()
                 }
             }
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 24.dp)) {
+            val scroll = rememberScrollState()
+            // The licenses are read from their top, and the settings are where they were.
+            val reading = rememberScrollState()
+            Together(phone, scroll, !licenses)
+            Column(Modifier.verticalScroll(if (licenses) reading else scroll).padding(start = 24.dp, end = 24.dp, bottom = 24.dp)) {
                 if (licenses) Licenses() else Options(phone, onClose) { licenses = true }
             }
         }
         // Touching outside closes it.
         Box(Modifier.weight(1f).fillMaxHeight().background(Ink.Back.copy(alpha = 0.45f)).clickable(remember { MutableInteractionSource() }, null, onClick = onClose))
     }
+}
+
+/** They are scrolled at once here and on the screen of the camera in the game: their first parts are the same. */
+@Composable
+private fun Together(phone: Phone, scroll: ScrollState, same: Boolean) {
+    val density = LocalDensity.current.density
+    val asked by phone.scrolled.collectAsState()
+    var going by remember { mutableStateOf(false) }
+    LaunchedEffect(asked) {
+        if (!same || abs(scroll.value / density - asked) < 1f) return@LaunchedEffect
+        going = true
+        try {
+            // They come one after the other, some in a second.
+            scroll.animateScrollTo((asked * density).roundToInt(), tween(80, easing = LinearEasing))
+        } finally {
+            going = false
+        }
+    }
+    LaunchedEffect(same) { if (same) snapshotFlow { scroll.value }.collect { if (!going) phone.scrolledTo(it / density) } }
 }
 
 @Composable
@@ -117,27 +146,32 @@ private fun Options(phone: Phone, onClose: () -> Unit, onLicenses: () -> Unit) {
         InGame(R.string.peaking, "Peaking")
     }
     Part(R.string.settings_camera) {
+        SwitchRow(stringResource(R.string.steady), choices.steady) { phone.prefer { copy(steady = it) } }
+        SwitchRow(stringResource(R.string.touch_in_game), choices.touch) { phone.prefer { copy(touch = it) } }
         InGame(R.string.power, "On")
         InGame(R.string.center_spot, "AFSpot")
         InGame(R.string.silent, "Silent")
         InGame(R.string.desktop_view, "Monitor")
+        Words(stringResource(R.string.near), Modifier.padding(top = 10.dp, bottom = 8.dp))
+        // By the value of `Near` (VRCamSpec.Near).
+        val near = listOf(0 to stringResource(R.string.near_off), 1 to "5 cm", 2 to "10 cm", 3 to "20 cm")
+        Choice(near, (values["Near"] as? Number)?.toInt(), even = true) { phone.set("Near", it) }
         Words(stringResource(R.string.photo_size), Modifier.padding(top = 10.dp, bottom = 8.dp))
         val sizes = listOf(0 to stringResource(R.string.auto), 1 to "1620", 2 to "2160", 3 to "2700", 4 to "3240", 5 to "3840")
-        Choice(sizes, (values["Sensor"] as? Number)?.toInt(), Modifier.horizontalScroll(rememberScrollState())) { phone.set("Sensor", it) }
+        Choice(sizes, (values["Sensor"] as? Number)?.toInt(), even = true) { phone.set("Sensor", it) }
         Row(Modifier.fillMaxWidth().padding(top = 14.dp), Arrangement.SpaceBetween) {
             Words(stringResource(R.string.scene_light))
             Words(now.text(Knob.Light), style = Type.Value, color = Ink.Muted)
         }
-        Dial(Knob.Light.scale, now.at(Knob.Light), stringResource(R.string.scene_light), now.text(Knob.Light), phone.buzz::notch, {
-            Knob.Light.target?.let { target -> phone.show("UiTarget", target) }
-            phone.set("SceneEV", it / Knob.Light.scale.steps)
-        })
+        Dial(Knob.Light.scale, now.at(Knob.Light), stringResource(R.string.scene_light), now.text(Knob.Light), phone.buzz::notch, { phone.set("SceneEV", it / Knob.Light.scale.steps) })
     }
     Part(R.string.settings_phone) {
-        SwitchRow(stringResource(R.string.volume_shoots), choices.buttons) { phone.settings.change { copy(buttons = it) } }
-        SwitchRow(stringResource(R.string.shutter_left), choices.left) { phone.settings.change { copy(left = it) } }
-        SwitchRow(stringResource(R.string.vibration), choices.vibrate) { phone.settings.change { copy(vibrate = it) } }
-        SwitchRow(stringResource(R.string.keep_photos), choices.keep) { phone.settings.change { copy(keep = it) } }
+        SwitchRow(stringResource(R.string.volume_shoots), choices.buttons) { phone.prefer { copy(buttons = it) } }
+        SwitchRow(stringResource(R.string.shutter_left), choices.left) { phone.prefer { copy(left = it) } }
+        SwitchRow(stringResource(R.string.vibration), choices.vibrate) { phone.prefer { copy(vibrate = it) } }
+        SwitchRow(stringResource(R.string.keep_photos), choices.keep) { phone.prefer { copy(keep = it) } }
+        // Who made it, here and on the screen of the camera in the game. The license asks to keep it.
+        InGame(R.string.credits, "Credits")
     }
     Part(R.string.settings_place) {
         val place = when (status?.place) {
@@ -178,6 +212,8 @@ private fun Options(phone: Phone, onClose: () -> Unit, onLicenses: () -> Unit) {
     }
     Part(R.string.settings_about) {
         Words(stringResource(R.string.project_page, BuildConfig.VERSION_NAME), Modifier.clickable(remember { MutableInteractionSource() }, null) { touched++ }.padding(vertical = 6.dp))
+        Words(stringResource(R.string.credits_by))
+        Words(stringResource(R.string.credits_at), Modifier.padding(bottom = 6.dp), Type.Small, Ink.Muted)
         Update(phone)
         SwitchRow(stringResource(R.string.updates_alone), choices.updates) { phone.settings.change { copy(updates = it) } }
         Words(stringResource(R.string.arcore_notice), Modifier.padding(top = 6.dp), Type.Small, Ink.Muted)
@@ -224,6 +260,7 @@ private fun Licenses() {
     val resources = LocalResources.current
     val texts = remember {
         listOf(
+            "VRCam" to R.raw.license_vrcam,
             "Kotlin, kotlinx.coroutines, AndroidX, Jetpack Compose, ZXing, Rust, nalgebra, simba, approx, num, typenum, matrixmultiply, rawpointer, paste, wide, safe_arch, bytemuck, jni-sys" to R.raw.license_apache,
             "Lucide" to R.raw.license_lucide,
         ).map { (name, file) -> name to resources.openRawResource(file).bufferedReader().use { it.readText() } }

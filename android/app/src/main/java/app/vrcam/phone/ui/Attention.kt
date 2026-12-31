@@ -36,8 +36,12 @@ import app.vrcam.phone.space.RoomTracker
 import app.vrcam.phone.space.Trouble
 import kotlinx.coroutines.delay
 
-/** Something the user should know or do. */
-class Attention(val title: String, val text: String? = null, val action: String? = null, val onAction: () -> Unit = {})
+/**
+ * Something the user should know or do. The screen of the camera in the game says it
+ * too, by its number (`UiSay`): MESSAGES in tools/dev/make-labels.py. The ones without
+ * it are of when there is no camera in the game that could say them.
+ */
+class Attention(val title: String, val text: String? = null, val action: String? = null, val say: Int = 0, val onAction: () -> Unit = {})
 
 /** Whether `key` has been the same for a while. */
 @Composable
@@ -60,6 +64,19 @@ fun words(trouble: Trouble) = when (trouble) {
     Trouble.Aside -> R.string.trouble_aside
     Trouble.Searching -> R.string.trouble_searching
     Trouble.Failed -> R.string.trouble_failed
+}
+
+/** Its place in MESSAGES. */
+private fun number(trouble: Trouble) = when (trouble) {
+    Trouble.Dark -> 1
+    Trouble.Fast -> 2
+    Trouble.Plain -> 3
+    Trouble.Camera -> 4
+    Trouble.Starting -> 5
+    Trouble.Still -> 6
+    Trouble.Aside -> 7
+    Trouble.Searching -> 8
+    Trouble.Failed -> 10
 }
 
 /** The first thing that keeps the phone from being the camera, in the order they have to be solved. */
@@ -90,8 +107,8 @@ fun attention(phone: Phone, act: Act): Attention? {
     val now = status
 
     @Composable
-    fun of(title: Int, text: Int? = null, action: Int? = null, onAction: () -> Unit = {}) =
-        Attention(stringResource(title), text?.let { stringResource(it) }, action?.let { stringResource(it) }, onAction)
+    fun of(title: Int, text: Int? = null, action: Int? = null, say: Int = 0, onAction: () -> Unit = {}) =
+        Attention(stringResource(title), text?.let { stringResource(it) }, action?.let { stringResource(it) }, say, onAction)
 
     return when {
         link == LinkState.Refused -> of(R.string.link_refused, action = R.string.link_again) { phone.go(Screen.Connect) }
@@ -99,7 +116,7 @@ fun attention(phone: Phone, act: Act): Attention? {
         released -> of(R.string.camera_released, action = R.string.camera_take, onAction = phone::takeBack)
         now.problem != null -> Attention(stringResource(R.string.no_image, now.problem))
         now.game == "closed" -> of(R.string.game_closed)
-        now.game == "minimized" -> of(R.string.game_minimized, R.string.game_minimized_text)
+        now.game == "minimized" -> of(R.string.game_minimized, R.string.game_minimized_text, say = 14)
         now.game != "ok" || !now.on -> when {
             !still -> of(R.string.camera_taking)
             now.camera == false -> of(R.string.camera_off, action = R.string.camera_on) { phone.set("On", true) }
@@ -107,18 +124,18 @@ fun attention(phone: Phone, act: Act): Attention? {
             now.game == "hidden" -> of(R.string.game_hidden, R.string.game_hidden_text)
             else -> of(R.string.camera_taking)
         }
-        live == null || !showing -> of(R.string.camera_taking)
-        !permitted -> of(R.string.connect_permission_title, R.string.prepare_install_text, R.string.connect_allow, act::askCamera)
-        ar == Ar.Missing -> of(R.string.prepare_install_title, R.string.prepare_install_text, R.string.prepare_install, act::installAr)
+        live == null || !showing -> of(R.string.camera_taking, say = 15)
+        !permitted -> of(R.string.connect_permission_title, R.string.prepare_install_text, R.string.connect_allow, onAction = act::askCamera)
+        ar == Ar.Missing -> of(R.string.prepare_install_title, R.string.prepare_install_text, R.string.prepare_install, onAction = act::installAr)
         // The furniture moved, or it is another room.
-        tracker.trouble == Trouble.Searching && strange -> of(words(Trouble.Searching), action = R.string.trouble_learn) { phone.go(Screen.Prepare) }
+        tracker.trouble == Trouble.Searching && strange -> of(words(Trouble.Searching), action = R.string.trouble_learn, say = 9) { phone.go(Screen.Prepare) }
         // Nothing can be done about it: it is said once.
-        turnsOnly -> if (troubled && !heard) of(words(Trouble.Failed)) else null
-        tracker.trouble != null && troubled -> of(words(tracker.trouble!!))
+        turnsOnly -> if (troubled && !heard) of(words(Trouble.Failed), say = number(Trouble.Failed)) else null
+        tracker.trouble != null && troubled -> tracker.trouble!!.let { of(words(it), say = number(it)) }
         // Without a room to recognize, the place in the game would only be good for today.
-        now.headset && tracker.learning == RoomTracker.Learning.Going -> of(R.string.not_learned, action = R.string.not_learned_do) { phone.go(Screen.Prepare) }
-        now.headset && !now.exact && ar.sees -> of(R.string.not_placed, action = R.string.not_placed_do) { phone.go(Screen.Place) }
-        again && !told -> of(R.string.placed_again, R.string.placed_again_text, R.string.not_placed_do) { phone.go(Screen.Place) }
+        now.headset && tracker.learning == RoomTracker.Learning.Going -> of(R.string.not_learned, action = R.string.not_learned_do, say = 11) { phone.go(Screen.Prepare) }
+        now.headset && !now.exact && ar.sees -> of(R.string.not_placed, action = R.string.not_placed_do, say = 12) { phone.go(Screen.Place) }
+        again && !told -> of(R.string.placed_again, R.string.placed_again_text, R.string.not_placed_do, 13) { phone.go(Screen.Place) }
         else -> null
     }
 }

@@ -31,6 +31,10 @@ each other. `slam/README.md`, how the phone knows where it is.
 - Changes everything that is on the screen of the prop: shutter, aperture, ISO,
   compensation, mode, focus, zoom, sensor, selfie, self-timer, peaking, grid.
   Touching the image focuses there; holding it, follows whoever is there.
+- Steadies the camera, for whoever asks for it in the settings: what the hand shakes
+  does not reach the game.
+- Leaves the touch screen of the prop out of use meanwhile, so that the hand of the
+  avatar does not press anything. The settings turn it on.
 - Shoots with the button on the screen or with the ones of the volume, and
   receives the photos.
 - Without a headset, or without a calibration, the camera starts in front of the
@@ -118,7 +122,7 @@ Kotlin and Compose, with one activity. `app/src/main/java/app/vrcam/phone/`:
 | --- | --- |
 | `Phone.kt` | Holds everything together: the link, the tracking, the image, what the screens show |
 | `link/` | `Wire` the messages, `Secure` the encryption, `ClockSync` the two clocks, `Link` the connection |
-| `space/` | Where the phone is. `Grip` says how it is held; `Lens` chooses a camera, `Feed` gets its images, `Exposure` its light, `Sensors` the motion sensors; `Slam` is the door to the engine, `Cloud` the points it holds on to, and `RoomTracker` uses it; `Survey` guides who learns a room; `ArTracker` is ARCore; `Tracker` chooses among all that, and `Fusion` carries the place to the present when it comes from ARCore or only from the sensors; `Codes` reads the codes |
+| `space/` | Where the phone is. `Grip` says how it is held; `Lens` chooses a camera, `Feed` gets its images, `Exposure` its light, `Sensors` the motion sensors; `Slam` is the door to the engine, `Cloud` the points it holds on to, and `RoomTracker` uses it; `Survey` guides who learns a room; `ArTracker` is ARCore; `Tracker` chooses among all that, and `Fusion` carries the place to the present when it comes from ARCore or only from the sensors; `Steady` takes the shaking of the hand away; `Codes` reads the codes |
 | `video/` | `H264` and `Decoder` decode with as little delay as the phone allows, `Portal` draws the image turned to where the phone is now, and `Stars` what is known of the room over what the camera of the phone sees, with the net that `Mesh` makes |
 | `ui/` | The screens. The activity does not turn: `Upright` (`Style.kt`) turns what is read, and gives it a place taller or wider. `Steps` the ones of the beginning, `Camera` and `Knobs` the one of always, `Viewer` the photos, `Preferences` the settings |
 

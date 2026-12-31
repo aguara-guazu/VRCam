@@ -51,10 +51,7 @@ import app.vrcam.phone.Shot
 fun Viewer(phone: Phone, act: Act, onClose: () -> Unit) {
     BackHandler(onBack = onClose)
     val shots by phone.shots.collectAsState()
-    if (shots.isEmpty()) {
-        LaunchedEffect(Unit) { onClose() }
-        return
-    }
+    if (shots.isEmpty()) return
     val pages = rememberPagerState { shots.size }
     var close by remember { mutableStateOf(false) }
     val quarters by phone.upright.collectAsState()

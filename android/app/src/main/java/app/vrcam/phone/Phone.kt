@@ -23,6 +23,7 @@ import app.vrcam.phone.space.Look
 import app.vrcam.phone.space.Motion
 import app.vrcam.phone.space.Plumb
 import app.vrcam.phone.space.SensorClock
+import app.vrcam.phone.space.Steady
 import app.vrcam.phone.space.Tracker
 import app.vrcam.phone.space.TrackerState
 import app.vrcam.phone.space.V3
@@ -34,6 +35,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlin.math.abs
 import org.json.JSONObject
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -99,6 +101,8 @@ class Phone(private val context: Context) {
     private val permittedNow = state(false)
     private val offeredNow = state<Pairing?>(null)
     private val recordingNow = state(false)
+    private val openNow = state(NOTHING)
+    private val scrolledNow = state(0f)
 
     val computer = computerNow.asStateFlow()
     val screen = screenNow.asStateFlow()
@@ -142,6 +146,15 @@ class Phone(private val context: Context) {
     /** Everything the phone sees is being kept in it, for who develops the app. */
     val recording = recordingNow.asStateFlow()
 
+    /**
+     * What is open over the image: [SETTINGS], [PHOTOS] or the dial that has that number
+     * (`Knob.open`). The same is open on the screen of the camera in the game (`UiOpen`).
+     */
+    val open = openNow.asStateFlow()
+
+    /** How far the settings were scrolled in the game, in dp. */
+    val scrolled = scrolledNow.asStateFlow()
+
     enum class Notice { OtherCode, NoCamera, NoArCore, ArCoreFailed, PhotoLost, PhotoKept, PhotoNotKept, NewVersion }
 
     val updates = Updates(context, CoroutineScope(SupervisorJob())) { noticeNow.value = Notice.NewVersion }
@@ -154,9 +167,12 @@ class Phone(private val context: Context) {
     private val sensing = Tracker(context, axes, Sensing()).apply { settings.tuning?.let(::tune) }
     private var arSaid = Ar.Checking
     val hasSensors get() = sensing.hasSensors
-    val motion: Motion? get() = sensing.motion
 
-    val portal = Portal { time -> sensing.motion?.turnAt(time * 1.0e-9) }
+    /** How the camera moves: as the phone, or without the shaking of the hand. */
+    @Volatile private var steadied: Motion? = null
+    val motion: Motion? get() = steadied ?: sensing.motion
+
+    val portal = Portal { time -> motion?.turnAt(time * 1.0e-9) }
 
     @Volatile private var connection: Link? = null
     @Volatile private var decoder: Decoder? = null
@@ -293,7 +309,12 @@ class Phone(private val context: Context) {
         sensing.arcore = settings.choices.value.arcore
         sensing.lens = settings.choices.value.lens
         arNow.value = if (sensing.own) Ar.Unneeded else arSaid
-        if (sensed) sensing.start(permitted, arSaid == Ar.Ready) else sensing.pause()
+        if (sensed) {
+            sensing.start(permitted, arSaid == Ar.Ready)
+        } else {
+            sensing.pause()
+            steadied = null
+        }
         plumb.on = awake && !(sensed && hasSensors)
         val mark = calibrationNow.value?.looking == true
         sensing.looks = sensed && (screen == Screen.Prepare || screen == Screen.Place && mark)
@@ -351,7 +372,9 @@ class Phone(private val context: Context) {
     /** What this phone wants of the companion, whenever it changes and at every connection. */
     private fun Link.want() {
         val camera = awake && screenNow.value == Screen.Camera && !releasedNow.value
-        tell("camera", "on" to camera)
+        // The screen of the camera in the game is this one: it speaks as this one does.
+        val spanish = context.resources.configuration.locales[0].language == "es"
+        tell("camera", "on" to camera, "touch" to settings.choices.value.touch, "spanish" to spanish)
         tell("video", "on" to (camera && decoder != null))
     }
 
@@ -443,15 +466,21 @@ class Phone(private val context: Context) {
 
     private inner class Sensing : Tracker.Listener {
         private var checkedAt = 0.0
+        private val steady = Steady()
 
         override fun onMotion(motion: Motion) {
-            connection?.pose(Wire.pose((motion.time * 1.0e9).toLong(), motion.tracking, motion.pose, motion.velocity, motion.turning))
+            // To find out where it is, what counts is where it really is.
+            val camera = if (settings.choices.value.steady && screenNow.value == Screen.Camera) steady.follow(motion) else null
+            if (camera == null) steady.forget()
+            steadied = camera
+            (camera ?: motion).run { connection?.pose(Wire.pose((time * 1.0e9).toLong(), tracking, pose, velocity, turning)) }
             if (motion.time - checkedAt < 0.1) return
             checkedAt = motion.time
             leans(motion.pose.turn.inverse().rotate(V3.UP))
         }
 
         override fun onSpace(space: Long) {
+            steady.forget()
             this@Phone.space = space
             connection?.tell("space", "id" to space)
         }
@@ -602,7 +631,14 @@ class Phone(private val context: Context) {
     /** Something changed in the game, from its own screen or its menu. */
     private fun learn(news: Map<String, Any>) {
         know { it + news }
-        if (statusNow.value?.on == true) settings.choices.value.with(news).let { if (it != settings.choices.value) settings.change { it } }
+        if (statusNow.value?.on == true) {
+            settings.choices.value.with(news).let { if (it != settings.choices.value) settings.change { it } }
+            (news["UiOpen"] as? Number)?.toInt()?.let {
+                if (it != openNow.value) scrolledNow.value = 0f
+                openNow.value = it
+            }
+            (news["UiScroll"] as? Number)?.let { scrolledNow.value = it.toFloat() * SCROLL }
+        }
         (news["TimerLeft"] as? Number)?.let { counted(it.toInt()) }
     }
 
@@ -613,12 +649,28 @@ class Phone(private val context: Context) {
     }
 
     private fun mirror() {
-        if (statusNow.value?.on == true) settings.choices.value.inGame(values.value).forEach { (name, value) -> set(name, value) }
+        if (statusNow.value?.on != true) return
+        settings.choices.value.inGame(values.value).forEach { (name, value) -> set(name, value) }
+        show("UiOpen", openNow.value)
     }
 
     /** What the screen of the camera in the game shows, if it does not show it yet. */
     fun show(name: String, value: Int) {
         if (statusNow.value?.on == true && (values.value[name] as? Number)?.toInt() != value) set(name, value)
+    }
+
+    /** Opens something over the image, or closes what is there, here and in the game. */
+    fun open(what: Int) {
+        if (what != openNow.value) scrolledNow.value = 0f
+        openNow.value = what
+        show("UiOpen", what)
+    }
+
+    /** The settings were scrolled here, in dp. */
+    fun scrolledTo(at: Float) {
+        val there = real("UiScroll", 0f) * SCROLL
+        // What came from the game does not go back to it, rounded.
+        if (statusNow.value?.on == true && abs(at - there) >= 1f) set("UiScroll", (at / SCROLL).coerceAtMost(1f))
     }
 
     private fun know(change: (Map<String, Any>) -> Map<String, Any>) {
@@ -783,13 +835,21 @@ class Phone(private val context: Context) {
         main.post { connection?.want() }
     }
 
-    private companion object {
+    companion object {
         /** Nanoseconds a setting that was just touched here does not listen to the game. */
-        const val QUIET = 500_000_000L
-        const val MOST_SHOTS = 30
+        private const val QUIET = 500_000_000L
+
+        /** Dp in the whole of `UiScroll` (VRCamSpec.ScrollUnit). */
+        private const val SCROLL = 1000f
+
+        /** Of `open`: VRCamSpec.OpenSettings and OpenPhoto. */
+        const val NOTHING = 0
+        const val SETTINGS = 8
+        const val PHOTOS = 9
+        private const val MOST_SHOTS = 30
 
         /** Whether the device is described standing up, as phones are. */
-        fun standsUp(context: Context): Boolean {
+        private fun standsUp(context: Context): Boolean {
             val display = context.getSystemService(android.hardware.display.DisplayManager::class.java).getDisplay(android.view.Display.DEFAULT_DISPLAY)
             val turned = display.rotation == Surface.ROTATION_90 || display.rotation == Surface.ROTATION_270
             val tall = context.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT

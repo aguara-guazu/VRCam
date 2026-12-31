@@ -28,7 +28,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,8 +47,8 @@ import kotlinx.coroutines.delay
 @Composable
 fun App(phone: Phone, act: Act) = Theme {
     val screen by phone.screen.collectAsState()
-    var settings by rememberSaveable { mutableStateOf(false) }
-    var photos by rememberSaveable { mutableStateOf(false) }
+    val open by phone.open.collectAsState()
+    val shots by phone.shots.collectAsState()
     // Only once it is needed: the app does not use it otherwise.
     val ar by phone.ar.collectAsState()
     val quarters by phone.upright.collectAsState()
@@ -58,7 +57,7 @@ fun App(phone: Phone, act: Act) = Theme {
         Hole(phone.portal)
         AnimatedContent(screen, transitionSpec = { fadeIn(tween(220, 120)) togetherWith fadeOut(tween(120)) }, label = "screen") {
             // The camera is as its body is, with its signs turned; the rest is laid out as it is read.
-            if (it == Screen.Camera) CameraScreen(phone, act, { settings = true }, { photos = true }) else Upright(quarters) { place ->
+            if (it == Screen.Camera) CameraScreen(phone, act) else Upright(quarters) { place ->
                 when (it) {
                     Screen.Connect -> ConnectScreen(phone, act, place)
                     Screen.Prepare -> PrepareScreen(phone, act, place)
@@ -68,10 +67,13 @@ fun App(phone: Phone, act: Act) = Theme {
         }
         Upright(quarters) { place ->
             androidx.compose.animation.AnimatedVisibility(
-                settings && screen == Screen.Camera, enter = slideInHorizontally { -it / 3 } + fadeIn(), exit = slideOutHorizontally { -it / 3 } + fadeOut(),
-            ) { Preferences(phone, place) { settings = false } }
+                open == Phone.SETTINGS && screen == Screen.Camera, enter = slideInHorizontally { -it / 3 } + fadeIn(), exit = slideOutHorizontally { -it / 3 } + fadeOut(),
+            ) { Preferences(phone, place) { phone.open(Phone.NOTHING) } }
         }
-        AnimatedVisibility(photos && screen == Screen.Camera, enter = fadeIn(), exit = fadeOut()) { Viewer(phone, act) { photos = false } }
+        // The camera in the game may have one to look at that never got here.
+        AnimatedVisibility(open == Phone.PHOTOS && shots.isNotEmpty() && screen == Screen.Camera, enter = fadeIn(), exit = fadeOut()) {
+            Viewer(phone, act) { phone.open(Phone.NOTHING) }
+        }
         Upright(quarters) { place ->
             // Standing up, what is touched is at the bottom: over it, or away from it.
             val low = !place.standing || screen == Screen.Camera

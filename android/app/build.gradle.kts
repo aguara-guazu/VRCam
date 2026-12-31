@@ -69,7 +69,7 @@ android {
         // From 37 on, the local network needs a permission of its own.
         targetSdk = 36
         // The one thing to change for a new version. The number that Android compares comes from it.
-        versionName = "0.1.0"
+        versionName = "0.2.0"
         versionCode = versionName!!.split('.').map(String::toInt).let { (a, b, c) -> a * 1_000_000 + b * 1_000 + c }
     }
 

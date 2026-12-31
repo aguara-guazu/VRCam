@@ -162,21 +162,20 @@ fun WideButton(text: String, modifier: Modifier = Modifier, main: Boolean = fals
     }
 }
 
-/** One of a few. */
+/** One of a few. If it is `even` they fill the width, all of the same size. */
 @Composable
-fun <T> Choice(options: List<Pair<T, String>>, chosen: T?, modifier: Modifier = Modifier, onChoose: (T) -> Unit) {
+fun <T> Choice(options: List<Pair<T, String>>, chosen: T?, modifier: Modifier = Modifier, even: Boolean = false, onChoose: (T) -> Unit) {
     Row(modifier.clip(RoundedCornerShape(10.dp)).background(Ink.Well).padding(3.dp)) {
         for ((option, name) in options) {
             val on = option == chosen
             val back by animateColorAsState(if (on) Ink.Accent else Color.Transparent, label = "back")
             Box(
-                Modifier
+                (if (even) Modifier.weight(1f) else Modifier)
                     .clip(RoundedCornerShape(8.dp))
                     .drawBehind { drawRect(back) }
                     .selectable(on, role = Role.RadioButton) { onChoose(option) }
                     .heightIn(min = 40.dp)
-                    .widthIn(min = 48.dp)
-                    .padding(horizontal = 12.dp),
+                    .then(if (even) Modifier else Modifier.widthIn(min = 48.dp).padding(horizontal = 12.dp)),
                 Alignment.Center,
             ) { Words(name, style = Type.Value, color = if (on) Ink.OnAccent else Ink.Text, lines = 1) }
         }

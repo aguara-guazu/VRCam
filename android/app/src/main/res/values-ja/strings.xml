@@ -147,9 +147,13 @@
     <string name="level">水準器</string>
     <string name="peaking">ピーキング</string>
     <string name="settings_camera">カメラ</string>
+    <string name="steady">手ブレ補正</string>
+    <string name="touch_in_game">VR内のタッチ操作</string>
     <string name="power">電源</string>
     <string name="center_spot">中央スポット</string>
     <string name="photo_size">写真のサイズ</string>
+    <string name="near">これより近くのものを隠す</string>
+    <string name="near_off">オフ</string>
     <string name="silent">サイレント</string>
     <string name="desktop_view">デスクトップ表示</string>
     <string name="settings_phone">スマホ</string>
@@ -157,6 +161,9 @@
     <string name="shutter_left">横向きのときシャッターボタンを左側に</string>
     <string name="vibration">振動</string>
     <string name="keep_photos">写真をスマホにも保存</string>
+    <!-- The license asks to keep these as they are: LICENSE.md. -->
+    <string name="credits">クレジット</string>
+    <string name="credits_by">VRCam 制作：aguara-guazuと協力者の皆さん</string>
     <string name="settings_place">ゲーム内の位置</string>
     <string name="place_again">位置を合わせる</string>
     <string name="place_exact">ヘッドセットと一致</string>

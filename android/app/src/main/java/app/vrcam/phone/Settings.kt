@@ -23,6 +23,10 @@ class Settings(context: Context) {
         val keep: Boolean = false,
         /** Seconds. */
         val timer: Int = 0,
+        /** The camera follows the phone without the shaking of the hand. */
+        val steady: Boolean = false,
+        /** While the phone is the camera, the screen of the one in the game can be touched too. */
+        val touch: Boolean = false,
         /** ARCore says where the phone is, instead of the engine of the app. */
         val arcore: Boolean = false,
         /** The camera the engine uses, if it is not the first one. */
@@ -33,22 +37,30 @@ class Settings(context: Context) {
         val prepared: Boolean = false,
         val placed: Boolean = false,
     ) {
-        /**
-         * The same on the screen of the camera in the game, where `values` is how it is
-         * now. The level is part of its detailed view (`UiDisp` 1).
-         */
-        fun inGame(values: Map<String, Any>): Map<String, Any> = buildMap {
-            put("Timer", TIMERS.indexOf(timer).coerceAtLeast(0))
-            put("UiGrid", grid)
-            val shown = (values["UiDisp"] as? Number)?.toInt()
-            put("UiDisp", if (shown != null && (shown == 1) == level) shown else if (level) 1 else 0)
-        }.filter { (name, value) -> values[name] != value }
+        /** The same on the screen of the camera in the game, where `values` is how it is now. */
+        fun inGame(values: Map<String, Any>): Map<String, Any> = mapOf(
+            "Timer" to TIMERS.indexOf(timer).coerceAtLeast(0),
+            "UiGrid" to grid,
+            "UiLevel" to level,
+            "UiLeft" to left,
+            "UiSteady" to steady,
+            "UiTouch" to touch,
+            "UiButtons" to buttons,
+            "UiVibrate" to vibrate,
+            "UiKeep" to keep,
+        ).filter { (name, value) -> values[name] != value }
 
         /** What somebody changed on that screen, here too. */
         fun with(news: Map<String, Any>) = copy(
             timer = (news["Timer"] as? Number)?.let { TIMERS.getOrNull(it.toInt()) } ?: timer,
             grid = news["UiGrid"] as? Boolean ?: grid,
-            level = (news["UiDisp"] as? Number)?.let { it.toInt() == 1 } ?: level,
+            level = news["UiLevel"] as? Boolean ?: level,
+            left = news["UiLeft"] as? Boolean ?: left,
+            steady = news["UiSteady"] as? Boolean ?: steady,
+            touch = news["UiTouch"] as? Boolean ?: touch,
+            buttons = news["UiButtons"] as? Boolean ?: buttons,
+            vibrate = news["UiVibrate"] as? Boolean ?: vibrate,
+            keep = news["UiKeep"] as? Boolean ?: keep,
         )
     }
 
@@ -62,6 +74,8 @@ class Settings(context: Context) {
                 level = store.getBoolean("level", level),
                 keep = store.getBoolean("keep", keep),
                 timer = store.getInt("timer", timer),
+                steady = store.getBoolean("steady", steady),
+                touch = store.getBoolean("touch", touch),
                 arcore = store.getBoolean("arcore", arcore),
                 lens = store.getString("lens", lens),
                 updates = store.getBoolean("updates", updates),
@@ -83,6 +97,8 @@ class Settings(context: Context) {
             putBoolean("level", new.level)
             putBoolean("keep", new.keep)
             putInt("timer", new.timer)
+            putBoolean("steady", new.steady)
+            putBoolean("touch", new.touch)
             putBoolean("arcore", new.arcore)
             putString("lens", new.lens)
             putBoolean("updates", new.updates)

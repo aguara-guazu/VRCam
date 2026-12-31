@@ -147,9 +147,13 @@
     <string name="level">Nivel</string>
     <string name="peaking">Resalte de foco</string>
     <string name="settings_camera">Cámara</string>
+    <string name="steady">Estabilizar la cámara</string>
+    <string name="touch_in_game">Pantalla táctil en VR</string>
     <string name="power">Encendida</string>
     <string name="center_spot">Punto central</string>
     <string name="photo_size">Tamaño de las fotos</string>
+    <string name="near">Ocultar lo que esté a menos de</string>
+    <string name="near_off">No</string>
     <string name="silent">Silencio</string>
     <string name="desktop_view">Vista en PC</string>
     <string name="settings_phone">Celular</string>
@@ -157,6 +161,9 @@
     <string name="shutter_left">Acostado, botón de disparo a la izquierda</string>
     <string name="vibration">Vibración</string>
     <string name="keep_photos">Guardar las fotos también en el celular</string>
+    <!-- The license asks to keep these as they are: LICENSE.md. -->
+    <string name="credits">Créditos</string>
+    <string name="credits_by">VRCam, de aguara-guazu y colaboradores</string>
     <string name="settings_place">Lugar en el juego</string>
     <string name="place_again">Ubicar el celular</string>
     <string name="place_exact">Unido al visor</string>

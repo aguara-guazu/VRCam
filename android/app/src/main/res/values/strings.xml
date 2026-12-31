@@ -150,9 +150,13 @@
     <string name="level">Level</string>
     <string name="peaking">Focus peaking</string>
     <string name="settings_camera">Camera</string>
+    <string name="steady">Steady camera</string>
+    <string name="touch_in_game">Touch screen in VR</string>
     <string name="power">Power</string>
     <string name="center_spot">Center spot</string>
     <string name="photo_size">Photo size</string>
+    <string name="near">Hide what is closer than</string>
+    <string name="near_off">Off</string>
     <string name="silent">Silent</string>
     <string name="desktop_view">Desktop view</string>
     <string name="settings_phone">Phone</string>
@@ -160,6 +164,10 @@
     <string name="shutter_left">Lying down, shutter button on the left</string>
     <string name="vibration">Vibration</string>
     <string name="keep_photos">Keep the photos on the phone too</string>
+    <!-- The license asks to keep these as they are: LICENSE.md. -->
+    <string name="credits">Credits</string>
+    <string name="credits_by">VRCam, by aguara-guazu and contributors</string>
+    <string name="credits_at" translatable="false">github.com/aguara-guazu/VRCam</string>
     <string name="settings_place">Place in the game</string>
     <string name="place_again">Place the phone</string>
     <string name="place_exact">Joined to the headset</string>

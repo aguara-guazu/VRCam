@@ -82,30 +82,46 @@ fun upright(phone: Phone): Float {
  * only the signs turn: standing up, the shutter is at the foot; lying down, at one end.
  */
 @Composable
-fun CameraScreen(phone: Phone, act: Act, onSettings: () -> Unit, onPhotos: () -> Unit) {
+fun CameraScreen(phone: Phone, act: Act) {
     val choices by phone.settings.choices.collectAsState()
     val status by phone.status.collectAsState()
     val turn = upright(phone)
     val quarters by phone.upright.collectAsState()
-    var knob by rememberSaveable { mutableStateOf<Knob?>(null) }
+    val open by phone.open.collectAsState()
+    val knob = Knob.entries.firstOrNull { it.open == open }
+    val turnTo = { to: Knob? -> phone.open(to?.open ?: Phone.NOTHING) }
     var stick by rememberSaveable { mutableStateOf<Boolean?>(null) }
     // With a headset, the place of the phone is what counts.
     val loose = status?.run { on && !exact } == true
     val sticky = loose && stick ?: (status?.headset == false)
     val attention = attention(phone, act)
-    BackHandler(knob != null) { knob = null }
-    // What is open here is what the slider moves in the game, and the other way round.
+    val now = now(phone)
+    BackHandler(knob != null) { turnTo(null) }
+    // The camera in the game shows on its screen what is seen here.
     val on = status?.on == true
-    LaunchedEffect(knob, on) { if (on) knob?.target?.let { phone.show("UiTarget", it) } }
-    val target = (phone.values.collectAsState().value["UiTarget"] as? Number)?.toInt()
-    LaunchedEffect(target) { if (on && knob?.target != null) Knob.entries.firstOrNull { it.target == target }?.let { knob = it } }
+    val say = attention?.say ?: 0
+    LaunchedEffect(on, quarters) { if (on) phone.show("UiTurn", quarters + 1) }
+    LaunchedEffect(on, say) { if (on) phone.show("UiSay", say) }
+    val moves = if (!loose) 0 else if (sticky) MOVE_STICK else MOVE_BUTTONS
+    LaunchedEffect(on, moves) { if (on) phone.show("UiMove", moves) }
+    val asked = (phone.values.collectAsState().value["UiMove"] as? Number)?.toInt()
+    LaunchedEffect(asked) {
+        if (!loose || asked == moves) return@LaunchedEffect
+        when (asked) {
+            MOVE_BUTTONS, MOVE_STICK -> stick = asked == MOVE_STICK
+            MOVE_CENTER -> {
+                phone.recenter()
+                phone.show("UiMove", moves)
+            }
+        }
+    }
 
     Column(
         Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Vertical)).padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        val less = @Composable { SettingsRail(phone, knob, turn, onSettings, { knob = it }) }
-        val more = @Composable { ShutterRail(phone, turn, loose, sticky, { stick = !sticky }, onPhotos) }
+        val less = @Composable { SettingsRail(phone, knob, turn, { phone.open(Phone.SETTINGS) }, turnTo) }
+        val more = @Composable { ShutterRail(phone, turn, loose, sticky, { stick = !sticky }, { phone.open(Phone.PHOTOS) }) }
         // Lying down with its top edge at the left, the foot is at the right: who asked for the button at the left has it at the other end.
         val swapped = choices.left && quarters == 1
         if (swapped) more() else less()
@@ -129,15 +145,22 @@ fun CameraScreen(phone: Phone, act: Act, onSettings: () -> Unit, onPhotos: () ->
                     androidx.compose.animation.AnimatedVisibility(sticky && knob == null, Modifier.align(Alignment.BottomStart).padding(12.dp), fadeIn(), fadeOut()) {
                         Stick(phone)
                     }
-                    if (attention != null) Banner(attention, Modifier.align(Alignment.TopCenter).padding(12.dp))
+                    // Who made it, if that was asked and there is nothing else to say.
+                    val credits = Attention(stringResource(R.string.credits_by), stringResource(R.string.credits_at)).takeIf { now.flag("Credits") }
+                    (attention ?: credits)?.let { Banner(it, Modifier.align(Alignment.TopCenter).padding(12.dp)) }
                     knob?.let { KnobPanel(phone, it, Modifier.align(Alignment.BottomCenter)) }
                 }
             }
         }
-        InfoLine(phone, knob, turn, { knob = it })
+        InfoLine(phone, knob, turn, turnTo)
         if (swapped) less() else more()
     }
 }
+
+/** What moves the camera without a headset, for the one in the game (`UiMove`): VRCamSpec.MoveCenter. */
+private const val MOVE_BUTTONS = 1
+private const val MOVE_STICK = 2
+private const val MOVE_CENTER = 3
 
 @Composable
 private fun SettingsRail(phone: Phone, knob: Knob?, turn: Float, onSettings: () -> Unit, onKnob: (Knob?) -> Unit) {
