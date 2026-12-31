@@ -1,14 +1,14 @@
-# VRCam · cámara de fotos para avatares de VRChat
+# Nitro Cam · cámara de fotos para avatares de VRChat
 
 [English](README.md) · **Español** · [日本語](README.ja.md)
 
 Cámara de fotos funcional, con forma de teléfono grande, para llevar en la mano: tiempo de exposición, apertura, ISO, zoom de 16 a 200 mm, autofoco con media pulsación del gatillo o tocando la imagen, profundidad de campo y pantalla táctil con vista en vivo, datos de exposición y revisión de la foto, que se usa con un lápiz en el dedo índice de la otra mano. Se puede soltar para que quede en el aire, como una cámara sobre un trípode, y tiene temporizador. Solo PC.
 
-VRCam tiene dos partes, y una tercera para quien la quiera:
+Nitro Cam tiene dos partes, y una tercera para quien la quiera:
 
 - **La cámara**, que va en el avatar. Es este paquete de Unity.
-- **VRCam Companion**, una aplicación de Windows que guarda las fotos como archivos RAW, hace vibrar el control y elige el tamaño del sensor según el visor. Tiene su propio instalador. La cámara también funciona sin ella, con menos funciones (ver «Guardar las fotos»).
-- **VRCam para Android**, una aplicación que convierte un celular real en la cámara (ver «Usar un celular real como cámara»).
+- **Nitro Cam Companion**, una aplicación de Windows que guarda las fotos como archivos RAW, hace vibrar el control y elige el tamaño del sensor según el visor. Tiene su propio instalador. La cámara también funciona sin ella, con menos funciones (ver «Guardar las fotos»).
+- **Nitro Cam para Android**, una aplicación que convierte un celular real en la cámara (ver «Usar un celular real como cámara»).
 
 Todas están en inglés, español y japonés.
 
@@ -28,7 +28,7 @@ Ejecute `VRCamCompanion-Setup-<versión>.exe`.
 1. **Elija el idioma**: English, Español o 日本語. El instalador sigue en ese idioma y la aplicación se abre en él.
 2. Acepte el pedido de permisos de administrador y siga los pasos.
 
-El instalador copia la aplicación a `C:\Program Files\VRCam Companion`, crea su acceso directo en el menú Inicio y agrega dos reglas al cortafuegos de Windows, solo hacia la aplicación y solo desde la red local: `VRCam Companion (mDNS)`, tráfico de entrada por UDP al puerto 5353, para que VRChat pueda encontrar la aplicación en este equipo; y `VRCam Companion (phone)`, tráfico de entrada al puerto 29570, para un celular. Ese puerto está cerrado hasta que usted conecte uno. También agrega al equipo la cámara virtual «VRCam», para OBS y otros programas, que no muestra nada hasta que usted la activa.
+El instalador copia la aplicación a `C:\Program Files\Nitro Cam Companion`, crea su acceso directo en el menú Inicio y agrega dos reglas al cortafuegos de Windows, solo hacia la aplicación y solo desde la red local: `Nitro Cam Companion (mDNS)`, tráfico de entrada por UDP al puerto 5353, para que VRChat pueda encontrar la aplicación en este equipo; y `Nitro Cam Companion (phone)`, tráfico de entrada al puerto 29570, para un celular. Ese puerto está cerrado hasta que usted conecte uno. También agrega al equipo la cámara virtual «Nitro Cam», para OBS y otros programas, que no muestra nada hasta que usted la activa.
 
 El instalador no está firmado, así que Windows muestra el pedido de permisos de administrador con fondo amarillo y puede mostrar una advertencia de SmartScreen. Por ahora es lo esperable.
 
@@ -37,7 +37,7 @@ Para cambiar más adelante el idioma de la aplicación: clic derecho en su icono
 ## 2. Poner la cámara en el avatar
 
 1. Abra en Unity la escena de su avatar.
-2. Abra **Tools → VRCam → Install…**
+2. Abra **Tools → Nitro Cam → Install…**
 3. Elija el **Idioma del menú** (English, Español o 日本語) y el **Avatar**. La ventana lista los avatares de las escenas abiertas.
 4. Presione **Instalar**. La cámara se agrega al avatar: el teléfono en cada mano (`Anchor-R` y `Anchor-L`) y un lápiz en la punta de cada dedo índice (`Stylus-L` y `Stylus-R`). Se colocan a partir de los huesos del avatar, como punto de partida.
 5. Ajuste el agarre: seleccione `Anchor-R` y muévalo o gírelo hasta que el teléfono de muestra (`Preview`) quede bien en la mano derecha. Repita con `Anchor-L` para el modo zurdo, y con `Stylus-L` y `Stylus-R` si algún lápiz no empieza en la punta de su dedo. Las muestras solo existen en el editor; no se suben. **Volver a colocarla en las manos**, en la ventana, devuelve las cuatro partes adonde las pondría el instalador.
@@ -53,11 +53,11 @@ La cámara lleva su menú en los tres idiomas, en los objetos `Menu-EN`, `Menu-E
 
 También se puede instalar a mano, arrastrando `Prefabs/VRCam.prefab` a la raíz del avatar. En ese caso el menú queda en inglés, y las anclas y los dos lugares del lápiz empiezan a los pies del avatar.
 
-La cámara agrega 10 bits de parámetros sincronizados. Sus parámetros empiezan con `VRCam/` y su menú queda en una entrada «VRCam» del menú de expresiones. Cada entrada tiene su icono: blanco para lo que es una cosa y ámbar para la notación de cámara (P, ISO, AF-S, los segundos del temporizador, los megapíxeles).
+La cámara agrega 10 bits de parámetros sincronizados. Sus parámetros empiezan con `VRCam/` y su menú queda en una entrada «Nitro Cam» del menú de expresiones. Cada entrada tiene su icono: blanco para lo que es una cosa y ámbar para la notación de cámara (P, ISO, AF-S, los segundos del temporizador, los megapíxeles).
 
 ## 3. Usarla en VRChat
 
-Abra **VRCam Companion** desde el menú Inicio (antes o después que VRChat, da lo mismo), encienda la cámara desde el menú de expresiones y dispare. Las fotos aparecen en `Imágenes\VRCam`.
+Abra **Nitro Cam Companion** desde el menú Inicio (antes o después que VRChat, da lo mismo), encienda la cámara desde el menú de expresiones y dispare. Las fotos aparecen en `Imágenes\Nitro Cam`.
 
 ### Menú de expresiones
 
@@ -115,11 +115,11 @@ La cámara detecta cómo se sostiene el teléfono. Si se pone de pie, hacia cual
 - La imagen de la ventana de escritorio y la de la cámara de VRChat también se muestran derechas, con una banda a cada lado.
 - La orientación se mide contra el mundo, no contra el avatar: cuenta hacia dónde queda el «arriba» de la escena para el propio teléfono. Sentado en un asiento inclinado, acostado o con el teléfono dejado en el aire, la foto y la pantalla siguen al teléfono y no al cuerpo.
 - **Bloquear giro**, en *Ajustes* o en los ajustes de la pantalla, deja la orientación como está: la foto y la pantalla dejan de seguir al teléfono hasta que se desactiva. Sirve para una toma inclinada a propósito. Se conserva entre sesiones.
-- La foto la gira VRCam Companion **0.2.0 o posterior**. Una versión anterior de la aplicación la guarda acostada, como antes.
+- La foto la gira Nitro Cam Companion **0.2.0 o posterior**. Una versión anterior de la aplicación la guarda acostada, como antes.
 
 ### Pantalla
 
-Todo el frente del teléfono es la pantalla, y es la misma de la aplicación VRCam para Android: quien usa una ya conoce la otra. Se usa con el lápiz: un puntero corto en el dedo índice de la mano que no sostiene la cámara (la izquierda o, en modo zurdo, la derecha). Solo la punta del lápiz presiona los controles, así que los dedos que sostienen el teléfono, o el gatillo, no cambian nada.
+Todo el frente del teléfono es la pantalla, y es la misma de la aplicación Nitro Cam para Android: quien usa una ya conoce la otra. Se usa con el lápiz: un puntero corto en el dedo índice de la mano que no sostiene la cámara (la izquierda o, en modo zurdo, la derecha). Solo la punta del lápiz presiona los controles, así que los dedos que sostienen el teléfono, o el gatillo, no cambian nada.
 
 De un extremo al otro del teléfono:
 
@@ -140,7 +140,7 @@ El extremo del botón redondo queda bajo la mano que sostiene el teléfono: con 
 
 **Idioma de la pantalla.** *Texto en español*, en los ajustes de la pantalla o en *Ajustes → Interfaz*, cambia sus textos entre inglés y español. Empieza en el idioma del menú que se eligió al instalar; con el menú en japonés queda en inglés, porque no tiene textos en japonés.
 
-**Créditos.** *Créditos*, en los ajustes de la pantalla o en *Ajustes → Interfaz*, muestra sobre la imagen quién hizo la cámara y la dirección de su proyecto, `github.com/aguara-guazu/VRCam`. Está apagado hasta que usted lo encienda y nunca aparece en las fotos. Mientras está encendido, los demás jugadores lo leen en la pantalla en espera.
+**Créditos.** *Créditos*, en los ajustes de la pantalla o en *Ajustes → Interfaz*, muestra sobre la imagen quién hizo la cámara y la dirección de su proyecto, `github.com/aguara-guazu/NitroCam`. Está apagado hasta que usted lo encienda y nunca aparece en las fotos. Mientras está encendido, los demás jugadores lo leen en la pantalla en espera.
 
 Todo es proporcional al teléfono: en un avatar pequeño o en uno grande, el dibujo, los controles y la distancia a la que responden crecen o se achican con él.
 
@@ -242,7 +242,7 @@ Al cambiar de tamaño se pierde la foto que la cámara tenía retenida: conviene
 
 Hay tres niveles:
 
-1. **Con VRCam Companion**: guarda cada foto como DNG de 16 bits con profundidad y datos de exposición en `Imágenes\VRCam\raws` (o en la carpeta que se elija desde la aplicación) y la foto revelada en `Imágenes\VRCam\pictures`, agrega la vibración del control y elige el tamaño del sensor según el visor. Queda abierta en la bandeja de Windows y se ve también como pestaña en el tablero de SteamVR. Es el modo completo.
+1. **Con Nitro Cam Companion**: guarda cada foto como DNG de 16 bits con profundidad y datos de exposición en `Imágenes\Nitro Cam\raws` (o en la carpeta que se elija desde la aplicación) y la foto revelada en `Imágenes\Nitro Cam\pictures`, agrega la vibración del control y elige el tamaño del sensor según el visor. Queda abierta en la bandeja de Windows y se ve también como pestaña en el tablero de SteamVR. Es el modo completo.
 2. **Sin la aplicación**: active «Ajustes → Cámara VRChat». La cámara de VRChat muestra la imagen ya revelada y se guarda con su disparador normal, como PNG de 8 bits.
 3. **Solo mirar**: la pantalla muestra la última foto.
 
@@ -256,12 +256,12 @@ Para los niveles 1 (ruta de foto) y 2, la cámara tiene que estar a menos de uno
 - **Iniciar con Windows**: casilla de la ventana. Viene desactivada.
 - **Celular**: *Conectar celular…* muestra el código que un celular lee para conectarse. *Olvidar* les cierra la entrada a los que se habían conectado.
 - **Cámara virtual**: *Activar* muestra en OBS y en otros programas lo que ve la cámara. Los pasos están abajo.
-- Con SteamVR abierto, la misma interfaz aparece como pestaña **VRCam** del tablero.
+- Con SteamVR abierto, la misma interfaz aparece como pestaña **Nitro Cam** del tablero.
 
 ### Lo que ve la cámara, en OBS
 
-1. En VRCam Companion, presione *Activar* en la fila *Cámara virtual*. Queda activada también para la próxima vez.
-2. En OBS, agregue una fuente *Dispositivo de captura de video* y elija el dispositivo **VRCam**.
+1. En Nitro Cam Companion, presione *Activar* en la fila *Cámara virtual*. Queda activada también para la próxima vez.
+2. En OBS, agregue una fuente *Dispositivo de captura de video* y elija el dispositivo **Nitro Cam**.
 3. Encienda la cámara en VRChat, con el menú o con el celular.
 
 Funciona igual con la cámara en la mano y con un celular real. Mientras algún programa usa la cámara virtual, la ventana de VRChat muestra lo que ve la cámara en lugar del juego (la opción *Vista en PC* se enciende sola y se apaga al terminar); el visor no cambia. **No minimice esa ventana**: la imagen sale de ahí. Puede estar detrás de otras.
@@ -275,11 +275,11 @@ El registro, en la parte de abajo de la ventana, dice el motivo. Los casos más 
 | Síntoma | Qué probar |
 | --- | --- |
 | *VRChat* dice «sin mensajes OSC todavía» | OSC está desactivado en VRChat, o todavía no cambió ningún parámetro: encienda la cámara desde el menú |
-| *VRChat* dice «puerto OSC 9001 ocupado» | Otro programa usa ese puerto y VRChat no encontró la aplicación. Revise que exista la regla `VRCam Companion (mDNS)` en el cortafuegos de Windows, o cierre el otro programa. La aplicación reintenta sola |
+| *VRChat* dice «puerto OSC 9001 ocupado» | Otro programa usa ese puerto y VRChat no encontró la aplicación. Revise que exista la regla `Nitro Cam Companion (mDNS)` en el cortafuegos de Windows, o cierre el otro programa. La aplicación reintenta sola |
 | No vibra | Botón *Probar vibración*, con SteamVR abierto |
 | No guarda fotos | Botón *Leer foto retenida* después de un disparo. Si falla, el registro dice por qué |
 | El sensor no cambia con el visor | *Ajustes → Sensor* tiene que estar en *Automático*, y SteamVR, abierto |
-| No aparece la cámara *VRCam* en OBS | Vuelva a abrir la lista de dispositivos. Si la fila *Cámara virtual* dice que no está en este equipo, ejecute el instalador |
+| No aparece la cámara *Nitro Cam* en OBS | Vuelva a abrir la lista de dispositivos. Si la fila *Cámara virtual* dice que no está en este equipo, ejecute el instalador |
 | OBS muestra un cartel en lugar de la imagen | El cartel dice qué falta: VRChat cerrado o minimizado, la cámara apagada, o la cámara virtual desactivada |
 | Cerré la ventana y la aplicación sigue abierta | Es lo previsto: queda en la bandeja. *Salir* está en el menú del icono |
 | La aplicación está en otro idioma | Clic derecho en el icono de la bandeja → *Idioma (Language)* |
@@ -289,11 +289,11 @@ El archivo de configuración de la aplicación se abre desde el icono de la band
 
 ## Usar un celular real como cámara
 
-Con la aplicación VRCam para Android, su celular ocupa el lugar de la cámara: donde está el celular en su habitación, está la cámara en el mundo. Su pantalla muestra lo que ve la cámara, y desde ella se cambian los ajustes, se enfoca tocando la imagen y se dispara.
+Con la aplicación Nitro Cam para Android, su celular ocupa el lugar de la cámara: donde está el celular en su habitación, está la cámara en el mundo. Su pantalla muestra lo que ve la cámara, y desde ella se cambian los ajustes, se enfoca tocando la imagen y se dispara.
 
-Hace falta Android 10 o posterior, VRCam Companion en la computadora, y el celular en la misma red que la computadora. El avatar tiene que estar subido con esta versión de la cámara o una posterior.
+Hace falta Android 10 o posterior, Nitro Cam Companion en la computadora, y el celular en la misma red que la computadora. El avatar tiene que estar subido con esta versión de la cámara o una posterior.
 
-1. **Conéctelo.** En VRCam Companion, presione *Conectar celular…* y lea el código con la aplicación. Una sola vez.
+1. **Conéctelo.** En Nitro Cam Companion, presione *Conectar celular…* y lea el código con la aplicación. Una sola vez.
 2. **Deje que reconozca la habitación.** Dé un paso hacia un lado y una vuelta completa, despacio, como si filmara la habitación: unos treinta segundos. Si no puede dar toda la vuelta, *Terminar así* guarda lo que vio, pero el celular sabrá con menos precisión dónde está. Lo que ya reconoce se cubre con una malla de triángulos: apunte a lo que todavía no la tiene. Solo la primera vez en cada habitación. Las imágenes de su cámara nunca salen del celular.
 3. **Ubíquelo en el juego.** Sostenga el celular y un control bien juntos y muévalos durante cinco segundos, inclinándolos y girándolos, con el visor despierto. Al día siguiente el celular reconoce la habitación y este paso no hace falta. Si la cámara no está donde está el celular, por ejemplo después de volver a configurar el visor, repítalo desde los ajustes de la aplicación.
 4. Abra VRChat con el avatar y encienda la cámara, desde la aplicación o desde el menú.
@@ -313,7 +313,7 @@ Conviene saber:
 - **Estabilizar la cámara**, en los ajustes de la aplicación, quita el temblor de la mano: la cámara sigue al celular con suavidad, un tercio de segundo por detrás. Viene desactivado.
 - El Wi-Fi decide con cuánto retraso llega la imagen. La aplicación muestra el retraso en sus ajustes.
 
-Si el celular no encuentra la computadora: ambos tienen que estar en la misma red, y esa red tiene que dejar que sus equipos se comuniquen entre sí, cosa que muchas redes de invitados no hacen. Revise también que la regla `VRCam Companion (phone)` esté en el cortafuegos de Windows.
+Si el celular no encuentra la computadora: ambos tienen que estar en la misma red, y esa red tiene que dejar que sus equipos se comuniquen entre sí, cosa que muchas redes de invitados no hacen. Revise también que la regla `Nitro Cam Companion (phone)` esté en el cortafuegos de Windows.
 
 ## Qué ven los demás
 
@@ -353,7 +353,7 @@ Los iconos de la pantalla y del menú de expresiones son una sola familia. La ma
 
 ## Licencia y créditos
 
-VRCam está hecho por `aguara-guazu` y los colaboradores de [su repositorio](https://github.com/aguara-guazu/VRCam). La cámara tiene la licencia **VRCam Prefab License**, que está en el archivo `LICENSE.md` de esta carpeta ([en línea](https://github.com/aguara-guazu/VRCam/blob/main/Assets/VRCam/LICENSE.md), en inglés). En resumen, y sin reemplazar su texto:
+Nitro Cam está hecho por `aguara-guazu` y los colaboradores de [su repositorio](https://github.com/aguara-guazu/NitroCam). La cámara tiene la licencia **Nitro Cam Prefab License**, que está en el archivo `LICENSE.md` de esta carpeta ([en línea](https://github.com/aguara-guazu/NitroCam/blob/main/Assets/VRCam/LICENSE.md), en inglés). En resumen, y sin reemplazar su texto:
 
 | Se puede | No se puede |
 | --- | --- |
@@ -363,4 +363,4 @@ VRCam está hecho por `aguara-guazu` y los colaboradores de [su repositorio](htt
 
 Si vende o comparte un proyecto que incluye la cámara, su `LICENSE.md` va con él. En un avatar ya subido, de eso se encarga el interruptor *Créditos*.
 
-La aplicación de Windows y la de Android tienen otra licencia: son gratuitas y sin uso comercial, así que no pueden formar parte de lo que venda. En su lugar, ponga el enlace a [sus versiones publicadas](https://github.com/aguara-guazu/VRCam/releases). Las fotos y los videos que haga son suyos, también para ganar dinero con ellos.
+La aplicación de Windows y la de Android tienen otra licencia: son gratuitas y sin uso comercial, así que no pueden formar parte de lo que venda. En su lugar, ponga el enlace a [sus versiones publicadas](https://github.com/aguara-guazu/NitroCam/releases). Las fotos y los videos que haga son suyos, también para ganar dinero con ellos.

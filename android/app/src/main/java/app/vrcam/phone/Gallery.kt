@@ -5,7 +5,9 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Environment
 import android.provider.MediaStore
+import java.io.File
 import java.io.IOException
 
 /** A photo taken during this session. */
@@ -27,13 +29,19 @@ data class Shot(
 
 /** The photos of the phone, where the other apps find them. */
 class Gallery(private val context: Context) {
+    /** Whoever used the app when it was called VRCam keeps the folder of then, so that the photos stay together. */
+    val folder: String by lazy {
+        val pictures = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
+        Environment.DIRECTORY_PICTURES + "/" + if (File(pictures, "VRCam").isDirectory) "VRCam" else "Nitro Cam"
+    }
+
     /** Nothing if it could not be kept: no room left, for example. */
     fun keep(name: String, png: ByteArray): Uri? {
         val resolver = context.contentResolver
         val about = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, name)
             put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-            put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/VRCam")
+            put(MediaStore.Images.Media.RELATIVE_PATH, folder)
             put(MediaStore.Images.Media.IS_PENDING, 1)
         }
         val place = resolver.insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), about) ?: return null

@@ -35,7 +35,7 @@ data class Release(val version: String, val url: String, val size: Long, val sha
 
         /**
          * The newest version in the list of releases of GitHub, if it is newer than
-         * [current]. The repository also publishes the other parts of VRCam, with
+         * [current]. The repository also publishes the other parts of Nitro Cam, with
          * other tags.
          */
         @Throws(JSONException::class)
@@ -124,7 +124,7 @@ class Updates(private val context: Context, private val scope: CoroutineScope, p
         connectTimeout = 15_000
         readTimeout = 30_000
         setRequestProperty("Accept", accept)
-        setRequestProperty("User-Agent", "VRCam-Android/${BuildConfig.VERSION_NAME}")
+        setRequestProperty("User-Agent", "NitroCam-Android/${BuildConfig.VERSION_NAME}")
         if (responseCode != HttpURLConnection.HTTP_OK) {
             disconnect()
             throw IOException("HTTP $responseCode")
@@ -211,7 +211,7 @@ class Updates(private val context: Context, private val scope: CoroutineScope, p
     }
 
     private companion object {
-        const val FEED = "https://api.github.com/repos/aguara-guazu/VRCam/releases?per_page=100"
+        const val FEED = "https://api.github.com/repos/aguara-guazu/NitroCam/releases?per_page=100"
         const val DAY = 24 * 3600 * 1000L
     }
 }

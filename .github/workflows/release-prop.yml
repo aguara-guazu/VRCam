@@ -54,7 +54,7 @@ jobs:
         with:
           name: prop
           path: out
-      - run: bash tools/release/publish.sh prop "VRCam for Unity $VERSION" out Assets/VRCam
+      - run: bash tools/release/publish.sh prop "Nitro Cam for Unity $VERSION" out Assets/VRCam
         env:
           VERSION: ${{ needs.build.outputs.version }}
           GH_TOKEN: ${{ github.token }}

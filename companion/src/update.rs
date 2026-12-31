@@ -27,7 +27,7 @@ use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 use windows::core::{HSTRING, w};
 
-const FEED: &str = "https://api.github.com/repos/aguara-guazu/VRCam/releases?per_page=100";
+const FEED: &str = "https://api.github.com/repos/aguara-guazu/NitroCam/releases?per_page=100";
 const TAG: &str = "companion-v";
 const FIRST: Duration = Duration::from_secs(20);
 const EVERY: Duration = Duration::from_secs(6 * 3600);
@@ -125,7 +125,7 @@ fn agent() -> ureq::Agent {
         .https_only(true)
         .timeout_global(Some(Duration::from_secs(300)))
         .timeout_connect(Some(Duration::from_secs(15)))
-        .user_agent(concat!("VRCam-Companion/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("NitroCam-Companion/", env!("CARGO_PKG_VERSION")))
         // What Windows trusts, and nothing more to carry.
         .tls_config(TlsConfig::builder().provider(TlsProvider::NativeTls).root_certs(RootCerts::PlatformVerifier).build())
         .build()

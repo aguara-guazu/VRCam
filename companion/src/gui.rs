@@ -46,7 +46,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{BOOL, HRESULT, HSTRING, PCWSTR, w};
 
 const CLASS: PCWSTR = w!("VRCamCompanionWindow");
-const TITLE: PCWSTR = w!("VRCam Companion");
+const TITLE: PCWSTR = w!("Nitro Cam Companion");
 const INSTANCE_MUTEX: PCWSTR = w!("Local\\VRCamCompanion.Instance");
 const SHOW_MESSAGE: PCWSTR = w!("VRCamCompanion.Show");
 /// Message with which the installer asks the app to close before it replaces
@@ -153,7 +153,7 @@ fn tray_add(hwnd: HWND, icon: Option<HICON>) {
     data.uFlags = NIF_MESSAGE | NIF_TIP | NIF_ICON;
     data.uCallbackMessage = TRAY_MESSAGE;
     data.hIcon = icon.unwrap_or_default();
-    copy_text(&mut data.szTip, "VRCam Companion");
+    copy_text(&mut data.szTip, "Nitro Cam Companion");
     unsafe {
         let _ = Shell_NotifyIconW(NIM_ADD, &data);
     }
@@ -205,7 +205,7 @@ fn menu_item(menu: HMENU, flags: MENU_ITEM_FLAGS, id: usize, text: &str) {
 fn tray_menu(hwnd: HWND) {
     unsafe {
         let Ok(menu) = CreatePopupMenu() else { return };
-        menu_item(menu, MF_STRING, MENU_OPEN, ts!("Open VRCam Companion", "Abrir VRCam Companion", "VRCam Companion を開く"));
+        menu_item(menu, MF_STRING, MENU_OPEN, ts!("Open Nitro Cam Companion", "Abrir Nitro Cam Companion", "Nitro Cam Companion を開く"));
         menu_item(menu, MF_STRING, MENU_FOLDER, ts!("Open photo folder", "Abrir carpeta de fotos", "写真フォルダーを開く"));
         menu_item(menu, MF_STRING, MENU_RAWS, ts!("Open RAW folder", "Abrir carpeta de los RAW", "RAWフォルダーを開く"));
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
@@ -352,7 +352,7 @@ fn choose_raw_folder(hwnd: HWND) {
         "デスクトップに開いたダイアログでRAWフォルダーを選んでください。"
     ));
     let current = status.snapshot().raws;
-    let title = ts!("Folder for VRCam's RAW files", "Carpeta para los RAW de VRCam", "VRCamのRAWを保存するフォルダー");
+    let title = ts!("Folder for Nitro Cam's RAW files", "Carpeta para los RAW de Nitro Cam", "Nitro CamのRAWを保存するフォルダー");
     let button = ts!("Save RAW files here", "Guardar los RAW aquí", "ここにRAWを保存");
     let picked = pick_folder(hwnd, title, button, &current);
     with_ui(|ui| ui.choosing = false);
@@ -385,9 +385,9 @@ fn update_app(hwnd: HWND) {
         return;
     };
     let question = t!(
-        "Install version {} of VRCam Companion now?\n\nThe app closes, Windows asks for permission and the app opens again.",
-        "¿Instalar ahora la versión {} de VRCam Companion?\n\nLa aplicación se cierra, Windows pide permiso y la aplicación se abre de nuevo.",
-        "VRCam Companion のバージョン {} を今すぐインストールしますか？\n\nWindowsの確認のあとアプリが終了し、更新後に再び起動します。",
+        "Install version {} of Nitro Cam Companion now?\n\nThe app closes, Windows asks for permission and the app opens again.",
+        "¿Instalar ahora la versión {} de Nitro Cam Companion?\n\nLa aplicación se cierra, Windows pide permiso y la aplicación se abre de nuevo.",
+        "Nitro Cam Companion のバージョン {} を今すぐインストールしますか？\n\nWindowsの確認のあとアプリが終了し、更新後に再び起動します。",
         new.version
     );
     if unsafe { MessageBoxW(Some(hwnd), &HSTRING::from(question), TITLE, MB_YESNO | MB_ICONQUESTION) } != IDYES {
@@ -407,7 +407,7 @@ fn tell_news(hwnd: HWND, news: News) {
     with_ui(|ui| ui.update_notice = matches!(news, News::Ready(_)));
     let (title, text) = match news {
         News::Ready(version) => (
-            t!("VRCam Companion {version} is ready", "VRCam Companion {version} está lista", "VRCam Companion {version} を利用できます"),
+            t!("Nitro Cam Companion {version} is ready", "Nitro Cam Companion {version} está lista", "Nitro Cam Companion {version} を利用できます"),
             t!("Click here to install it, or do it later from the tray icon's menu.", "Haga clic aquí para instalarla, o hágalo después desde el menú del icono de la bandeja.", "ここをクリックするとインストールできます。後でトレイアイコンのメニューからも行えます。"),
         ),
         News::Current => (
@@ -538,7 +538,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                         if first {
                             tray_notice(
                                 hwnd,
-                                ts!("VRCam Companion is still running", "VRCam Companion sigue abierta", "VRCam Companion は動作中です"),
+                                ts!("Nitro Cam Companion is still running", "Nitro Cam Companion sigue abierta", "Nitro Cam Companion は動作中です"),
                                 ts!(
                                     "It stays in the system tray. To close it completely: right-click the icon and choose \"Quit\".",
                                     "Queda en la bandeja del sistema. Para cerrarla del todo: clic derecho en el icono y «Salir».",
@@ -659,7 +659,7 @@ fn run(arguments: Arguments) -> Result<(), String> {
     let status = Status::new(&folders);
     status.update(|s| s.can_choose_raws = true);
     status::install(&status);
-    app::log(&format!("VRCam Companion {}", env!("CARGO_PKG_VERSION")));
+    app::log(&format!("Nitro Cam Companion {}", env!("CARGO_PKG_VERSION")));
     match &cfg_path {
         Some(path) => app::log(&t!("Configuration: {}", "Configuración: {}", "設定ファイル: {}", path.display())),
         None => app::log(&t!("Configuration: defaults.", "Configuración: valores por defecto.", "設定: 既定値を使用します。")),

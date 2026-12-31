@@ -25,18 +25,18 @@ bring() {
   sum=$(gh release view "$from" --json assets --jq ".assets[] | select(.name == \"$file\") | .digest")
   echo "${sum#sha256:}  out/$3" | sha256sum --check --strict
 }
-bring companion VRCamCompanion-Setup-VERSION.exe VRCamCompanion-Setup.exe
-bring android VRCam-VERSION.apk VRCam.apk
-bring prop VRCam-VERSION.unitypackage VRCam.unitypackage
+bring companion VRCamCompanion-Setup-VERSION.exe NitroCamCompanion-Setup.exe
+bring android VRCam-VERSION.apk NitroCam.apk
+bring prop VRCam-VERSION.unitypackage NitroCam.unitypackage
 
 {
   echo "## Which file do I need?"
   echo
-  echo "- \`VRCam.unitypackage\` is the camera. Import it in the Unity project of your avatar."
-  echo "- \`VRCamCompanion-Setup.exe\` is the PC app. It saves your photos."
-  echo "- \`VRCam.apk\` is the Android app. Get it only if you want your phone to be the camera."
+  echo "- \`NitroCam.unitypackage\` is the camera. Import it in the Unity project of your avatar."
+  echo "- \`NitroCamCompanion-Setup.exe\` is the PC app. It saves your photos."
+  echo "- \`NitroCam.apk\` is the Android app. Get it only if you want your phone to be the camera."
   echo
-  echo "The [README](https://github.com/aguara-guazu/VRCam#readme) explains how to install each one."
+  echo "The [README](https://github.com/aguara-guazu/NitroCam#readme) explains how to install each one."
   echo
   echo "## What's new"
   echo "$notes"
@@ -49,5 +49,5 @@ bring prop VRCam-VERSION.unitypackage VRCam.unitypackage
 } > notes.tmp
 
 if [[ -n ${DRY_RUN:-} ]]; then mv notes.tmp out/notes.md; exit; fi
-gh release create "$tag" --verify-tag --latest --title "VRCam ${tag#v}" --notes-file notes.tmp out/*
+gh release create "$tag" --verify-tag --latest --title "Nitro Cam ${tag#v}" --notes-file notes.tmp out/*
 rm notes.tmp

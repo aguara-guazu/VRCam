@@ -13,11 +13,11 @@ using VRC.SDK3.Avatars.ScriptableObjects;
 namespace VRCam.ReleaseCheck
 {
     // Checks the Unity package the buyer gets, in a project that never had
-    // VRCam: check-package.sh copies this file there, imports the package and
+    // Nitro Cam: check-package.sh copies this file there, imports the package and
     // runs Check. It is not part of the package.
     //
     // It has to compile before the package is in the project, so whatever
-    // belongs to VRCam is reached by name.
+    // belongs to Nitro Cam is reached by name.
     public static class VRCamReleaseCheck
     {
         const string Root = "Assets/VRCam";
@@ -206,11 +206,11 @@ namespace VRCam.ReleaseCheck
             var menus = TypeCache.GetMethodsWithAttribute<MenuItem>()
                 .SelectMany(method => method.GetCustomAttributes<MenuItem>())
                 .Select(item => item.menuItem)
-                .Where(path => path.StartsWith("Tools/VRCam", StringComparison.Ordinal))
+                .Where(path => path.StartsWith("Tools/Nitro Cam", StringComparison.Ordinal))
                 .Distinct()
                 .OrderBy(path => path, StringComparer.Ordinal)
                 .ToList();
-            Say(menus.Count == 1 && menus[0] == "Tools/VRCam/Install…", "the only menu of VRCam is the installation window: " + string.Join(" | ", menus));
+            Say(menus.Count == 1 && menus[0] == "Tools/Nitro Cam/Install…", "the only menu of Nitro Cam is the installation window: " + string.Join(" | ", menus));
 
             if (installer != null)
             {
@@ -435,10 +435,10 @@ namespace VRCam.ReleaseCheck
                 return;
             }
             var descriptor = clone.GetComponent<VRCAvatarDescriptor>();
-            var entries = descriptor.expressionsMenu != null ? descriptor.expressionsMenu.controls.Where(control => control.name == "VRCam").ToList() : new List<VRCExpressionsMenu.Control>();
+            var entries = descriptor.expressionsMenu != null ? descriptor.expressionsMenu.controls.Where(control => control.name == "Nitro Cam").ToList() : new List<VRCExpressionsMenu.Control>();
             Say(
                 entries.Count == 1 && entries[0].subMenu != null && entries[0].subMenu.controls.Count > 0,
-                name + ": the expression menu has one VRCam entry" + (entries.Count == 1 && entries[0].subMenu != null ? ": " + string.Join(" | ", entries[0].subMenu.controls.Select(control => control.name)) : ""));
+                name + ": the expression menu has one Nitro Cam entry" + (entries.Count == 1 && entries[0].subMenu != null ? ": " + string.Join(" | ", entries[0].subMenu.controls.Select(control => control.name)) : ""));
 
             var parameters = descriptor.expressionParameters != null
                 ? descriptor.expressionParameters.parameters.Where(parameter => parameter.name.StartsWith("VRCam/", StringComparison.Ordinal)).ToList()
@@ -456,7 +456,7 @@ namespace VRCam.ReleaseCheck
                 }
             }
             int layers = fx != null ? fx.layers.Count(layer => layer.name.Contains("VRCam")) : 0;
-            Say(layers > 0, name + ": the FX controller of the avatar carries " + layers + " layers of VRCam");
+            Say(layers > 0, name + ": the FX controller of the avatar carries " + layers + " layers of Nitro Cam");
 
             // The object of the chosen menu stays, empty; those of the other two
             // languages and the samples of the editor must be gone.

@@ -1,4 +1,4 @@
-// Simulated SteamVR to test VRCam Companion without a headset.
+// Simulated SteamVR to test Nitro Cam Companion without a headset.
 //
 // It is compiled against the official header `openvr_capi.h` and builds the
 // function tables by name. The app uses them by position: if a position or

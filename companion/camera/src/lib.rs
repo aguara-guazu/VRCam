@@ -1,4 +1,4 @@
-//! The virtual camera of VRCam: what the camera of the avatar sees, as one
+//! The virtual camera of Nitro Cam: what the camera of the avatar sees, as one
 //! more camera of the PC, for OBS and for any other program that uses cameras.
 //!
 //! As a library (`vrcam_camera.dll`) Windows loads it inside the programs that

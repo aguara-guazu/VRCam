@@ -1,8 +1,8 @@
-// VRCam, by aguara-guazu and contributors
-// https://github.com/aguara-guazu/VRCam
-// Under the VRCam Prefab License: Assets/VRCam/LICENSE.md. Keep this notice.
+// Nitro Cam, by aguara-guazu and contributors
+// https://github.com/aguara-guazu/NitroCam
+// Under the Nitro Cam Prefab License: Assets/VRCam/LICENSE.md. Keep this notice.
 //
-// VRCam: image processing of the prop.
+// Nitro Cam: image processing of the prop.
 //
 // A single quad with this material does all the work. Each pass is drawn
 // only in the camera that corresponds to it (see VRCamCommon.cginc) and

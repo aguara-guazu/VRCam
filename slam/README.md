@@ -4,7 +4,7 @@ Finds out where a phone is in a room, from its camera and its motion sensors: no
 marks on the walls, no base stations and nobody else's service. It learns the
 room while it moves through it, and knows it the next day.
 
-It is a visual-inertial SLAM engine written for VRCam, in Rust, with one
+It is a visual-inertial SLAM engine written for Nitro Cam, in Rust, with one
 dependency that matters ([nalgebra](https://nalgebra.rs), for the matrices).
 `android/` uses it through JNI. Nothing in it is of Android, though: it takes
 gray images, the readings of a gyroscope and an accelerometer and the time of

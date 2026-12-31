@@ -1,8 +1,8 @@
-// VRCam, by aguara-guazu and contributors
-// https://github.com/aguara-guazu/VRCam
-// Under the VRCam Prefab License: Assets/VRCam/LICENSE.md. Keep this notice.
+// Nitro Cam, by aguara-guazu and contributors
+// https://github.com/aguara-guazu/NitroCam
+// Under the Nitro Cam Prefab License: Assets/VRCam/LICENSE.md. Keep this notice.
 //
-// VRCam: screen of the prop, the whole front of the phone.
+// Nitro Cam: screen of the prop, the whole front of the phone.
 //
 // It is the screen of the app for phones (android/app/src/main/java/app/vrcam/
 // phone/ui), drawn the same: the same places, the same measures, the same

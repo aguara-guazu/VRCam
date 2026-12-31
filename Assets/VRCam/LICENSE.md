@@ -1,20 +1,20 @@
-# VRCam Prefab License 1.0
+# Nitro Cam Prefab License 1.0
 
-<https://github.com/aguara-guazu/VRCam/blob/main/Assets/VRCam/LICENSE.md>
+<https://github.com/aguara-guazu/NitroCam/blob/main/Assets/VRCam/LICENSE.md>
 
-Copyright (c) 2026 aguara-guazu and the contributors of VRCam (https://github.com/aguara-guazu/VRCam)
+Copyright (c) 2026 aguara-guazu and the contributors of Nitro Cam (https://github.com/aguara-guazu/NitroCam)
 
 *In short, and without being part of the terms: use the prefab, change it and build on it. You may sell the avatars that carry it and your own versions of it, but not the prefab as it is. Always keep this license, the credits and the switch that shows them, and do not present it as yours.*
 
 ## 1. What this covers
 
-**The prefab** is what the author publishes in the folder `Assets/VRCam` of <https://github.com/aguara-guazu/VRCam>, and the packages made from it: its models, textures, sounds, shaders, scripts, animations, menus and texts, as a whole and each of its parts.
+**The prefab** is what the author publishes in the folder `Assets/VRCam` of <https://github.com/aguara-guazu/NitroCam>, and the packages made from it: its models, textures, sounds, shaders, scripts, animations, menus and texts, as a whole and each of its parts.
 
 **The author** is `aguara-guazu`, with the contributors of that repository. **You** are whoever uses the prefab under this license.
 
 **A derived version** is any work that contains the prefab or part of it, changed or not, or that was made by adapting, translating or converting it, also to another program, language or format.
 
-The parts made by others keep their own licenses: see [Parts made by others](#9-parts-made-by-others). The app for the phone, the companion for Windows and the rest of the repository have [another license](https://github.com/aguara-guazu/VRCam/blob/main/LICENSE.md), which does not allow commercial use.
+The parts made by others keep their own licenses: see [Parts made by others](#9-parts-made-by-others). The app for the phone, the companion for Windows and the rest of the repository have [another license](https://github.com/aguara-guazu/NitroCam/blob/main/LICENSE.md), which does not allow commercial use.
 
 ## 2. What you may do
 
@@ -40,14 +40,14 @@ The credits of the prefab are this message and the switch that shows it.
 
 **The message**, in the languages the author publishes it in:
 
-> VRCam, by aguara-guazu and contributors
-> github.com/aguara-guazu/VRCam
+> Nitro Cam, by aguara-guazu and contributors
+> github.com/aguara-guazu/NitroCam
 
-> VRCam, de aguara-guazu y colaboradores
-> github.com/aguara-guazu/VRCam
+> Nitro Cam, de aguara-guazu y colaboradores
+> github.com/aguara-guazu/NitroCam
 
-> VRCam 制作：aguara-guazuと協力者の皆さん
-> github.com/aguara-guazu/VRCam
+> Nitro Cam 制作：aguara-guazuと協力者の皆さん
+> github.com/aguara-guazu/NitroCam
 
 **The switch** is the one called "Credits" ("Créditos", 「クレジット」) in the expression menu and in the settings of the screen of the phone. It is off until somebody turns it on, and it may stay off.
 
@@ -69,7 +69,7 @@ Where the form in which you publish it cannot carry files, such as an avatar upl
 
 ## 6. Who made it
 
-You may say, truthfully, that your work uses VRCam or is based on it. You may not say or suggest that you made the prefab, that a derived version is the original, or that the author approves or takes part in your work. A derived version must say that it was changed.
+You may say, truthfully, that your work uses Nitro Cam or is based on it. You may not say or suggest that you made the prefab, that a derived version is the original, or that the author approves or takes part in your work. A derived version must say that it was changed.
 
 ## 7. Derived versions
 

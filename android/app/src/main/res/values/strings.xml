@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">VRCam</string>
-    <string name="project_page" translatable="false">VRCam %1$s</string>
+    <string name="app_name" translatable="false">Nitro Cam</string>
+    <string name="project_page" translatable="false">Nitro Cam %1$s</string>
 
     <!-- Everywhere -->
     <string name="close">Close</string>
@@ -14,18 +14,18 @@
 
     <!-- Reading the code of the computer -->
     <string name="connect_title">Point at the code on the computer</string>
-    <string name="connect_text">In VRCam Companion, press “Connect phone…”. The computer and the phone have to be on the same network.</string>
+    <string name="connect_text">In Nitro Cam Companion, press “Connect phone…”. The computer and the phone have to be on the same network.</string>
     <string name="connect_permission_title">The camera of this phone</string>
     <string name="connect_permission">It reads the code of the computer and tells where the phone is in the room. Its images never leave the phone.</string>
     <string name="connect_allow">Allow the camera</string>
     <string name="connect_open_settings">Open settings</string>
     <string name="connect_found">Code read. Connecting…</string>
-    <string name="connect_waiting">The computer does not answer. Check that VRCam Companion is open and that both are on the same network.</string>
+    <string name="connect_waiting">The computer does not answer. Check that Nitro Cam Companion is open and that both are on the same network.</string>
     <string name="connect_refused">The computer does not accept this code. Press “Connect phone…” again and read the new one.</string>
-    <string name="notice_other_code">That code is not from VRCam Companion.</string>
+    <string name="notice_other_code">That code is not from Nitro Cam Companion.</string>
     <string name="notice_no_camera">The camera of the phone could not be opened.</string>
     <string name="notice_no_arcore">This phone does not have ARCore.</string>
-    <string name="notice_arcore_failed">ARCore does not work on this phone. VRCam goes on by itself.</string>
+    <string name="notice_arcore_failed">ARCore does not work on this phone. Nitro Cam goes on by itself.</string>
 
     <string name="offer_title">Connect with this computer?</string>
     <string name="offer_text">A link asks to connect the phone with the computer at %1$s. Accept only if it is yours.</string>
@@ -94,17 +94,17 @@
 
     <!-- What keeps it from being the camera -->
     <string name="link_searching">Looking for the computer…</string>
-    <string name="link_help">Open VRCam Companion and check that both are on the same network.</string>
+    <string name="link_help">Open Nitro Cam Companion and check that both are on the same network.</string>
     <string name="link_refused">The computer no longer knows this phone.</string>
     <string name="link_again">Connect again</string>
     <string name="game_closed">Open VRChat on the computer</string>
     <string name="game_minimized">The window of VRChat is minimized</string>
     <string name="game_minimized_text">It can be behind others, but not minimized.</string>
     <string name="game_hidden">The camera is not on the avatar</string>
-    <string name="game_hidden_text">Use an avatar with VRCam, and turn the camera on.</string>
+    <string name="game_hidden_text">Use an avatar with Nitro Cam, and turn the camera on.</string>
     <string name="camera_off">The camera is off</string>
     <string name="camera_on">Turn it on</string>
-    <string name="camera_old">The VRCam of this avatar does not work with phones</string>
+    <string name="camera_old">The Nitro Cam of this avatar does not work with phones</string>
     <string name="camera_old_text">Update the prop and upload the avatar again.</string>
     <string name="camera_taking">Taking the camera…</string>
     <string name="camera_released">The camera is in your hand</string>
@@ -166,8 +166,8 @@
     <string name="keep_photos">Keep the photos on the phone too</string>
     <!-- The license asks to keep these as they are: LICENSE.md. -->
     <string name="credits">Credits</string>
-    <string name="credits_by">VRCam, by aguara-guazu and contributors</string>
-    <string name="credits_at" translatable="false">github.com/aguara-guazu/VRCam</string>
+    <string name="credits_by">Nitro Cam, by aguara-guazu and contributors</string>
+    <string name="credits_at" translatable="false">github.com/aguara-guazu/NitroCam</string>
     <string name="settings_place">Place in the game</string>
     <string name="place_again">Place the phone</string>
     <string name="place_exact">Joined to the headset</string>
@@ -179,7 +179,7 @@
     <string name="settings_advanced">Advanced</string>
     <string name="room_camera_auto">Automatic</string>
     <string name="use_arcore">Use Google’s ARCore</string>
-    <string name="use_arcore_text">VRCam tells by itself where the phone is. If on this one it often loses its place, try ARCore.</string>
+    <string name="use_arcore_text">Nitro Cam tells by itself where the phone is. If on this one it often loses its place, try ARCore.</string>
     <string name="settings_computer">Computer</string>
     <string name="computer_connected">Connected to %1$s</string>
     <string name="computer_not_connected">Not connected</string>
@@ -208,6 +208,6 @@
     <string name="photo_saved">Saved</string>
     <string name="photo_share">Share</string>
     <string name="notice_photo_lost">The photo could not be read from the game.</string>
-    <string name="notice_photo_kept">Saved in Pictures/VRCam.</string>
+    <string name="notice_photo_kept">Saved in %1$s.</string>
     <string name="notice_photo_not_kept">It could not be saved. Is there room on the phone?</string>
 </resources>

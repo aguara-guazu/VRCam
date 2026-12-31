@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-Builds VRCam Companion and its installer.
+Builds Nitro Cam Companion and its installer.
 
 .DESCRIPTION
 Builds the release version with cargo and generates with NSIS the installer
@@ -62,7 +62,7 @@ if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "The version '$version' does n
 $makensis = Find-MakeNsis
 
 if (-not $SkipBuild) {
-    Write-Host "Building VRCam Companion $version..."
+    Write-Host "Building Nitro Cam Companion $version..."
     & cargo build --release --manifest-path $manifest --target-dir (Join-Path $companion "target")
     if ($LASTEXITCODE -ne 0) { throw "The build failed." }
 }

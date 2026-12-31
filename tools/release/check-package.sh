@@ -1,5 +1,5 @@
 #!/bin/bash
-# Imports the Unity package into a project that never had VRCam, the way a
+# Imports the Unity package into a project that never had Nitro Cam, the way a
 # buyer does, and checks it there in headless Unity (batch mode).
 #
 # Usage: tools/release/check-package.sh [PACKAGE.unitypackage [MANIFEST.tsv]]
@@ -45,7 +45,7 @@ json.dump(manifest, open(path, "w", encoding="utf-8"), indent=2)
 PY
 fi
 
-# Each run starts without VRCam: what is checked is the import itself.
+# Each run starts without Nitro Cam: what is checked is the import itself.
 rm -rf "$T/Assets/VRCam" "$T/Assets/VRCam.meta" "$T/Assets/_ReleaseCheck" "$T/Assets/_ReleaseCheck.meta"
 mkdir -p "$T/Assets/_ReleaseCheck/Editor"
 cp "$HERE/VRCamReleaseCheck.cs" "$T/Assets/_ReleaseCheck/Editor/"

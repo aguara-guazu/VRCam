@@ -127,7 +127,7 @@ impl fmt::Display for DecodeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let text = match self {
             DecodeError::TooSmall => t!("the image is smaller than a page", "la imagen es más pequeña que una página", "画像が1ページ分より小さいです"),
-            DecodeError::NoMagic => t!("there is no VRCam page in the image", "no hay una página de VRCam en la imagen", "画像にVRCamのページがありません"),
+            DecodeError::NoMagic => t!("there is no Nitro Cam page in the image", "no hay una página de Nitro Cam en la imagen", "画像にNitro Camのページがありません"),
             DecodeError::BadVersion(v) => {
                 t!("protocol version {v} is not supported", "versión de protocolo {v} no soportada", "プロトコルのバージョン {v} には対応していません")
             }

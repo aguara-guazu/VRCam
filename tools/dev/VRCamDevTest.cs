@@ -2440,8 +2440,8 @@ namespace VRCam.EditorTools.Dev
             Log("expressions: " + parameters.parameters.Length + " parameters, " + parameters.CalcTotalCost() + " bits: " +
                 string.Join(", ", parameters.parameters.Select(p => p.name + ":" + p.valueType + (p.networkSynced ? ":sync" : ""))));
             Log("root menu: " + string.Join(" | ", descriptor.expressionsMenu.controls.Select(c => c.name + ":" + c.type)));
-            var sub = descriptor.expressionsMenu.controls.First(c => c.name == "VRCam").subMenu;
-            Log("VRCam menu: " + string.Join(" | ", sub.controls.Select(c => c.name + ":" + c.type + ":" + (c.type == VRCExpressionsMenu.Control.ControlType.RadialPuppet ? c.subParameters[0].name : c.parameter.name))));
+            var sub = descriptor.expressionsMenu.controls.First(c => c.name == "Nitro Cam").subMenu;
+            Log("Nitro Cam menu: " + string.Join(" | ", sub.controls.Select(c => c.name + ":" + c.type + ":" + (c.type == VRCExpressionsMenu.Control.ControlType.RadialPuppet ? c.subParameters[0].name : c.parameter.name))));
 
             var rig = FindDeep(clone.transform, "Rig");
             var path = new System.Collections.Generic.List<string>();
@@ -2644,9 +2644,9 @@ namespace VRCam.EditorTools.Dev
 
                 var clone = Process(avatar);
                 var descriptor = clone.GetComponent<VRC.SDK3.Avatars.Components.VRCAvatarDescriptor>();
-                var entries = descriptor.expressionsMenu.controls.Where(c => c.name == "VRCam").ToArray();
+                var entries = descriptor.expressionsMenu.controls.Where(c => c.name == "Nitro Cam").ToArray();
                 bool single = entries.Length == 1 && entries[0].type == VRCExpressionsMenu.Control.ControlType.SubMenu && entries[0].subMenu != null;
-                check(code + ": one VRCam entry in the menu of the avatar (" + entries.Length + ")", single);
+                check(code + ": one Nitro Cam entry in the menu of the avatar (" + entries.Length + ")", single);
                 if (!single)
                 {
                     continue;
@@ -4092,7 +4092,7 @@ namespace VRCam.EditorTools.Dev
                 stats = Activator.CreateInstance(statsType);
             }
             var typed = (VRC.SDKBase.Validation.Performance.Stats.AvatarPerformanceStats)stats;
-            VRC.SDKBase.Validation.Performance.AvatarPerformance.CalculatePerformanceStats("VRCam", root, typed, false);
+            VRC.SDKBase.Validation.Performance.AvatarPerformance.CalculatePerformanceStats("Nitro Cam", root, typed, false);
             Log("performance of the prop alone: meshes " + typed.meshCount + ", materials " + typed.materialCount + ", audio " + typed.audioSourceCount +
                 ", contacts " + typed.contactCount + ", constraints " + typed.constraintsCount + ", polygons " + typed.polyCount +
                 ", textures " + typed.textureMegabytes + " MB, size " + typed.aabb);

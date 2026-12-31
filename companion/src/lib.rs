@@ -1,4 +1,4 @@
-//! VRCam Companion: the app that goes with the camera prop for VRChat.
+//! Nitro Cam Companion: the app that goes with the camera prop for VRChat.
 //!
 //! It saves the prop's photos as DNG with depth, exposure data and the world
 //! where they were taken, and buzzes the controller on focus and on shutter.

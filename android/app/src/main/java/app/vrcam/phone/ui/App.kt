@@ -125,6 +125,7 @@ private fun Said(phone: Phone, modifier: Modifier) {
                 Phone.Notice.PhotoKept -> R.string.notice_photo_kept
                 Phone.Notice.PhotoNotKept -> R.string.notice_photo_not_kept
             },
+            phone.folder,
         )
     }
     LaunchedEffect(notice) {

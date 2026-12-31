@@ -106,7 +106,7 @@ pub enum Purpose {
 impl Purpose {
     fn title(self) -> &'static str {
         match self {
-            Purpose::Connect => ts!("Scan this code with the VRCam app", "Escanee este código con la app VRCam", "VRCamアプリでこのコードを読み取ってください"),
+            Purpose::Connect => ts!("Scan this code with the Nitro Cam app", "Escanee este código con la app Nitro Cam", "Nitro Camアプリでこのコードを読み取ってください"),
             Purpose::Mark => ts!("Look at this code with the phone", "Mire este código con el celular", "スマホでこのコードを写してください"),
         }
     }

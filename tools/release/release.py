@@ -147,7 +147,7 @@ def render_guide(lang, source, target):
     body = markdown.markdown(text, extensions=["tables", "sane_lists"], output_format="html5")
     body = body.replace("<table>", '<div class="table"><table>').replace("</table>", "</table></div>")
     title = re.search(r"^# (.+)$", text, re.M)
-    page = PAGE.format(lang=lang, title=html.escape(title.group(1) if title else "VRCam"), body=body)
+    page = PAGE.format(lang=lang, title=html.escape(title.group(1) if title else "Nitro Cam"), body=body)
     with open(target, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(page)
 
@@ -191,7 +191,7 @@ def main():
     if changes:
         notes.append("%d changes are not committed: this package does not match a commit" % len(changes))
 
-    print("== VRCam Companion %s: app and installer" % number)
+    print("== Nitro Cam Companion %s: app and installer" % number)
     installer = build_installer(number, arguments.publisher, arguments.skip_app_build)
     if not arguments.publisher:
         notes.append("the installer does not say who publishes the app (--publisher)")

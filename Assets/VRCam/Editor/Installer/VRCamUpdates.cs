@@ -1,6 +1,6 @@
-// VRCam, by aguara-guazu and contributors
-// https://github.com/aguara-guazu/VRCam
-// Under the VRCam Prefab License: Assets/VRCam/LICENSE.md. Keep this notice.
+// Nitro Cam, by aguara-guazu and contributors
+// https://github.com/aguara-guazu/NitroCam
+// Under the Nitro Cam Prefab License: Assets/VRCam/LICENSE.md. Keep this notice.
 
 using System;
 using System.IO;
@@ -15,14 +15,14 @@ namespace VRCam.EditorTools
     // New versions of the camera, from the releases of the repository on GitHub.
     // The repository also publishes the apps, with other tags: `prop-v1.2.3` is
     // a version of the camera. It looks once a day and says so in a dialog, once
-    // per version; Tools > VRCam > Install… shows it too. Nothing is imported
+    // per version; Tools > Nitro Cam > Install… shows it too. Nothing is imported
     // until the user accepts it, and Unity shows the list of files before.
     public static class VRCamUpdates
     {
         // The one thing to change for a new version of the camera.
-        public const string Version = "0.4.0";
+        public const string Version = "0.4.1";
 
-        const string Feed = "https://api.github.com/repos/aguara-guazu/VRCam/releases?per_page=100";
+        const string Feed = "https://api.github.com/repos/aguara-guazu/NitroCam/releases?per_page=100";
         const string Tag = "prop-v";
         const string LookedPref = "VRCam.Updates.Looked";
         const string ToldPref = "VRCam.Updates.Told";
@@ -133,11 +133,11 @@ namespace VRCam.EditorTools
             if (EditorPrefs.GetString(ToldPref, "") == release.Number) return;
             EditorPrefs.SetString(ToldPref, release.Number);
             int answer = EditorUtility.DisplayDialogComplex(
-                "VRCam " + release.Number,
+                "Nitro Cam " + release.Number,
                 T(
-                    "There is a new version of the VRCam camera. This project has " + Version + ".\n\nAfter updating, upload the avatar again to use it in VRChat.",
-                    "Hay una versión nueva de la cámara VRCam. Este proyecto tiene la " + Version + ".\n\nDespués de actualizar, vuelva a subir el avatar para usarla en VRChat.",
-                    "VRCamカメラの新しいバージョンがあります。このプロジェクトのバージョンは " + Version + " です。\n\n更新後、VRChatで使うにはアバターを再アップロードしてください。"),
+                    "There is a new version of the Nitro Cam camera. This project has " + Version + ".\n\nAfter updating, upload the avatar again to use it in VRChat.",
+                    "Hay una versión nueva de la cámara Nitro Cam. Este proyecto tiene la " + Version + ".\n\nDespués de actualizar, vuelva a subir el avatar para usarla en VRChat.",
+                    "Nitro Camカメラの新しいバージョンがあります。このプロジェクトのバージョンは " + Version + " です。\n\n更新後、VRChatで使うにはアバターを再アップロードしてください。"),
                 T("Update", "Actualizar", "更新する"),
                 T("Later", "Más tarde", "後で"),
                 T("What is new", "Qué hay de nuevo", "変更点を見る"));
@@ -235,7 +235,7 @@ namespace VRCam.EditorTools
 
         static string Text()
         {
-            string version = "VRCam " + Version + ". ";
+            string version = "Nitro Cam " + Version + ". ";
             switch (Now)
             {
                 case State.Looking: return version + T("Looking for updates…", "Buscando actualizaciones…", "更新を確認しています…");

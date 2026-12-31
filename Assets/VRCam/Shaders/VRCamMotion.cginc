@@ -1,8 +1,8 @@
-// VRCam, by aguara-guazu and contributors
-// https://github.com/aguara-guazu/VRCam
-// Under the VRCam Prefab License: Assets/VRCam/LICENSE.md. Keep this notice.
+// Nitro Cam, by aguara-guazu and contributors
+// https://github.com/aguara-guazu/NitroCam
+// Under the Nitro Cam Prefab License: Assets/VRCam/LICENSE.md. Keep this notice.
 //
-// VRCam: what moves while the shutter is open.
+// Nitro Cam: what moves while the shutter is open.
 //
 // An exposure is the sum of the frames the game draws while the shutter is
 // open. Whatever moves is at a different place in each of them, so the plain

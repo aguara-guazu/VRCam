@@ -24,7 +24,7 @@ Usage: python installer_test.py TEST_INSTALLER EXECUTABLE WORK_FOLDER
   EXECUTABLE      companion\\target\\release\\vrcam-companion.exe, the one it carries inside,
                   with vrcam_camera.dll next to it
 
-Close VRCam Companion before running it: the installer closes any copy that is
+Close Nitro Cam Companion before running it: the installer closes any copy that is
 open, also one that is not of the test.
 
 Uses loopback ports 19000 and 19001. Exits with code 0 if all the checks
@@ -43,8 +43,10 @@ import winreg
 from ctypes import wintypes
 
 TEST_KEY = r"Software\VRCamCompanionInstallerTest"
-RULE = "VRCam Companion (mDNS)"
-PHONE_RULE = "VRCam Companion (phone)"
+RULE = "Nitro Cam Companion (mDNS)"
+PHONE_RULE = "Nitro Cam Companion (phone)"
+# The ones of when it was called VRCam Companion.
+OLD_RULES = ["VRCam Companion (mDNS)", "VRCam Companion (phone)"]
 WINDOW_CLASS = "VRCamCompanionWindow"
 
 FAKE_NETSH = '''import json, os, sys
@@ -112,7 +114,7 @@ def main():
         sys.exit(__doc__)
     setup, source_exe, work = (os.path.abspath(p) for p in sys.argv[1:])
     if user32.FindWindowW(WINDOW_CLASS, None):
-        sys.exit("A VRCam Companion is open. Close it before testing: the installer would close it.")
+        sys.exit("A Nitro Cam Companion is open. Close it before testing: the installer would close it.")
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(work)
     reg_delete_tree(TEST_KEY)
@@ -122,7 +124,8 @@ def main():
     source_camera = os.path.join(os.path.dirname(source_exe), "vrcam_camera.dll")
     camera = os.path.join(install_dir, "vrcam_camera.dll")
     uninstaller = os.path.join(install_dir, "uninstall.exe")
-    shortcut = os.path.join(install_dir, "VRCam Companion.lnk")
+    shortcut = os.path.join(install_dir, "Nitro Cam Companion.lnk")
+    old_shortcut = os.path.join(install_dir, "VRCam Companion.lnk")
     netsh_log = os.path.join(work, "netsh.log")
     fake = os.path.join(work, "fake_netsh.py")
     with open(fake, "w", encoding="utf-8") as f:
@@ -185,10 +188,11 @@ def main():
             "enable=yes",
         ]
 
-    phone_text = "Lets a phone on the local network connect to VRCam Companion to use it as the camera (TCP and UDP 29570)."
+    phone_text = "Lets a phone on the local network connect to Nitro Cam Companion to use it as the camera (TCP and UDP 29570)."
     delete_rules = [["advfirewall", "firewall", "delete", "rule", f"name={name}"] for name in (RULE, PHONE_RULE)]
+    delete_old_rules = [["advfirewall", "firewall", "delete", "rule", f"name={name}"] for name in OLD_RULES]
     add_rules = [
-        add_rule(RULE, "Lets VRChat find VRCam Companion on this computer (mDNS, UDP 5353, local network only).", "UDP", 5353),
+        add_rule(RULE, "Lets VRChat find Nitro Cam Companion on this computer (mDNS, UDP 5353, local network only).", "UDP", 5353),
         add_rule(PHONE_RULE, phone_text, "TCP", 29570),
         add_rule(PHONE_RULE, phone_text, "UDP", 29570),
     ]
@@ -201,12 +205,12 @@ def main():
         check("the licenses go with it", all(os.path.isfile(os.path.join(install_dir, name)) for name in ("LICENSE.txt", "THIRD-PARTY-NOTICES.txt")))
         check("left the uninstaller", os.path.isfile(uninstaller))
         check("created the shortcut", os.path.isfile(shortcut))
-        check("recorded name and version", reg_value("Uninstall", "DisplayName") == "VRCam Companion" and bool(reg_value("Uninstall", "DisplayVersion")))
+        check("recorded name and version", reg_value("Uninstall", "DisplayName") == "Nitro Cam Companion" and bool(reg_value("Uninstall", "DisplayVersion")))
         check("recorded where it was installed", reg_value("Uninstall", "InstallLocation") == install_dir, str(reg_value("Uninstall", "InstallLocation")))
         check("recorded how to uninstall", reg_value("Uninstall", "UninstallString") == f'"{uninstaller}"', str(reg_value("Uninstall", "UninstallString")))
         check("recorded the size", isinstance(reg_value("Uninstall", "EstimatedSize"), int) and reg_value("Uninstall", "EstimatedSize") > 500)
         calls = netsh_calls()
-        check("removed the previous rules and added the new ones, in that order", calls == delete_rules + add_rules, json.dumps(calls, ensure_ascii=False))
+        check("removed the previous rules and added the new ones, in that order", calls == delete_rules + delete_old_rules + add_rules, json.dumps(calls, ensure_ascii=False))
 
         check("copied the library of the camera, identical to the built one", os.path.isfile(camera) and sha256(camera) == sha256(source_camera))
         check("added the camera", camera_calls() == [["/s", camera]], json.dumps(camera_calls()))
@@ -217,17 +221,21 @@ def main():
         user = subprocess.Popen([sys.executable, "-I", "-c", "import ctypes, sys, time; ctypes.WinDLL(sys.argv[1]); print(1, flush=True); time.sleep(120)", camera], stdout=subprocess.PIPE)
         running.append(user)
         user.stdout.readline()
+        # As a version called VRCam Companion leaves it.
+        os.replace(shortcut, old_shortcut)
+        reg_set("Uninstall", "DisplayName", "VRCam Companion")
         started = time.time()
         code = install()
         check("the installer finishes successfully", code == 0, f"code {code}")
         check("closed the app before replacing it", process.poll() == 0, f"code {process.poll()}, {time.time() - started:.1f} s")
+        check("the shortcut and the name of the old version are replaced", os.path.isfile(shortcut) and not os.path.exists(old_shortcut) and reg_value("Uninstall", "DisplayName") == "Nitro Cam Companion")
         check("the executable ended up in place", os.path.isfile(app) and sha256(app) == sha256(source_exe))
         check("the library of the camera ended up in place", os.path.isfile(camera) and sha256(camera) == sha256(source_camera))
         check("the other program goes on with the one it had", user.poll() is None and len([name for name in os.listdir(install_dir) if name.endswith(".old")]) == 1)
         check("added the camera again", camera_calls() == [["/s", camera]] * 2, json.dumps(camera_calls()))
         user.kill()
         user.wait()
-        check("put the rules back, without duplicating them", netsh_calls() == (delete_rules + add_rules) * 2)
+        check("put the rules back, without duplicating them", netsh_calls() == (delete_rules + delete_old_rules + add_rules) * 2)
         check("installed it in the same folder", reg_value("Uninstall", "InstallLocation") == install_dir)
         check("kept the language of the previous installation", reg_value("App", "Language") == "ja", str(reg_value("App", "Language")))
 
@@ -240,7 +248,7 @@ def main():
         check("the uninstaller finishes successfully", code == 0, f"code {code}")
         check("closed the app", wait_until(lambda: process.poll() is not None, 5) and process.poll() == 0, f"code {process.poll()}")
         check("nothing was left in the installation folder", gone, ", ".join(os.listdir(install_dir)) if os.path.isdir(install_dir) else "")
-        check("removed the firewall rules", netsh_calls()[-2:] == delete_rules and len(netsh_calls()) == 12)
+        check("removed the firewall rules", netsh_calls()[-2:] == delete_rules and len(netsh_calls()) == 16)
         check("removed the camera", camera_calls()[-1] == ["/s", "/u", camera], json.dumps(camera_calls()))
         check("was removed from the list of programs", reg_value("Uninstall", "DisplayName") is None)
         check("removed the language record", reg_value("App", "Language") is None and reg_value("App", "InstallerLanguage") is None)

@@ -13,8 +13,8 @@ fn main() {
     }
     let mut resource = winresource::WindowsResource::new();
     resource.set_icon(ICON);
-    resource.set("ProductName", "VRCam Companion");
-    resource.set("FileDescription", "VRCam Companion");
+    resource.set("ProductName", "Nitro Cam Companion");
+    resource.set("FileDescription", "Nitro Cam Companion");
     // English (United States): the language of the version data. The app's
     // own language is chosen at run time (see `i18n`).
     resource.set_language(0x0409);

@@ -1,8 +1,8 @@
-// VRCam, by aguara-guazu and contributors
-// https://github.com/aguara-guazu/VRCam
-// Under the VRCam Prefab License: Assets/VRCam/LICENSE.md. Keep this notice.
+// Nitro Cam, by aguara-guazu and contributors
+// https://github.com/aguara-guazu/NitroCam
+// Under the Nitro Cam Prefab License: Assets/VRCam/LICENSE.md. Keep this notice.
 //
-// VRCam: definitions shared by the processing shader and the screen shader.
+// Nitro Cam: definitions shared by the processing shader and the screen shader.
 //
 // The prop cannot use scripts, so all the camera logic lives here: a state
 // texture that feeds back into itself frame by frame stores the focus, the

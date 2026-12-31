@@ -1,6 +1,6 @@
-// VRCam, by aguara-guazu and contributors
-// https://github.com/aguara-guazu/VRCam
-// Under the VRCam Prefab License: Assets/VRCam/LICENSE.md. Keep this notice.
+// Nitro Cam, by aguara-guazu and contributors
+// https://github.com/aguara-guazu/NitroCam
+// Under the Nitro Cam Prefab License: Assets/VRCam/LICENSE.md. Keep this notice.
 
 using System.Collections.Generic;
 using System.IO;
@@ -32,11 +32,11 @@ namespace VRCam.EditorTools
         const string AudioFolder = Spec.Generated + "/Audio";
         const string AnimatorFolder = Spec.Generated + "/Animator";
 
-        [MenuItem("Tools/VRCam/Rebuild prefab", priority = 100)]
+        [MenuItem("Tools/Nitro Cam/Rebuild prefab", priority = 100)]
         public static void BuildFromMenu()
         {
             Build();
-            EditorUtility.DisplayDialog("VRCam", "Prefab rebuilt at " + Spec.PrefabPath, "OK");
+            EditorUtility.DisplayDialog("Nitro Cam", "Prefab rebuilt at " + Spec.PrefabPath, "OK");
         }
 
         // Entry point to run without a window (-executeMethod).
@@ -836,7 +836,7 @@ namespace VRCam.EditorTools
 
             // One menu per language, each in a child of its own. Only the chosen
             // child reaches the avatar (see VRCamLanguages.Mark); the choice is
-            // changed from Tools > VRCam > Install….
+            // changed from Tools > Nitro Cam > Install….
             foreach (var language in VRCamLanguages.All)
             {
                 var holder = Child(root, VRCamLanguages.MenuObject(language));
@@ -870,7 +870,7 @@ namespace VRCam.EditorTools
             Object.DestroyImmediate(root);
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
-            Debug.Log("VRCam: prefab generated at " + Spec.PrefabPath + " with " + sensors.Length + " sensor sizes and " + VRCamLanguages.All.Length + " menu languages.");
+            Debug.Log("Nitro Cam: prefab generated at " + Spec.PrefabPath + " with " + sensors.Length + " sensor sizes and " + VRCamLanguages.All.Length + " menu languages.");
             return prefab;
         }
     }

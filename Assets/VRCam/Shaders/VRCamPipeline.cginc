@@ -1,8 +1,8 @@
-// VRCam, by aguara-guazu and contributors
-// https://github.com/aguara-guazu/VRCam
-// Under the VRCam Prefab License: Assets/VRCam/LICENSE.md. Keep this notice.
+// Nitro Cam, by aguara-guazu and contributors
+// https://github.com/aguara-guazu/NitroCam
+// Under the Nitro Cam Prefab License: Assets/VRCam/LICENSE.md. Keep this notice.
 //
-// VRCam: what the passes of VRCamPipeline.shader share.
+// Nitro Cam: what the passes of VRCamPipeline.shader share.
 //
 // Each pass includes this file. A pass of the capture defines VRCAM_SHOT
 // first, and the textures this code reads are then the ones of the capture

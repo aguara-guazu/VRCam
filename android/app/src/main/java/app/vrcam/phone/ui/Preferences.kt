@@ -260,7 +260,7 @@ private fun Licenses() {
     val resources = LocalResources.current
     val texts = remember {
         listOf(
-            "VRCam" to R.raw.license_vrcam,
+            "Nitro Cam" to R.raw.license_vrcam,
             "Kotlin, kotlinx.coroutines, AndroidX, Jetpack Compose, ZXing, Rust, nalgebra, simba, approx, num, typenum, matrixmultiply, rawpointer, paste, wide, safe_arch, bytemuck, jni-sys" to R.raw.license_apache,
             "Lucide" to R.raw.license_lucide,
         ).map { (name, file) -> name to resources.openRawResource(file).bufferedReader().use { it.readText() } }

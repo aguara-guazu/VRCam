@@ -40,7 +40,7 @@ tools/dev/unity-test.sh
 
 It needs Unity 2022.3.22f1 and Python. The first time it creates the copy of the project and imports the packages, which takes several minutes; the following runs take much less. The copy does not carry the MCP for Unity package.
 
-The test builds the prefab, simulates frames with a clock of its own, saves images of the screen and of the readout pages, changes the sensor size, checks the animator (also on an avatar processed by VRCFury) and measures the impact on performance. For each of the three menu languages it also installs the prop on a test avatar the way the `Tools → VRCam → Install…` window does, installs it again with another language, processes the avatar and checks that its menu has a single VRCam entry with the texts of that language and the same parameters. The report and the images are left in the `testout` folder of the copy. The lines that start with `VRCAM:` are the result; a line with `WRONG` or `FAILED` is a failure.
+The test builds the prefab, simulates frames with a clock of its own, saves images of the screen and of the readout pages, changes the sensor size, checks the animator (also on an avatar processed by VRCFury) and measures the impact on performance. For each of the three menu languages it also installs the prop on a test avatar the way the `Tools → Nitro Cam → Install…` window does, installs it again with another language, processes the avatar and checks that its menu has a single Nitro Cam entry with the texts of that language and the same parameters. The report and the images are left in the `testout` folder of the copy. The lines that start with `VRCAM:` are the result; a line with `WRONG` or `FAILED` is a failure.
 
 `nographics` cannot be used if the images are wanted: without a graphics device Unity does not draw.
 
@@ -69,7 +69,7 @@ A script that builds it with `VRC_SdkBuilder.RunExportAndTestAvatarBlueprint` ha
 
 The test generates `Assets/VRCam/Generated` and `Assets/VRCam/Prefabs` inside the copy. There are two ways to leave the real project the same:
 
-- In Unity, **Tools → VRCam → Rebuild prefab**.
+- In Unity, **Tools → Nitro Cam → Rebuild prefab**.
 - Without opening Unity:
 
   ```

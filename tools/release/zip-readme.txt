@@ -1,4 +1,4 @@
-VRCam {version}
+Nitro Cam {version}
 English · Español · 日本語
 
 
@@ -9,7 +9,7 @@ that saves the photos.
 
 In this folder
   VRCam-{version}.unitypackage         The camera. It goes on your avatar, in Unity.
-  VRCamCompanion-Setup-{version}.exe   VRCam Companion: the Windows app that saves the photos.
+  VRCamCompanion-Setup-{version}.exe   Nitro Cam Companion: the Windows app that saves the photos.
   Guide.en.html                    The user guide. It opens in your browser.
   LICENSE-Camera.md, LICENSE-Companion.txt
                                    What you may do with the camera and with the app.
@@ -24,13 +24,13 @@ Steps
      installer is not signed, so Windows warns that the publisher is unknown.
   2. Open your avatar project in Unity and import
      VRCam-{version}.unitypackage (Assets > Import Package > Custom Package...).
-  3. Open Tools > VRCam > Install..., choose the language of the menu and
+  3. Open Tools > Nitro Cam > Install..., choose the language of the menu and
      your avatar, and press Install.
   4. Check how the phone sits in each hand (Anchor-R and Anchor-L), move it
      if your avatar needs it, and upload the avatar.
   5. In VRChat, enable OSC (action menu > Options > OSC > Enabled), turn the
      camera on from the expression menu and shoot. The photos appear in
-     Pictures\VRCam.
+     Pictures\Nitro Cam.
 
 The guide explains every step, every control and what to try if something
 does not work.
@@ -43,7 +43,7 @@ aplicación de Windows que guarda las fotos.
 
 En esta carpeta
   VRCam-{version}.unitypackage         La cámara. Va en el avatar, en Unity.
-  VRCamCompanion-Setup-{version}.exe   VRCam Companion: la aplicación de Windows que guarda las fotos.
+  VRCamCompanion-Setup-{version}.exe   Nitro Cam Companion: la aplicación de Windows que guarda las fotos.
   Guide.es.html                    La guía de uso. Se abre en el navegador.
   LICENSE-Camera.md, LICENSE-Companion.txt
                                    Qué se puede hacer con la cámara y con la aplicación.
@@ -59,13 +59,13 @@ Pasos
      desconocido.
   2. Abra en Unity el proyecto de su avatar e importe
      VRCam-{version}.unitypackage (Assets > Import Package > Custom Package...).
-  3. Abra Tools > VRCam > Install..., elija el idioma del menú y su avatar,
+  3. Abra Tools > Nitro Cam > Install..., elija el idioma del menú y su avatar,
      y presione Instalar.
   4. Revise cómo queda el teléfono en cada mano (Anchor-R y Anchor-L),
      muévalo si su avatar lo necesita, y suba el avatar.
   5. En VRChat, active OSC (menú de acción > Options > OSC > Enabled),
      encienda la cámara desde el menú de expresiones y dispare. Las fotos
-     aparecen en Imágenes\VRCam.
+     aparecen en Imágenes\Nitro Cam.
 
 La guía explica cada paso, cada control y qué probar si algo no funciona.
 
@@ -77,7 +77,7 @@ Windowsアプリが付属します。
 
 このフォルダーの内容
   VRCam-{version}.unitypackage         カメラ本体。Unityでアバターに導入します。
-  VRCamCompanion-Setup-{version}.exe   VRCam Companion：写真を保存するWindowsアプリ。
+  VRCamCompanion-Setup-{version}.exe   Nitro Cam Companion：写真を保存するWindowsアプリ。
   Guide.ja.html                    ユーザーガイド。ブラウザーで開きます。
   LICENSE-Camera.md, LICENSE-Companion.txt
                                    カメラとアプリの利用条件（英語）。
@@ -92,12 +92,12 @@ Windowsアプリが付属します。
      には署名がないため、Windowsが「発行元が不明」と警告します。
   2. Unityでアバターのプロジェクトを開き、VRCam-{version}.unitypackage を
      インポートします（Assets > Import Package > Custom Package...）。
-  3. Tools > VRCam > Install... を開き、メニューの言語とアバターを選んで
+  3. Tools > Nitro Cam > Install... を開き、メニューの言語とアバターを選んで
      「導入する」を押します。
   4. スマートフォンが両手にどう収まるか（Anchor-R と Anchor-L）を確認し、
      必要なら動かしてから、アバターをアップロードします。
   5. VRChatでOSCを有効にし（アクションメニュー > Options > OSC > Enabled）、
      エクスプレッションメニューからカメラの電源を入れて撮影します。写真は
-     ピクチャ\VRCam に保存されます。
+     ピクチャ\Nitro Cam に保存されます。
 
 各手順と各操作の説明、うまく動かないときの対処は、ガイドにあります。

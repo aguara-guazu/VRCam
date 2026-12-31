@@ -1,4 +1,4 @@
-﻿; VRCam Companion installer (NSIS 3), in English, Spanish and Japanese.
+﻿; Nitro Cam Companion installer (NSIS 3), in English, Spanish and Japanese.
 ;
 ; It is not compiled by hand: build.ps1 does it, and passes it this data:
 ;   /DVERSION=0.1.0     version, the one in Cargo.toml
@@ -22,11 +22,15 @@
 ;     network: for VRChat to find it through OSCQuery (mDNS: UDP 5353), and
 ;     for a phone to connect when it is used as the camera (TCP and UDP
 ;     29570). Without them, Windows asks the first time the app is opened;
-;   - adds the virtual camera, "VRCam", to the cameras of Windows, for OBS and
+;   - adds the virtual camera, "Nitro Cam", to the cameras of Windows, for OBS and
 ;     other programs (vrcam_camera.dll, registered with regsvr32). It shows
 ;     something only when it is turned on in the app.
 ; The uninstaller removes all of that. Neither of them touches the user's
-; configuration (%APPDATA%\VRCam Companion) or photos (Pictures\VRCam).
+; configuration (%APPDATA%\VRCam Companion) or photos (Pictures\Nitro Cam).
+;
+; The app was called VRCam Companion until version 0.4.0. What nobody sees keeps
+; that name (APP_ID, the files), so that this installer updates those versions
+; instead of leaving two; what is seen under the old name is replaced.
 
 Unicode true
 ManifestDPIAware true
@@ -54,7 +58,8 @@ SetCompressor zlib
   !error "OUTFILE is missing. The installer is compiled with build.ps1."
 !endif
 
-!define APP_NAME "VRCam Companion"
+!define APP_NAME "Nitro Cam Companion"
+!define APP_ID "VRCam Companion"
 !define APP_EXE "vrcam-companion.exe"
 !define CAMERA_DLL "vrcam_camera.dll"
 !define UNINSTALLER "uninstall.exe"
@@ -64,17 +69,20 @@ SetCompressor zlib
 ; entry in src\autostart.rs, and the language value in src\i18n.rs.
 !define WINDOW_CLASS "VRCamCompanionWindow"
 !define QUIT_MESSAGE "VRCamCompanion.Quit"
-!define RUN_VALUE "VRCam Companion"
+!define RUN_VALUE "${APP_ID}"
 !define LANGUAGE_VALUE "Language"
 
 ; Firewall rules. The name identifies them: they are removed by that name on
 ; uninstalling. Name and description are the same in every language. The port
 ; of the phone is the default one in src\config.rs.
-!define RULE_NAME "VRCam Companion (mDNS)"
-!define RULE_TEXT "Lets VRChat find VRCam Companion on this computer (mDNS, UDP 5353, local network only)."
-!define PHONE_RULE_NAME "VRCam Companion (phone)"
-!define PHONE_RULE_TEXT "Lets a phone on the local network connect to VRCam Companion to use it as the camera (TCP and UDP 29570)."
+!define RULE_NAME "Nitro Cam Companion (mDNS)"
+!define RULE_TEXT "Lets VRChat find Nitro Cam Companion on this computer (mDNS, UDP 5353, local network only)."
+!define PHONE_RULE_NAME "Nitro Cam Companion (phone)"
+!define PHONE_RULE_TEXT "Lets a phone on the local network connect to Nitro Cam Companion to use it as the camera (TCP and UDP 29570)."
 !define PHONE_PORT 29570
+; The ones of the versions called VRCam Companion.
+!define OLD_RULE_NAME "${APP_ID} (mDNS)"
+!define OLD_PHONE_RULE_NAME "${APP_ID} (phone)"
 
 !ifdef DEV_TEST
   ; Test variant (build.ps1 -DevTest), for tools\dev\installer_test.py.
@@ -93,17 +101,19 @@ SetCompressor zlib
   !define RUN_KEY "Software\VRCamCompanionInstallerTest\Run"
   !define APPROVED_KEY "Software\VRCamCompanionInstallerTest\StartupApproved"
   !define SHORTCUT "$INSTDIR\${APP_NAME}.lnk"
+  !define OLD_SHORTCUT "$INSTDIR\${APP_ID}.lnk"
 !else
   ; Installs for the whole machine and changes the firewall: needs administrator.
   !define LEVEL admin
   !define ROOT HKLM
   !define CONTEXT all
   !define TITLE "${APP_NAME}"
-  !define APP_KEY "Software\${APP_NAME}"
-  !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_NAME}"
+  !define APP_KEY "Software\${APP_ID}"
+  !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_ID}"
   !define RUN_KEY "Software\Microsoft\Windows\CurrentVersion\Run"
   !define APPROVED_KEY "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
   !define SHORTCUT "$SMPROGRAMS\${APP_NAME}.lnk"
+  !define OLD_SHORTCUT "$SMPROGRAMS\${APP_ID}.lnk"
 !endif
 
 RequestExecutionLevel ${LEVEL}
@@ -113,6 +123,10 @@ InstallDir "$PROGRAMFILES64\${APP_NAME}"
 BrandingText "${APP_NAME} ${VERSION}"
 ShowInstDetails show
 ShowUninstDetails show
+
+; Folder of the photos inside "Pictures", for the last page: the one of when it
+; was called VRCam goes on if it is there (src\output.rs).
+Var PhotoFolder
 
 ; ------------------------------------------------------------------ Pages
 
@@ -163,17 +177,17 @@ LangString WelcomeTitle ${LANG_ENGLISH} "${APP_NAME} ${VERSION} Setup"
 LangString WelcomeTitle ${LANG_SPANISHINTERNATIONAL} "Instalación de ${APP_NAME} ${VERSION}"
 LangString WelcomeTitle ${LANG_JAPANESE} "${APP_NAME} ${VERSION} のセットアップ"
 
-LangString WelcomeText ${LANG_ENGLISH} "This wizard installs ${APP_NAME}, the app that goes with the VRCam camera in VRChat: it saves the photos and makes the controllers vibrate.$\r$\n$\r$\nIt also adds two rules to the Windows firewall, for the local network only: one so that VRChat can find the app on this computer (mDNS: UDP port 5353), and one so that a phone can connect to use it as the camera (port 29570). Without them, Windows asks the first time the app is opened.$\r$\n$\r$\nAnd it adds the virtual camera $\"VRCam$\" to this computer, for OBS and other programs.$\r$\n$\r$\nIf ${APP_NAME} is open, the wizard closes it before copying the files.$\r$\n$\r$\nClick Next to continue."
-LangString WelcomeText ${LANG_SPANISHINTERNATIONAL} "Este asistente instala ${APP_NAME}, la aplicación que acompaña a la cámara VRCam en VRChat: guarda las fotos y hace vibrar los controles.$\r$\n$\r$\nTambién agrega dos reglas al cortafuegos de Windows, solo para la red local: una para que VRChat pueda encontrar la aplicación en este equipo (mDNS: puerto UDP 5353) y otra para que un celular pueda conectarse y usarse como cámara (puerto 29570). Sin ellas, Windows lo pregunta la primera vez que se abre la aplicación.$\r$\n$\r$\nY agrega a este equipo la cámara virtual «VRCam», para OBS y otros programas.$\r$\n$\r$\nSi ${APP_NAME} está abierta, el asistente la cierra antes de copiar los archivos.$\r$\n$\r$\nHaga clic en Siguiente para continuar."
-LangString WelcomeText ${LANG_JAPANESE} "このウィザードは ${APP_NAME} をインストールします。VRChat のカメラ「VRCam」と一緒に使うアプリで、写真の保存とコントローラーの振動を行います。$\r$\n$\r$\nあわせて、Windows ファイアウォールに規則を 2 つ追加します（どちらもローカル ネットワークからのみ）。VRChat がこのパソコン上のアプリを見つけるための規則（mDNS: UDP ポート 5353）と、スマホをカメラとして接続するための規則（ポート 29570）です。規則がない場合は、アプリの初回起動時に Windows が確認を表示します。$\r$\n$\r$\nまた、OBS などのアプリで使える仮想カメラ「VRCam」をこのパソコンに追加します。$\r$\n$\r$\n${APP_NAME} が起動している場合は、ファイルをコピーする前にウィザードが終了させます。$\r$\n$\r$\n続行するには [次へ] をクリックしてください。"
+LangString WelcomeText ${LANG_ENGLISH} "This wizard installs ${APP_NAME}, the app that goes with the Nitro Cam camera in VRChat: it saves the photos and makes the controllers vibrate.$\r$\n$\r$\nIt also adds two rules to the Windows firewall, for the local network only: one so that VRChat can find the app on this computer (mDNS: UDP port 5353), and one so that a phone can connect to use it as the camera (port 29570). Without them, Windows asks the first time the app is opened.$\r$\n$\r$\nAnd it adds the virtual camera $\"Nitro Cam$\" to this computer, for OBS and other programs.$\r$\n$\r$\nIf ${APP_NAME} is open, the wizard closes it before copying the files.$\r$\n$\r$\nClick Next to continue."
+LangString WelcomeText ${LANG_SPANISHINTERNATIONAL} "Este asistente instala ${APP_NAME}, la aplicación que acompaña a la cámara Nitro Cam en VRChat: guarda las fotos y hace vibrar los controles.$\r$\n$\r$\nTambién agrega dos reglas al cortafuegos de Windows, solo para la red local: una para que VRChat pueda encontrar la aplicación en este equipo (mDNS: puerto UDP 5353) y otra para que un celular pueda conectarse y usarse como cámara (puerto 29570). Sin ellas, Windows lo pregunta la primera vez que se abre la aplicación.$\r$\n$\r$\nY agrega a este equipo la cámara virtual «Nitro Cam», para OBS y otros programas.$\r$\n$\r$\nSi ${APP_NAME} está abierta, el asistente la cierra antes de copiar los archivos.$\r$\n$\r$\nHaga clic en Siguiente para continuar."
+LangString WelcomeText ${LANG_JAPANESE} "このウィザードは ${APP_NAME} をインストールします。VRChat のカメラ「Nitro Cam」と一緒に使うアプリで、写真の保存とコントローラーの振動を行います。$\r$\n$\r$\nあわせて、Windows ファイアウォールに規則を 2 つ追加します（どちらもローカル ネットワークからのみ）。VRChat がこのパソコン上のアプリを見つけるための規則（mDNS: UDP ポート 5353）と、スマホをカメラとして接続するための規則（ポート 29570）です。規則がない場合は、アプリの初回起動時に Windows が確認を表示します。$\r$\n$\r$\nまた、OBS などのアプリで使える仮想カメラ「Nitro Cam」をこのパソコンに追加します。$\r$\n$\r$\n${APP_NAME} が起動している場合は、ファイルをコピーする前にウィザードが終了させます。$\r$\n$\r$\n続行するには [次へ] をクリックしてください。"
 
 LangString FinishTitle ${LANG_ENGLISH} "${APP_NAME} is installed"
 LangString FinishTitle ${LANG_SPANISHINTERNATIONAL} "${APP_NAME} quedó instalada"
 LangString FinishTitle ${LANG_JAPANESE} "${APP_NAME} をインストールしました"
 
-LangString FinishText ${LANG_ENGLISH} "The app is in the Start menu. When opened it stays in the system tray, next to the clock.$\r$\n$\r$\nPhotos are saved in the Pictures\VRCam folder: the RAW files in $\"raws$\" and the developed photos in $\"pictures$\". The RAW folder can be changed from the app's window.$\r$\n$\r$\nThe app opens in the language chosen here. It can be changed from the menu of its tray icon."
-LangString FinishText ${LANG_SPANISHINTERNATIONAL} "La aplicación está en el menú Inicio. Al abrirla queda en la bandeja del sistema, junto al reloj.$\r$\n$\r$\nLas fotos se guardan en la carpeta Imágenes\VRCam: los RAW en «raws» y las fotos reveladas en «pictures». La carpeta de los RAW se puede cambiar desde la ventana de la aplicación.$\r$\n$\r$\nLa aplicación se abre en el idioma elegido aquí. Se puede cambiar desde el menú de su icono de la bandeja."
-LangString FinishText ${LANG_JAPANESE} "アプリはスタート メニューにあります。起動すると、時計の横のシステム トレイに常駐します。$\r$\n$\r$\n写真は「ピクチャ\VRCam」フォルダーに保存されます。RAW は「raws」、現像済みの写真は「pictures」に入ります。RAW フォルダーはアプリのウィンドウから変更できます。$\r$\n$\r$\nアプリはここで選んだ言語で起動します。言語はトレイ アイコンのメニューから変更できます。"
+LangString FinishText ${LANG_ENGLISH} "The app is in the Start menu. When opened it stays in the system tray, next to the clock.$\r$\n$\r$\nPhotos are saved in the Pictures\$PhotoFolder folder: the RAW files in $\"raws$\" and the developed photos in $\"pictures$\". The RAW folder can be changed from the app's window.$\r$\n$\r$\nThe app opens in the language chosen here. It can be changed from the menu of its tray icon."
+LangString FinishText ${LANG_SPANISHINTERNATIONAL} "La aplicación está en el menú Inicio. Al abrirla queda en la bandeja del sistema, junto al reloj.$\r$\n$\r$\nLas fotos se guardan en la carpeta Imágenes\$PhotoFolder: los RAW en «raws» y las fotos reveladas en «pictures». La carpeta de los RAW se puede cambiar desde la ventana de la aplicación.$\r$\n$\r$\nLa aplicación se abre en el idioma elegido aquí. Se puede cambiar desde el menú de su icono de la bandeja."
+LangString FinishText ${LANG_JAPANESE} "アプリはスタート メニューにあります。起動すると、時計の横のシステム トレイに常駐します。$\r$\n$\r$\n写真は「ピクチャ\$PhotoFolder」フォルダーに保存されます。RAW は「raws」、現像済みの写真は「pictures」に入ります。RAW フォルダーはアプリのウィンドウから変更できます。$\r$\n$\r$\nアプリはここで選んだ言語で起動します。言語はトレイ アイコンのメニューから変更できます。"
 
 LangString RunText ${LANG_ENGLISH} "Open ${APP_NAME}"
 LangString RunText ${LANG_SPANISHINTERNATIONAL} "Abrir ${APP_NAME}"
@@ -374,6 +388,10 @@ Function .onInit
   ${Else}
     !insertmacro MUI_LANGDLL_DISPLAY
   ${EndIf}
+  StrCpy $PhotoFolder "Nitro Cam"
+  ${If} ${FileExists} "$PICTURES\VRCam\*.*"
+    StrCpy $PhotoFolder "VRCam"
+  ${EndIf}
   ; An update goes to the same folder as the previous installation.
   ReadRegStr $0 ${ROOT} "${UNINSTALL_KEY}" "InstallLocation"
   ${If} $0 != ""
@@ -398,6 +416,10 @@ Function AddFirewallRules
   StrCpy $R0 'advfirewall firewall delete rule name="${RULE_NAME}"'
   Call RunNetsh
   StrCpy $R0 'advfirewall firewall delete rule name="${PHONE_RULE_NAME}"'
+  Call RunNetsh
+  StrCpy $R0 'advfirewall firewall delete rule name="${OLD_RULE_NAME}"'
+  Call RunNetsh
+  StrCpy $R0 'advfirewall firewall delete rule name="${OLD_PHONE_RULE_NAME}"'
   Call RunNetsh
   StrCpy $R2 0
   ; The same scope as the mDNS rule Windows ships with.
@@ -453,6 +475,7 @@ Section "-Application"
   File "LICENSE.txt"
   File "THIRD-PARTY-NOTICES.txt"
   WriteUninstaller "$INSTDIR\${UNINSTALLER}"
+  Delete "${OLD_SHORTCUT}"
   CreateShortcut "${SHORTCUT}" "$INSTDIR\${APP_EXE}"
 
   ; The language chosen here: the app opens in it unless its configuration

@@ -126,9 +126,9 @@ pub fn around_card() -> Tone {
 
 fn words(state: State, language: Language) -> [&'static str; 2] {
     match (state, language) {
-        (State::Closed, Language::English) => ["The camera is not connected", "Open VRCam Companion and turn on the virtual camera"],
-        (State::Closed, Language::Spanish) => ["La cámara no está conectada", "Abra VRCam Companion y active la cámara virtual"],
-        (State::Closed, Language::Japanese) => ["カメラが接続されていません", "VRCam Companionを開き、仮想カメラをオンにしてください"],
+        (State::Closed, Language::English) => ["The camera is not connected", "Open Nitro Cam Companion and turn on the virtual camera"],
+        (State::Closed, Language::Spanish) => ["La cámara no está conectada", "Abra Nitro Cam Companion y active la cámara virtual"],
+        (State::Closed, Language::Japanese) => ["カメラが接続されていません", "Nitro Cam Companionを開き、仮想カメラをオンにしてください"],
         (State::NoGame, Language::English) => ["VRChat is not open", "The picture appears by itself when it opens"],
         (State::NoGame, Language::Spanish) => ["VRChat no está abierto", "La imagen aparece sola cuando se abra"],
         (State::NoGame, Language::Japanese) => ["VRChatが起動していません", "起動すると自動的に映像が表示されます"],

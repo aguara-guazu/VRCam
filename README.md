@@ -1,4 +1,4 @@
-# VRCam
+# Nitro Cam
 
 A camera for your VRChat avatar that works like a real one. You hold it, play with the settings, pull the trigger and get an actual photo, RAW file included.
 
@@ -16,9 +16,9 @@ It's free, and it's PC only.
 
 | What | File | Do you need it? |
 | --- | --- | --- |
-| The camera for your avatar | [VRCam.unitypackage](../../releases/latest/download/VRCam.unitypackage) | Yes |
-| The PC app | [VRCamCompanion-Setup.exe](../../releases/latest/download/VRCamCompanion-Setup.exe) | Yes, it's what saves your photos |
-| The phone app | [VRCam.apk](../../releases/latest/download/VRCam.apk) | Only if you want to use your phone as the camera |
+| The camera for your avatar | [NitroCam.unitypackage](../../releases/latest/download/NitroCam.unitypackage) | Yes |
+| The PC app | [NitroCamCompanion-Setup.exe](../../releases/latest/download/NitroCamCompanion-Setup.exe) | Yes, it's what saves your photos |
+| The phone app | [NitroCam.apk](../../releases/latest/download/NitroCam.apk) | Only if you want to use your phone as the camera |
 
 Those links always give you the newest version. You can also see [all the releases](../../releases).
 
@@ -27,8 +27,8 @@ Those links always give you the newest version. You can also see [all the releas
 You need the Unity project of your avatar, with the VRChat SDK and [VRCFury](https://vrcfury.com/download) in it. VRCFury is free and the camera won't work without it, so get that first.
 
 1. Open your project in Unity and open the scene with your avatar.
-2. Drag `VRCam.unitypackage` into the Project window and click **Import**.
-3. In the top menu go to **Tools → VRCam → Install…**
+2. Drag `NitroCam.unitypackage` into the Project window and click **Import**.
+3. In the top menu go to **Tools → Nitro Cam → Install…**
 4. Pick the language of the menu, pick your avatar and press **Install**.
 5. Look at your avatar's hands. There's a sample phone in each one. If one looks off, select `Anchor-R` (right hand) or `Anchor-L` (left hand) and move it until it looks right. The samples don't get uploaded.
 6. Upload your avatar like you always do.
@@ -37,18 +37,18 @@ It takes 10 bits of synced parameters, so it should fit on almost any avatar.
 
 ## 2. Install the PC app
 
-1. Run `VRCamCompanion-Setup.exe`. Windows will probably warn you that it doesn't know who made it. That's because the installer isn't signed. Click **More info** and then **Run anyway**.
-2. Open **VRCam Companion** from the Start menu and leave it running while you play. If you close the window it keeps working from the tray, next to the clock.
+1. Run `NitroCamCompanion-Setup.exe`. Windows will probably warn you that it doesn't know who made it. That's because the installer isn't signed. Click **More info** and then **Run anyway**.
+2. Open **Nitro Cam Companion** from the Start menu and leave it running while you play. If you close the window it keeps working from the tray, next to the clock.
 3. In VRChat, turn on OSC: open the action menu and go to **Options → OSC → Enabled**.
 
-Now open your expression menu, go to **VRCam → Power** and the camera shows up in your hand. Take a photo and it lands in `Pictures\VRCam`.
+Now open your expression menu, go to **Nitro Cam → Power** and the camera shows up in your hand. Take a photo and it lands in `Pictures\Nitro Cam`.
 
 ## 3. Use your phone as the camera (optional)
 
 You need Android 10 or newer, and the phone has to be on the same network as your PC. Do steps 1 and 2 first.
 
-1. On your phone, download `VRCam.apk` and open it. Android will ask if you want to allow installing apps from there. Say yes.
-2. On your PC, open VRCam Companion and press **Connect phone…** A code shows up. Scan it with the app.
+1. On your phone, download `NitroCam.apk` and open it. Android will ask if you want to allow installing apps from there. Say yes.
+2. On your PC, open Nitro Cam Companion and press **Connect phone…** A code shows up. Scan it with the app.
 3. Let the app learn your room. Take a step to the side and slowly turn all the way around, like you're filming the whole place. It takes around 30 seconds and you only do it once per room.
 4. With your headset on, hold the phone and one controller together in your hand and move them around for five seconds. That's how the app figures out where your phone is in VR.
 5. Turn the camera on from the app. Done, your phone is the camera now.
@@ -61,13 +61,13 @@ The video from your phone's own camera is only used to know where the phone is. 
 
 ## Using it in OBS
 
-1. In VRCam Companion, find **Virtual camera** and press **Turn on**.
-2. In OBS, add a **Video Capture Device** and pick **VRCam**.
+1. In Nitro Cam Companion, find **Virtual camera** and press **Turn on**.
+2. In OBS, add a **Video Capture Device** and pick **Nitro Cam**.
 3. Turn the camera on in VRChat.
 
 ## Something's not working?
 
-- **My photos don't get saved.** Check that VRCam Companion is open and that OSC is on in VRChat.
+- **My photos don't get saved.** Check that Nitro Cam Companion is open and that OSC is on in VRChat.
 - **The phone can't find my PC.** They both have to be on the same network. Guest Wi-Fi usually blocks this.
 - **The picture on the phone is frozen or black.** VRChat is probably minimized.
 - **The phone loses its place all the time.** Turn on more lights, and don't point it at a blank wall.

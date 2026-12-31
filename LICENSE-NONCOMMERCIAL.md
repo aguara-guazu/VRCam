@@ -1,8 +1,8 @@
-# VRCam Noncommercial License 1.0
+# Nitro Cam Noncommercial License 1.0
 
-<https://github.com/aguara-guazu/VRCam/blob/main/LICENSE-NONCOMMERCIAL.md>
+<https://github.com/aguara-guazu/NitroCam/blob/main/LICENSE-NONCOMMERCIAL.md>
 
-Required Notice: Copyright (c) 2026 aguara-guazu and the contributors of VRCam (https://github.com/aguara-guazu/VRCam)
+Required Notice: Copyright (c) 2026 aguara-guazu and the contributors of Nitro Cam (https://github.com/aguara-guazu/NitroCam)
 
 *In short, and without being part of the terms: use it, change it and share it for free, also to make photos, videos and streams you earn money with. Do not sell it or offer it as a paid product or service. If you give others a changed version, give them its source too, under these same terms, and say where it comes from.*
 
@@ -32,7 +32,7 @@ If you distribute the software with changes, or a new work based on the software
 
 1. license the whole of it, to anyone who gets a copy, under these same terms, without adding conditions that take away what these terms allow;
 2. give everyone who gets a copy its complete source, free of charge: all that is needed to build, install and change it, in the form that is preferred for making changes. The source goes with the copy, or at a public address given with the copy, for as long as you distribute it and one year more;
-3. say plainly that it is a changed version, where a person who gets it will see it, with the address of the original: `https://github.com/aguara-guazu/VRCam`;
+3. say plainly that it is a changed version, where a person who gets it will see it, with the address of the original: `https://github.com/aguara-guazu/NitroCam`;
 4. not present it as the original, as made by the licensor, or as approved by the licensor.
 
 Secret keys, passwords and signing certificates are not part of the source. Libraries, tools and services of others that the software only uses keep their own licenses and are not part of it either.

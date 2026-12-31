@@ -80,7 +80,7 @@ cd tools/vr-puppet/server
 uv run vrpuppet status
 uv run vrpuppet pose "{\"right\": {\"x\": 0.1, \"y\": -0.1, \"z\": 0.4}, \"seconds\": 1}"
 uv run vrpuppet screenshot "{\"source\": \"headset\"}" --out shot.jpg
-uv run vrpuppet events "{\"contains\": \"VRCam\", \"wait\": 5}"
+uv run vrpuppet events "{\"contains\": \"Nitro Cam\", \"wait\": 5}"
 uv run vrpuppet raw ping state
 ```
 

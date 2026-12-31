@@ -1,8 +1,8 @@
-# VRCam for Android
+# Nitro Cam for Android
 
-Makes an Android phone the camera of VRCam: where the phone is in the room, the
+Makes an Android phone the camera of Nitro Cam: where the phone is in the room, the
 camera is in VRChat; the screen shows what the camera sees; and the settings and
-the shutter are at hand. It needs [VRCam Companion](../companion/README.md) on
+the shutter are at hand. It needs [Nitro Cam Companion](../companion/README.md) on
 the computer that runs VRChat, on the same local network, and an avatar with the
 prop.
 

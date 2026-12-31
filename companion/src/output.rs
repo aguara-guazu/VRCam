@@ -4,9 +4,9 @@
 //! developed photo in the photo folder:
 //!
 //! ```text
-//! Pictures\VRCam\raws\YYYY-MM\VRCam_<date>_<width>x<height>.dng
-//! Pictures\VRCam\raws\YYYY-MM\VRCam_<date>_<width>x<height>_depth.png
-//! Pictures\VRCam\pictures\YYYY-MM\VRCam_<date>_<width>x<height>.png
+//! Pictures\Nitro Cam\raws\YYYY-MM\NitroCam_<date>_<width>x<height>.dng
+//! Pictures\Nitro Cam\raws\YYYY-MM\NitroCam_<date>_<width>x<height>_depth.png
+//! Pictures\Nitro Cam\pictures\YYYY-MM\NitroCam_<date>_<width>x<height>.png
 //! ```
 //!
 //! The user can change the RAW folder from the app.
@@ -20,9 +20,9 @@ use std::io::{self, BufReader, BufWriter};
 use std::path::{Path, PathBuf};
 use windows::core::GUID;
 
-/// Subfolder of the RAW files inside the VRCam folder, if the user did not choose another.
+/// Subfolder of the RAW files inside the Nitro Cam folder, if the user did not choose another.
 pub const RAW_FOLDER: &str = "raws";
-/// Subfolder of the developed photos inside the VRCam folder.
+/// Subfolder of the developed photos inside the Nitro Cam folder.
 pub const PICTURE_FOLDER: &str = "pictures";
 
 fn known_folder(id: &GUID) -> Option<PathBuf> {
@@ -48,14 +48,20 @@ pub fn app_data_dir() -> Option<PathBuf> {
     known_folder(&FOLDERID_RoamingAppData).or_else(|| std::env::var_os("APPDATA").filter(|v| !v.is_empty()).map(PathBuf::from))
 }
 
+/// Where the photos go inside "Pictures". Whoever used the app when it was
+/// called VRCam keeps the folder of then, so that the photos stay together.
+const FOLDER: &str = "Nitro Cam";
+const OLD_FOLDER: &str = "VRCam";
+
 /// Output folders, already resolved.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Folders {
-    /// VRCam folder: `Pictures\VRCam` if no other was configured.
+    /// Nitro Cam folder: `Pictures\Nitro Cam` if no other was configured, or
+    /// `Pictures\VRCam` if it is already there.
     pub base: PathBuf,
-    /// RAW (DNG and depth): `raws` inside the VRCam one, or the one the user chose.
+    /// RAW (DNG and depth): `raws` inside the Nitro Cam one, or the one the user chose.
     pub raws: PathBuf,
-    /// Developed photos: `pictures` inside the VRCam one.
+    /// Developed photos: `pictures` inside the Nitro Cam one.
     pub pictures: PathBuf,
 }
 
@@ -65,7 +71,12 @@ impl Folders {
     }
 
     fn resolve(cfg: &config::Output, user_pictures: &Path) -> Folders {
-        let base = if cfg.dir.trim().is_empty() { user_pictures.join("VRCam") } else { PathBuf::from(cfg.dir.trim()) };
+        let old = user_pictures.join(OLD_FOLDER);
+        let base = match cfg.dir.trim() {
+            "" if old.is_dir() => old,
+            "" => user_pictures.join(FOLDER),
+            chosen => PathBuf::from(chosen),
+        };
         let raws = if cfg.raw_dir.trim().is_empty() { base.join(RAW_FOLDER) } else { PathBuf::from(cfg.raw_dir.trim()) };
         let pictures = base.join(PICTURE_FOLDER);
         Folders { base, raws, pictures }
@@ -78,7 +89,7 @@ impl Folders {
 }
 
 /// Value of `raw_dir` that corresponds to a folder chosen by the user: empty
-/// if it is the default one, so that it keeps following the VRCam folder.
+/// if it is the default one, so that it keeps following the Nitro Cam folder.
 pub fn raw_dir_setting(cfg: &config::Output, chosen: &Path) -> String {
     let default = Folders::of(&config::Output { raw_dir: String::new(), ..cfg.clone() }).raws;
     if same_path(&default, chosen) { String::new() } else { chosen.to_string_lossy().into_owned() }
@@ -159,7 +170,7 @@ fn save_in(folders: &Folders, cfg: &config::Output, img: &RawImage, meta: &Metad
     let month = format!("{:04}-{:02}", meta.time.year, meta.time.month);
     let raw_dir = folders.raws.join(&month);
     std::fs::create_dir_all(&raw_dir)?;
-    let stem = format!("VRCam_{}_{}x{}", meta.time.file_stamp(), img.width, img.height);
+    let stem = format!("NitroCam_{}_{}x{}", meta.time.file_stamp(), img.width, img.height);
     let dng_path = raw_dir.join(format!("{stem}.dng"));
     dng::write_dng(&dng_path, img, meta)?;
     let mut saved = Saved { dng: dng_path, depth: None, picture: None };
@@ -200,17 +211,31 @@ mod tests {
     fn folders_follow_the_configuration() {
         let user = Path::new(r"C:\Users\ana\Pictures");
         let default = Folders::resolve(&config::Output::default(), user);
-        assert_eq!(default.base, Path::new(r"C:\Users\ana\Pictures\VRCam"));
-        assert_eq!(default.raws, Path::new(r"C:\Users\ana\Pictures\VRCam\raws"));
-        assert_eq!(default.pictures, Path::new(r"C:\Users\ana\Pictures\VRCam\pictures"));
-        assert_eq!(default.diagnostics(), Path::new(r"C:\Users\ana\Pictures\VRCam\diagnostics"));
-        // The RAW files can be taken elsewhere; the photos stay in the VRCam folder.
+        assert_eq!(default.base, Path::new(r"C:\Users\ana\Pictures\Nitro Cam"));
+        assert_eq!(default.raws, Path::new(r"C:\Users\ana\Pictures\Nitro Cam\raws"));
+        assert_eq!(default.pictures, Path::new(r"C:\Users\ana\Pictures\Nitro Cam\pictures"));
+        assert_eq!(default.diagnostics(), Path::new(r"C:\Users\ana\Pictures\Nitro Cam\diagnostics"));
+        // The RAW files can be taken elsewhere; the photos stay in the Nitro Cam folder.
         let moved = Folders::resolve(&config::Output { raw_dir: r" D:\Photos\raw ".into(), ..Default::default() }, user);
         assert_eq!(moved.raws, Path::new(r"D:\Photos\raw"));
         assert_eq!(moved.pictures, default.pictures);
-        // With another VRCam folder, both subfolders follow it.
+        // With another Nitro Cam folder, both subfolders follow it.
         let other = Folders::resolve(&config::Output { dir: r"E:\VRCam".into(), ..Default::default() }, user);
         assert_eq!((other.raws, other.pictures), (PathBuf::from(r"E:\VRCam\raws"), PathBuf::from(r"E:\VRCam\pictures")));
+    }
+
+    #[test]
+    fn the_folder_of_when_it_was_called_vrcam_goes_on() {
+        let user = std::env::temp_dir().join(format!("vrcam-old-folder-test-{}", std::process::id()));
+        std::fs::create_dir_all(&user).unwrap();
+        assert_eq!(Folders::resolve(&config::Output::default(), &user).base, user.join("Nitro Cam"));
+        std::fs::create_dir(user.join("VRCam")).unwrap();
+        let kept = Folders::resolve(&config::Output::default(), &user);
+        assert_eq!((kept.raws, kept.pictures), (user.join(r"VRCam\raws"), user.join(r"VRCam\pictures")));
+        // The one the user chose is still first.
+        let chosen = config::Output { dir: r"E:\Photos".into(), ..Default::default() };
+        assert_eq!(Folders::resolve(&chosen, &user).base, Path::new(r"E:\Photos"));
+        std::fs::remove_dir_all(&user).unwrap();
     }
 
     #[test]
@@ -224,7 +249,7 @@ mod tests {
     fn capture_is_split_between_raws_and_pictures() {
         let root = std::env::temp_dir().join(format!("vrcam-save-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        let folders = Folders { base: root.join("VRCam"), raws: root.join("crudos"), pictures: root.join("VRCam").join(PICTURE_FOLDER) };
+        let folders = Folders { base: root.join("Nitro Cam"), raws: root.join("crudos"), pictures: root.join("Nitro Cam").join(PICTURE_FOLDER) };
         let image = crate::demo::image(48, 32, 0);
         let meta = Metadata { header: crate::demo::header(), time: crate::wintime::now(), world: Default::default(), software: "prueba".into() };
         let month = format!("{:04}-{:02}", meta.time.year, meta.time.month);

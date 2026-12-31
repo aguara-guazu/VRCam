@@ -17,7 +17,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 const HELP: &str = "\
-VRCam Companion, console commands
+Nitro Cam Companion, console commands
 
 Development tool. The app that is delivered and used every day is
 vrcam-companion.exe: window, tray icon and tab in the SteamVR dashboard. This
@@ -86,12 +86,12 @@ fn metadata(header: &protocol::Header) -> dng::Metadata {
         header: header.clone(),
         time: wintime::now(),
         world: tracker.info,
-        software: format!("VRCam Companion {}", env!("CARGO_PKG_VERSION")),
+        software: format!("Nitro Cam Companion {}", env!("CARGO_PKG_VERSION")),
     }
 }
 
 fn cmd_run(mut cfg: Config, cfg_path: Option<PathBuf>, read_now: bool) -> Result<(), String> {
-    println!("VRCam Companion {}", env!("CARGO_PKG_VERSION"));
+    println!("Nitro Cam Companion {}", env!("CARGO_PKG_VERSION"));
     match &cfg_path {
         Some(p) => println!("  Configuration: {}", p.display()),
         None => println!("  Configuration: defaults (`config` command to see the template)"),
@@ -257,7 +257,7 @@ fn cmd_capture_test(cfg: &Config, page: Option<&String>) -> Result<(), String> {
             let rgb: Vec<u8> = frame.data.chunks_exact(4).flat_map(|p| [p[2], p[1], p[0]]).collect();
             let dir = Folders::of(&cfg.output).diagnostics();
             std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-            let path = dir.join(format!("VRCam_capture_{}.png", wintime::now().file_stamp()));
+            let path = dir.join(format!("NitroCam_capture_{}.png", wintime::now().file_stamp()));
             output::write_png(&path, frame.width, frame.height, png::ColorType::Rgb, png::BitDepth::Eight, &rgb).map_err(|e| e.to_string())?;
             println!("Image saved: {}", path.display());
             return Ok(());
@@ -314,12 +314,12 @@ fn cmd_osc_monitor(cfg: &Config, all: bool) -> Result<(), String> {
 /// States of the interface that `ui-test` draws, in the language in use.
 fn ui_states() -> [(&'static str, Snapshot, Option<Action>); 5] {
     let mut starting = Snapshot {
-        pictures: r"C:\Users\user\Pictures\VRCam\pictures".into(),
+        pictures: r"C:\Users\user\Pictures\Nitro Cam\pictures".into(),
         raws: r"D:\VR photos\camera raw files".into(),
         can_choose_raws: true,
         ..Default::default()
     };
-    starting.log.push_back(format!("[{}] VRCam Companion {}", wintime::clock(), env!("CARGO_PKG_VERSION")));
+    starting.log.push_back(format!("[{}] Nitro Cam Companion {}", wintime::clock(), env!("CARGO_PKG_VERSION")));
     starting.autostart = Some(false);
     starting.feed = Row::new(Light::Off, t!("Not on this PC: the installer adds it", "No está en este equipo: la agrega el instalador", "未インストール（インストーラーで追加されます）"));
     let fatal = t!(

@@ -1,4 +1,4 @@
-# VRCam for Android: a tag `android-v1.2.3` publishes its signed APK. The app of
+# Nitro Cam for Android: a tag `android-v1.2.3` publishes its signed APK. The app of
 # whoever has it finds it there (android/app/src/main/java/app/vrcam/phone/Updates.kt).
 # Run by hand, it builds and tests everything and publishes nothing.
 #
@@ -82,7 +82,7 @@ jobs:
         with:
           name: android
           path: out
-      - run: bash tools/release/publish.sh android "VRCam for Android $VERSION" out android slam
+      - run: bash tools/release/publish.sh android "Nitro Cam for Android $VERSION" out android slam
         env:
           VERSION: ${{ needs.build.outputs.version }}
           GH_TOKEN: ${{ github.token }}

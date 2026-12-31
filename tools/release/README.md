@@ -1,6 +1,6 @@
 # Release tools
 
-How a version gets to whoever uses VRCam. Like the rest of `tools`, they are not part of the package.
+How a version gets to whoever uses Nitro Cam. Like the rest of `tools`, they are not part of the package.
 
 ## Publishing a version
 
@@ -18,14 +18,14 @@ The three parts are published on their own. A tag starts the workflow, which bui
 - The notes are the commits that touched that part since its version before (`publish.sh`). They can be edited on GitHub afterwards.
 - *Run workflow*, in the Actions tab, does everything except publishing.
 - Those three releases are where the apps look for their updates. People download from the one with everything, below.
-- The names of the tags and of the files are what the apps look for: changing them leaves the versions that are already installed without updates.
+- The names of the tags and of the files are what the apps look for: changing them leaves the versions that are already installed without updates. That is why these files still have [the old name](../../docs/development.md#the-old-name).
 - Before a version of the camera, run `python tools/release/release.py --prop` and `tools/release/check-package.sh` with the package and the manifest it leaves in `dist/`: the workflow does not open Unity.
 
 ### The release with everything
 
-The README links to the *latest* release, which carries the three files with names that never change: `VRCam.unitypackage`, `VRCamCompanion-Setup.exe` and `VRCam.apk`. Once the parts that changed are published:
+The README links to the *latest* release, which carries the three files with names that never change: `NitroCam.unitypackage`, `NitroCamCompanion-Setup.exe` and `NitroCam.apk`. Once the parts that changed are published:
 
-1. Add a section `## 1.2.3` to [`CHANGELOG.md`](../../CHANGELOG.md), written for whoever uses VRCam, and commit it.
+1. Add a section `## 1.2.3` to [`CHANGELOG.md`](../../CHANGELOG.md), written for whoever uses Nitro Cam, and commit it.
 2. `git tag v1.2.3 && git push origin v1.2.3`
 
 The workflow (`publish-all.sh`) takes the files of the version each part has in that commit, checks them and publishes them together. It builds nothing: a part that is not published yet stops it. **After publishing one part, publish this one too**, or the links of the README keep giving the version before. `GITHUB_REF_NAME=v1.2.3 DRY_RUN=1 bash tools/release/publish-all.sh` leaves everything in `out/` without publishing.
@@ -52,7 +52,7 @@ What follows is another way of delivering it, for a store: the camera and the ap
 | `zip-readme.txt` | The `README.txt` of the zip: what each file is and the steps, in the three languages |
 | `licenses.py` | Writes the texts of the licenses that travel with the companion and with the app for Android. To be run when `LICENSE-NONCOMMERCIAL.md` or the packages of the companion change; with `--check` it only says whether they are up to date |
 | `extras/` | Optional. Whatever is in it goes into the zip as it is |
-| `check-package.sh` | Imports the Unity package into a project that never had VRCam and checks it there |
+| `check-package.sh` | Imports the Unity package into a project that never had Nitro Cam and checks it there |
 | `VRCamReleaseCheck.cs` | The check itself. The script copies it to the clean project |
 
 ### Making the zip
@@ -88,7 +88,7 @@ dist/VRCam-<version>.manifest.tsv         what the Unity package carries, for th
 
 `Assets/VRCam` as git tracks it, with the identifiers (`.meta`) of the project, except:
 
-- **The generator** (`Editor/*.cs` and its assembly). The buyer gets the prefab already generated. Without the generator there is no *Rebuild prefab* menu to press by mistake, and no code of ours compiled against the API of VRCFury in the buyer's project. What stays is `Editor/Installer`, the `Tools → VRCam → Install…` window, which depends on nothing.
+- **The generator** (`Editor/*.cs` and its assembly). The buyer gets the prefab already generated. Without the generator there is no *Rebuild prefab* menu to press by mistake, and no code of ours compiled against the API of VRCFury in the buyer's project. What stays is `Editor/Installer`, the `Tools → Nitro Cam → Install…` window, which depends on nothing.
 - **The source model** (`Models/*.fbx`). The prefab uses the mesh baked from it, in `Generated/Meshes`. The textures of the model do go in: the material of the body uses them.
 
 Before writing the file, `make_unitypackage.py` checks that the result is whole: every file has its `.meta`, none is a Git LFS pointer, every reference points to another file of the package, to the VRChat SDK, to VRCFury or to something built into Unity, every file is used by the prefab or listed as an extra, and every `#include "VRCam…"` of a shader finds its file. A file added to `Assets/VRCam` that the prefab does not use stops it until the file is listed in `EXTRAS` or in `EXCLUDED`, at the top of the script.
@@ -100,10 +100,10 @@ The same input gives the same bytes: the dates inside the package are those of t
 `check-package.sh` does what a buyer does. It makes a project with the packages and the settings of this one (the VRChat SDK and VRCFury) and an empty `Assets` folder, imports the package there with Unity in batch mode, and runs `VRCamReleaseCheck.Check`:
 
 - every entry of the package is in place with its identifier, Unity imported every file, and nothing else is in the folder;
-- the installer compiled, the generator is not there, and the only menu of VRCam is the installation window;
+- the installer compiled, the generator is not there, and the only menu of Nitro Cam is the installation window;
 - no component of the prefab lost its script and no reference is missing, in the prefab or in any other file;
 - every pass of the two shaders compiles in the stereo modes VRChat builds;
-- for each of the three menu languages: the installer puts the camera on a test avatar, the phone and the pens end up at the hands, the avatar is processed as on an upload, its menu has one VRCam entry, the synced bits are the ones the guide says, and neither the other two menus nor the samples of the editor reach the uploaded avatar.
+- for each of the three menu languages: the installer puts the camera on a test avatar, the phone and the pens end up at the hands, the avatar is processed as on an upload, its menu has one Nitro Cam entry, the synced bits are the ones the guide says, and neither the other two menus nor the samples of the editor reach the uploaded avatar.
 
 The lines that start with `VRCAM-RELEASE:` are the result; a line with `WRONG` is a failure. The first run creates the project and imports its packages, which takes several minutes; the following ones take much less. The logs are left in the project (`Import.log`, `Check.log`), by default in the temp folder.
 

@@ -11,18 +11,18 @@
 
     <!-- Reading the code of the computer -->
     <string name="connect_title">Apunte al código de la computadora</string>
-    <string name="connect_text">En VRCam Companion, presione «Conectar celular…». La computadora y el celular deben estar en la misma red.</string>
+    <string name="connect_text">En Nitro Cam Companion, presione «Conectar celular…». La computadora y el celular deben estar en la misma red.</string>
     <string name="connect_permission_title">La cámara de este celular</string>
     <string name="connect_permission">Lee el código de la computadora e indica dónde está el celular en la habitación. Sus imágenes nunca salen del celular.</string>
     <string name="connect_allow">Permitir la cámara</string>
     <string name="connect_open_settings">Abrir los ajustes</string>
     <string name="connect_found">Código leído. Conectando…</string>
-    <string name="connect_waiting">La computadora no responde. Compruebe que VRCam Companion esté abierto y que ambos estén en la misma red.</string>
+    <string name="connect_waiting">La computadora no responde. Compruebe que Nitro Cam Companion esté abierto y que ambos estén en la misma red.</string>
     <string name="connect_refused">La computadora no acepta este código. Presione de nuevo «Conectar celular…» y lea el nuevo.</string>
-    <string name="notice_other_code">Ese código no es de VRCam Companion.</string>
+    <string name="notice_other_code">Ese código no es de Nitro Cam Companion.</string>
     <string name="notice_no_camera">No se pudo abrir la cámara del celular.</string>
     <string name="notice_no_arcore">Este celular no tiene ARCore.</string>
-    <string name="notice_arcore_failed">ARCore no funciona en este celular. VRCam sigue por su cuenta.</string>
+    <string name="notice_arcore_failed">ARCore no funciona en este celular. Nitro Cam sigue por su cuenta.</string>
 
     <string name="offer_title">¿Conectar con esta computadora?</string>
     <string name="offer_text">Un enlace pide conectar el celular con la computadora en %1$s. Acepte solo si es suya.</string>
@@ -91,17 +91,17 @@
 
     <!-- What keeps it from being the camera -->
     <string name="link_searching">Buscando la computadora…</string>
-    <string name="link_help">Abra VRCam Companion y compruebe que ambos estén en la misma red.</string>
+    <string name="link_help">Abra Nitro Cam Companion y compruebe que ambos estén en la misma red.</string>
     <string name="link_refused">La computadora ya no reconoce este celular.</string>
     <string name="link_again">Conectar de nuevo</string>
     <string name="game_closed">Abra VRChat en la computadora</string>
     <string name="game_minimized">La ventana de VRChat está minimizada</string>
     <string name="game_minimized_text">Puede estar detrás de otras, pero no minimizada.</string>
     <string name="game_hidden">La cámara no está en el avatar</string>
-    <string name="game_hidden_text">Use un avatar con VRCam y encienda la cámara.</string>
+    <string name="game_hidden_text">Use un avatar con Nitro Cam y encienda la cámara.</string>
     <string name="camera_off">La cámara está apagada</string>
     <string name="camera_on">Encenderla</string>
-    <string name="camera_old">La VRCam de este avatar no funciona con celulares</string>
+    <string name="camera_old">La Nitro Cam de este avatar no funciona con celulares</string>
     <string name="camera_old_text">Actualice el prop y suba el avatar de nuevo.</string>
     <string name="camera_taking">Tomando la cámara…</string>
     <string name="camera_released">La cámara está en su mano</string>
@@ -163,7 +163,7 @@
     <string name="keep_photos">Guardar las fotos también en el celular</string>
     <!-- The license asks to keep these as they are: LICENSE.md. -->
     <string name="credits">Créditos</string>
-    <string name="credits_by">VRCam, de aguara-guazu y colaboradores</string>
+    <string name="credits_by">Nitro Cam, de aguara-guazu y colaboradores</string>
     <string name="settings_place">Lugar en el juego</string>
     <string name="place_again">Ubicar el celular</string>
     <string name="place_exact">Unido al visor</string>
@@ -175,7 +175,7 @@
     <string name="settings_advanced">Avanzado</string>
     <string name="room_camera_auto">Automática</string>
     <string name="use_arcore">Usar ARCore de Google</string>
-    <string name="use_arcore_text">VRCam sabe por sí mismo dónde está el celular. Si en este pierde su lugar a menudo, pruebe ARCore.</string>
+    <string name="use_arcore_text">Nitro Cam sabe por sí mismo dónde está el celular. Si en este pierde su lugar a menudo, pruebe ARCore.</string>
     <string name="settings_computer">Computadora</string>
     <string name="computer_connected">Conectado a %1$s</string>
     <string name="computer_not_connected">Sin conexión</string>
@@ -204,6 +204,6 @@
     <string name="photo_saved">Guardada</string>
     <string name="photo_share">Compartir</string>
     <string name="notice_photo_lost">No se pudo leer la foto del juego.</string>
-    <string name="notice_photo_kept">Guardada en Pictures/VRCam.</string>
+    <string name="notice_photo_kept">Guardada en %1$s.</string>
     <string name="notice_photo_not_kept">No se pudo guardar. ¿Hay espacio en el celular?</string>
 </resources>

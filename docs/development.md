@@ -1,4 +1,4 @@
-# Developing VRCam
+# Developing Nitro Cam
 
 How the project is laid out, how to build it and how a version is published. How to install and use it is in the [README](../README.md).
 
@@ -8,9 +8,9 @@ Each one has its own version and its own updates.
 
 | Part | What it is | Folder |
 | --- | --- | --- |
-| **VRCam for Unity** | The camera that goes on the avatar | [`Assets/VRCam`](../Assets/VRCam) |
-| **VRCam Companion** | The Windows app: saves the photos, makes the controller vibrate, connects the phone, gives OBS what the camera sees | [`companion`](../companion/README.md) |
-| **VRCam for Android** | The app that turns the phone into the camera. Optional | [`android`](../android/README.md) |
+| **Nitro Cam for Unity** | The camera that goes on the avatar | [`Assets/VRCam`](../Assets/VRCam) |
+| **Nitro Cam Companion** | The Windows app: saves the photos, makes the controller vibrate, connects the phone, gives OBS what the camera sees | [`companion`](../companion/README.md) |
+| **Nitro Cam for Android** | The app that turns the phone into the camera. Optional | [`android`](../android/README.md) |
 
 | Folder | What is in it |
 | --- | --- |
@@ -24,6 +24,23 @@ Each one has its own version and its own updates.
 | `tools/release` | Publishing a version: [tools/release/README.md](../tools/release/README.md) |
 
 The rest is the Unity project where the camera is made (Unity 2022.3.22f1), managed with the VRChat Creator Companion. The files need [Git LFS](https://git-lfs.com). Code comments and developer guides are in English only.
+
+## The old name
+
+Until version 0.4.0 the project was called VRCam. What people see or read says Nitro Cam. These keep the old name, because something that is already installed or uploaded depends on them:
+
+| What | What would break |
+| --- | --- |
+| `Assets/VRCam`, its files and its classes | Unity updates a package by the identifier of each file, where the file already is: a project would end up with two folders |
+| The parameters `VRCam/…` | The avatars that are already uploaded and the companion would not understand each other |
+| `app.vrcam.phone`, the identifier of the Android app | For Android it would be another app, which does not update the one before |
+| `vrcam-companion.exe`, `vrcam_camera.dll`, `%APPDATA%\VRCam Companion` and the keys of the registry | The installer would leave two apps, and the new one without its settings or its phone |
+| `vrcam://` and the texts of the protocol | The phone and the companion of different versions would not connect |
+| The files of the releases of each part (`VRCam-1.2.3.apk`…) | The versions that are already installed look for them by name |
+
+The photos go to `Pictures\Nitro Cam`, on the computer and on the phone, unless `Pictures\VRCam` is already there: then they stay in that one, so that they are not split in two.
+
+The repository was called `VRCam` too, and GitHub sends the old address to the new one. **Never create another repository called `VRCam` in the same account**: [it would end that](https://docs.github.com/en/repositories/creating-and-managing-repositories/renaming-a-repository), and the versions before 0.4.1 look for their updates there.
 
 ## Tests
 
@@ -40,7 +57,7 @@ Each part looks for its new versions in the releases of this repository, checks 
 | --- | --- | --- | --- |
 | Companion | `companion-v…` | On starting and every 6 hours | A notice in the tray, or the menu of its icon. It closes, updates itself and opens again |
 | Android | `android-v…` | Once a day | *Settings → About*. Android asks before installing |
-| Unity | `prop-v…` | Once a day, with the project open | A dialog, or *Tools → VRCam → Install…*. Then the avatar has to be uploaded again |
+| Unity | `prop-v…` | Once a day, with the project open | A dialog, or *Tools → Nitro Cam → Install…*. Then the avatar has to be uploaded again |
 
 ## Publishing a version
 

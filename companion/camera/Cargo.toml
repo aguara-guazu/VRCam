@@ -4,7 +4,7 @@ version = "1.0.0"
 edition = "2024"
 license-file = "../../LICENSE-NONCOMMERCIAL.md"
 rust-version = "1.88"
-description = "The virtual camera other programs of the PC see: a DirectShow filter that VRCam Companion feeds."
+description = "The virtual camera other programs of the PC see: a DirectShow filter that Nitro Cam Companion feeds."
 
 [lib]
 name = "vrcam_camera"

@@ -26,7 +26,7 @@ use windows::Win32::System::Com::*;
 use windows::core::{ComObject, GUID, HRESULT, IUnknownImpl, Interface, OutRef, PCWSTR, PWSTR, Ref, Result, Weak, implement};
 
 pub const CLSID: GUID = GUID::from_u128(0x9fcb7fec_0a87_4fef_93c0_6615f85e3d2d);
-pub const NAME: &str = "VRCam";
+pub const NAME: &str = "Nitro Cam";
 const PIN_NAME: &str = "Capture";
 
 /// Time from one image to the next, in the units of DirectShow: 60 and 30 a second.
@@ -200,7 +200,7 @@ impl Core {
             unsafe { joined.allocator.Commit()? };
             let flow = Arc::new(Flow::default());
             let (own, joined) = (flow.clone(), Shared(joined));
-            let thread = std::thread::Builder::new().name("VRCam camera".into()).spawn(move || {
+            let thread = std::thread::Builder::new().name("Nitro Cam camera".into()).spawn(move || {
                 let joined = joined;
                 own.run(&joined.0);
             });

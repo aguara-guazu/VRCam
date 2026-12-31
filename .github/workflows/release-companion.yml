@@ -1,4 +1,4 @@
-# VRCam Companion: a tag `companion-v1.2.3` publishes its installer. The app of
+# Nitro Cam Companion: a tag `companion-v1.2.3` publishes its installer. The app of
 # whoever has it finds it there (companion/src/update.rs).
 # Run by hand, it builds and tests everything and publishes nothing.
 name: Release companion
@@ -56,19 +56,30 @@ jobs:
       - name: The real installer, on this machine
         shell: pwsh
         run: |
+          # Over the last version that was called VRCam Companion: an update, not a second app.
+          gh release download companion-v0.4.0 --pattern "*.exe" --dir "$env:RUNNER_TEMP/before"
+          $done = Start-Process "$env:RUNNER_TEMP/before/VRCamCompanion-Setup-0.4.0.exe" -ArgumentList "/S", "/LANG=es" -Wait -PassThru
+          if ($done.ExitCode -ne 0) { throw "The installer of 0.4.0 ended with $($done.ExitCode)." }
+          $menu = "$env:ProgramData\Microsoft\Windows\Start Menu\Programs"
+          if (-not (Test-Path "$menu\VRCam Companion.lnk")) { throw "0.4.0 did not leave its shortcut." }
           $setup = "companion/installer/dist/VRCamCompanion-Setup-$env:VERSION.exe"
           $done = Start-Process $setup -ArgumentList "/S", "/LANG=en" -Wait -PassThru
           if ($done.ExitCode -ne 0) { throw "The installer ended with $($done.ExitCode)." }
           $key = "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\VRCam Companion"
           $said = (Get-ItemProperty $key).DisplayVersion
           if ($said -ne $env:VERSION) { throw "It says that it installed $said." }
-          if (-not (Get-NetFirewallRule -DisplayName "VRCam Companion (phone)")) { throw "The firewall rules are missing." }
+          $apps = Get-ItemProperty "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*" | Where-Object DisplayName -match "VRCam|Nitro Cam"
+          if (@($apps).Count -ne 1 -or $apps.DisplayName -ne "Nitro Cam Companion") { throw "Windows lists: $($apps.DisplayName -join ', ')." }
+          if (-not (Test-Path "$menu\Nitro Cam Companion.lnk") -or (Test-Path "$menu\VRCam Companion.lnk")) { throw "The shortcuts are not the ones that have to be there." }
+          if (Get-NetFirewallRule -DisplayName "VRCam Companion*" -ErrorAction SilentlyContinue) { throw "The old firewall rules are still there." }
+          if (-not (Get-NetFirewallRule -DisplayName "Nitro Cam Companion (phone)")) { throw "The firewall rules are missing." }
           $class = "{9FCB7FEC-0A87-4FEF-93C0-6615F85E3D2D}"
           $camera = (Get-ItemProperty "HKLM:\Software\Classes\CLSID\$class\InprocServer32")."(default)"
           if (-not (Test-Path $camera)) { throw "The virtual camera is missing." }
           $cameras = "HKLM:\Software\Classes\CLSID\{860BB310-5D01-11D0-BD3B-00A0C911CE86}\Instance\$class"
-          if ((Get-ItemProperty $cameras).FriendlyName -ne "VRCam") { throw "Windows does not list the virtual camera." }
+          if ((Get-ItemProperty $cameras).FriendlyName -ne "Nitro Cam") { throw "Windows does not list the virtual camera." }
         env:
+          GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
       - uses: actions/upload-artifact@v7
         with:
@@ -90,7 +101,7 @@ jobs:
         with:
           name: companion
           path: out
-      - run: bash tools/release/publish.sh companion "VRCam Companion $VERSION" out companion
+      - run: bash tools/release/publish.sh companion "Nitro Cam Companion $VERSION" out companion
         env:
           VERSION: ${{ needs.build.outputs.version }}
           GH_TOKEN: ${{ github.token }}

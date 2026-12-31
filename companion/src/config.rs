@@ -20,7 +20,7 @@ pub const APP_FOLDER: &str = "VRCam Companion";
 
 /// Commented templates, one per language. They differ only in the comments; a
 /// test verifies that each one matches the defaults.
-pub const TEMPLATE_EN: &str = r#"# VRCam Companion — configuration. Every key is optional.
+pub const TEMPLATE_EN: &str = r#"# Nitro Cam Companion — configuration. Every key is optional.
 
 [ui]
 # Language of the app: "auto", "en" (English), "es" (español) or "ja" (日本語).
@@ -43,11 +43,11 @@ listen = "127.0.0.1:9001"
 send = "127.0.0.1:9000"
 
 [output]
-# VRCam folder. Empty = Pictures\VRCam. Developed photos go in its `pictures`
-# subfolder.
+# Nitro Cam folder. Empty = Pictures\Nitro Cam, or Pictures\VRCam if you already
+# have it. Developed photos go in its `pictures` subfolder.
 dir = ""
 # Folder for the RAW files (DNG and depth). Empty = the `raws` subfolder of the
-# VRCam folder. Choose it from the tray icon's menu, with
+# Nitro Cam folder. Choose it from the tray icon's menu, with
 # "Choose RAW folder…".
 raw_dir = ""
 # Also saves the depth as a 16-bit PNG, next to the RAW.
@@ -127,12 +127,12 @@ share_as = "vmt"
 share_index = 0
 
 [virtual_camera]
-# Shows what the camera sees as one more camera of this PC, "VRCam", for OBS and
+# Shows what the camera sees as one more camera of this PC, "Nitro Cam", for OBS and
 # other programs that use cameras. The button of the window turns it on and off.
 enabled = false
 "#;
 
-pub const TEMPLATE_ES: &str = r#"# VRCam Companion — configuración. Todas las claves son opcionales.
+pub const TEMPLATE_ES: &str = r#"# Nitro Cam Companion — configuración. Todas las claves son opcionales.
 
 [ui]
 # Idioma de la aplicación: "auto", "en" (English), "es" (español) o "ja" (日本語).
@@ -155,11 +155,11 @@ listen = "127.0.0.1:9001"
 send = "127.0.0.1:9000"
 
 [output]
-# Carpeta de VRCam. Vacío = Imágenes\VRCam. Las fotos reveladas van en su
-# subcarpeta `pictures`.
+# Carpeta de Nitro Cam. Vacío = Imágenes\Nitro Cam, o Imágenes\VRCam si ya la
+# tiene. Las fotos reveladas van en su subcarpeta `pictures`.
 dir = ""
 # Carpeta de los RAW (DNG y profundidad). Vacío = subcarpeta `raws` de la
-# carpeta de VRCam. Se elige desde el menú del icono de la bandeja, con
+# carpeta de Nitro Cam. Se elige desde el menú del icono de la bandeja, con
 # «Elegir carpeta de los RAW…».
 raw_dir = ""
 # Guarda además la profundidad en un PNG de 16 bits, junto al RAW.
@@ -240,12 +240,12 @@ share_as = "vmt"
 share_index = 0
 
 [virtual_camera]
-# Muestra lo que ve la cámara como una cámara más de este equipo, «VRCam», para
+# Muestra lo que ve la cámara como una cámara más de este equipo, «Nitro Cam», para
 # OBS y otros programas que usan cámaras. Se activa con el botón de la ventana.
 enabled = false
 "#;
 
-pub const TEMPLATE_JA: &str = r#"# VRCam Companion — 設定ファイル。すべての項目は省略できます。
+pub const TEMPLATE_JA: &str = r#"# Nitro Cam Companion — 設定ファイル。すべての項目は省略できます。
 
 [ui]
 # アプリの言語: "auto"、"en" (English)、"es" (español)、"ja" (日本語)。
@@ -268,10 +268,10 @@ listen = "127.0.0.1:9001"
 send = "127.0.0.1:9000"
 
 [output]
-# VRCam のフォルダー。空欄 = ピクチャ\VRCam。現像済みの写真はその中の
-# `pictures` フォルダーに保存されます。
+# Nitro Cam のフォルダー。空欄 = ピクチャ\Nitro Cam（すでに ピクチャ\VRCam が
+# ある場合はそちら）。現像済みの写真はその中の `pictures` に保存されます。
 dir = ""
-# RAW（DNG と深度）のフォルダー。空欄 = VRCam フォルダー内の `raws`。
+# RAW（DNG と深度）のフォルダー。空欄 = Nitro Cam フォルダー内の `raws`。
 # トレイアイコンのメニューの「RAWフォルダーを選択…」で
 # 選べます。
 raw_dir = ""
@@ -353,7 +353,7 @@ share_as = "vmt"
 share_index = 0
 
 [virtual_camera]
-# カメラの映像を、このパソコンのカメラ「VRCam」として OBS などのアプリで使える
+# カメラの映像を、このパソコンのカメラ「Nitro Cam」として OBS などのアプリで使える
 # ようにします。ウィンドウのボタンで切り替えられます。
 enabled = false
 "#;

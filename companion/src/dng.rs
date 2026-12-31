@@ -22,9 +22,9 @@ const UNDEFINED: u16 = 7;
 const SRATIONAL: u16 = 10;
 const DOUBLE: u16 = 12;
 
-pub const MAKE: &str = "VRCam";
-pub const MODEL: &str = "VRCam Mk I";
-pub const LENS_MODEL: &str = "VRCam 16-200mm F1.4";
+pub const MAKE: &str = "Nitro Cam";
+pub const MODEL: &str = "Nitro Cam Mk I";
+pub const LENS_MODEL: &str = "Nitro Cam 16-200mm F1.4";
 /// The app's own namespace inside the XMP. Provisional until a definitive one is defined.
 pub const XMP_NS_VRCAM: &str = "urn:vrcam:ns:1.0#";
 /// Namespace VRChat uses in the XMP of its photos.
@@ -566,7 +566,7 @@ mod tests {
                 id: Some("wrld_x".into()),
                 instance: Some("12345".into()),
             },
-            software: "VRCam Companion test".into(),
+            software: "Nitro Cam Companion test".into(),
         };
         (img, meta)
     }

@@ -57,7 +57,7 @@ const PANEL_UPLOAD: Duration = Duration::from_millis(100);
 /// sending it takes time away from the reading and from the shutter haptics.
 const PANEL_UPLOAD_READING: Duration = Duration::from_millis(250);
 const PANEL_KEY: &str = "vrcam.companion";
-const PANEL_NAME: &str = "VRCam";
+const PANEL_NAME: &str = "Nitro Cam";
 const PANEL_ICON: usize = 128;
 /// Pixels per logical unit of the tab. SteamVR limits the size of the images
 /// it accepts without saying how much: if it rejects one, the next is tried.
@@ -785,9 +785,9 @@ impl App {
                 return;
             }
             log(ts!(
-                "Virtual camera on: in OBS, add a video capture device and choose \"VRCam\".",
-                "Cámara virtual activada: en OBS, agregue un dispositivo de captura de video y elija «VRCam».",
-                "仮想カメラをオンにしました。OBSで「映像キャプチャデバイス」を追加し、「VRCam」を選んでください。"
+                "Virtual camera on: in OBS, add a video capture device and choose \"Nitro Cam\".",
+                "Cámara virtual activada: en OBS, agregue un dispositivo de captura de video y elija «Nitro Cam».",
+                "仮想カメラをオンにしました。OBSで「映像キャプチャデバイス」を追加し、「Nitro Cam」を選んでください。"
             ));
         } else {
             self.feed = None;
@@ -833,7 +833,7 @@ impl App {
             return Row::new(Light::Warn, ts!("Not on this PC: the installer adds it", "No está en este equipo: la agrega el instalador", "未インストール（インストーラーで追加されます）"));
         }
         if !feed.watched() {
-            return Row::new(Light::Good, ts!("Ready · choose \"VRCam\" in OBS", "Lista · elija «VRCam» en OBS", "準備完了 · OBSで「VRCam」を選択"));
+            return Row::new(Light::Good, ts!("Ready · choose \"Nitro Cam\" in OBS", "Lista · elija «Nitro Cam» en OBS", "準備完了 · OBSで「Nitro Cam」を選択"));
         }
         let missing = match feed.state() {
             State::Picture => return Row::new(Light::Good, ts!("In use by another program", "En uso por otro programa", "ほかのアプリで使用中")),
@@ -1346,7 +1346,7 @@ impl App {
         let rgb: Vec<u8> = bgra.chunks_exact(4).flat_map(|p| [p[2], p[1], p[0]]).collect();
         let dir = Folders::of(&self.cfg.output).diagnostics();
         std::fs::create_dir_all(&dir).ok()?;
-        let path = dir.join(format!("VRCam_failed_reading_{}.png", wintime::now().file_stamp()));
+        let path = dir.join(format!("NitroCam_failed_reading_{}.png", wintime::now().file_stamp()));
         output::write_png(&path, w, h, png::ColorType::Rgb, png::BitDepth::Eight, &rgb).ok()?;
         Some(path)
     }
@@ -1363,7 +1363,7 @@ impl App {
             header: header.clone(),
             time: wintime::now(),
             world: self.tracker.info.clone(),
-            software: format!("VRCam Companion {}", env!("CARGO_PKG_VERSION")),
+            software: format!("Nitro Cam Companion {}", env!("CARGO_PKG_VERSION")),
         };
         let caption = describe(&header);
         let size = (image.width, image.height);

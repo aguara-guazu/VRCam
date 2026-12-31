@@ -1,6 +1,6 @@
-// VRCam, by aguara-guazu and contributors
-// https://github.com/aguara-guazu/VRCam
-// Under the VRCam Prefab License: Assets/VRCam/LICENSE.md. Keep this notice.
+// Nitro Cam, by aguara-guazu and contributors
+// https://github.com/aguara-guazu/NitroCam
+// Under the Nitro Cam Prefab License: Assets/VRCam/LICENSE.md. Keep this notice.
 
 using System;
 using System.Collections.Generic;
@@ -10,7 +10,7 @@ using UnityEngine;
 
 namespace VRCam.EditorTools
 {
-    // Tools > VRCam > Install…: puts the camera on an avatar of the open scenes
+    // Tools > Nitro Cam > Install…: puts the camera on an avatar of the open scenes
     // and chooses the language of its menu in VRChat. The window itself is shown
     // in the chosen language.
     public sealed class VRCamInstallWindow : EditorWindow
@@ -24,10 +24,10 @@ namespace VRCam.EditorTools
         string result;
         MessageType resultType;
 
-        [MenuItem("Tools/VRCam/Install…", priority = 0)]
+        [MenuItem("Tools/Nitro Cam/Install…", priority = 0)]
         public static void Open()
         {
-            var window = GetWindow<VRCamInstallWindow>(true, "VRCam");
+            var window = GetWindow<VRCamInstallWindow>(true, "Nitro Cam");
             window.minSize = new Vector2(440f, 410f);
             window.Show();
         }
@@ -91,7 +91,7 @@ namespace VRCam.EditorTools
             var title = new GUIStyle(EditorStyles.boldLabel) { fontSize = 14, wordWrap = true };
 
             EditorGUILayout.Space(8f);
-            EditorGUILayout.LabelField(T("Install VRCam on an avatar", "Instalar VRCam en un avatar", "VRCamをアバターに導入"), title);
+            EditorGUILayout.LabelField(T("Install Nitro Cam on an avatar", "Instalar Nitro Cam en un avatar", "Nitro Camをアバターに導入"), title);
             EditorGUILayout.Space(8f);
 
             // ---- Language ----
@@ -128,9 +128,9 @@ namespace VRCam.EditorTools
             {
                 EditorGUILayout.HelpBox(
                     T(
-                        "VRCam needs VRCFury, and this project does not have it. Add it to the project with the VRChat Creator Companion and open this window again.",
-                        "VRCam necesita VRCFury y este proyecto no lo tiene. Agréguelo al proyecto con VRChat Creator Companion y vuelva a abrir esta ventana.",
-                        "VRCamにはVRCFuryが必要ですが、このプロジェクトには入っていません。VRChat Creator Companionでプロジェクトに追加してから、このウィンドウを開き直してください。"),
+                        "Nitro Cam needs VRCFury, and this project does not have it. Add it to the project with the VRChat Creator Companion and open this window again.",
+                        "Nitro Cam necesita VRCFury y este proyecto no lo tiene. Agréguelo al proyecto con VRChat Creator Companion y vuelva a abrir esta ventana.",
+                        "Nitro CamにはVRCFuryが必要ですが、このプロジェクトには入っていません。VRChat Creator Companionでプロジェクトに追加してから、このウィンドウを開き直してください。"),
                     MessageType.Error);
                 if (GUILayout.Button(T("How to install VRCFury (opens the browser)", "Cómo instalar VRCFury (abre el navegador)", "VRCFuryの導入方法（ブラウザーが開きます）")))
                 {
@@ -143,9 +143,9 @@ namespace VRCam.EditorTools
                 EditorGUILayout.HelpBox(
                     string.Format(
                         T(
-                            "The VRCam prefab was not found ({0}). Import the VRCam package again.",
-                            "No se encontró el prefab de VRCam ({0}). Importe otra vez el paquete de VRCam.",
-                            "VRCamのプレハブが見つかりません（{0}）。VRCamのパッケージをもう一度インポートしてください。"),
+                            "The Nitro Cam prefab was not found ({0}). Import the Nitro Cam package again.",
+                            "No se encontró el prefab de Nitro Cam ({0}). Importe otra vez el paquete de Nitro Cam.",
+                            "Nitro Camのプレハブが見つかりません（{0}）。Nitro Camのパッケージをもう一度インポートしてください。"),
                         VRCamInstaller.PrefabPath),
                     MessageType.Error);
                 return;
@@ -178,19 +178,19 @@ namespace VRCam.EditorTools
             string state;
             if (installed == null)
             {
-                state = T("VRCam is not on this avatar yet.", "VRCam todavía no está en este avatar.", "このアバターにはまだVRCamがありません。");
+                state = T("Nitro Cam is not on this avatar yet.", "Nitro Cam todavía no está en este avatar.", "このアバターにはまだNitro Camがありません。");
             }
             else if (current == null)
             {
                 state = T(
-                    "VRCam is already on this avatar, but its menus were changed by hand. The button leaves only the chosen language.",
-                    "VRCam ya está en este avatar, pero sus menús se cambiaron a mano. El botón deja solo el idioma elegido.",
-                    "このアバターにはすでにVRCamがありますが、メニューが手動で変更されています。ボタンを押すと、選んだ言語だけが残ります。");
+                    "Nitro Cam is already on this avatar, but its menus were changed by hand. The button leaves only the chosen language.",
+                    "Nitro Cam ya está en este avatar, pero sus menús se cambiaron a mano. El botón deja solo el idioma elegido.",
+                    "このアバターにはすでにNitro Camがありますが、メニューが手動で変更されています。ボタンを押すと、選んだ言語だけが残ります。");
             }
             else
             {
                 state = string.Format(
-                    T("VRCam is already on this avatar. Menu language: {0}.", "VRCam ya está en este avatar. Idioma del menú: {0}.", "このアバターにはすでにVRCamがあります。メニューの言語: {0}。"),
+                    T("Nitro Cam is already on this avatar. Menu language: {0}.", "Nitro Cam ya está en este avatar. Idioma del menú: {0}.", "このアバターにはすでにNitro Camがあります。メニューの言語: {0}。"),
                     VRCamLanguages.NativeName(current.Value));
             }
             EditorGUILayout.Space(4f);
@@ -283,9 +283,9 @@ namespace VRCam.EditorTools
                     EditorGUIUtility.PingObject(prop);
                     result = string.Format(
                         T(
-                            "VRCam was added to “{0}”. Menu language: {1}.\n\nThe phone was placed in each hand (Anchor-R, Anchor-L) and a touch pen at the tip of each index finger (Stylus-L, Stylus-R). What is shown in the scene marks where they will be; move those four objects if your avatar needs it.",
-                            "VRCam se agregó a «{0}». Idioma del menú: {1}.\n\nEl teléfono quedó en cada mano (Anchor-R, Anchor-L) y un lápiz táctil en la punta de cada índice (Stylus-L, Stylus-R). Lo que se ve en la escena marca dónde quedarán; mueva esos cuatro objetos si su avatar lo necesita.",
-                            "「{0}」にVRCamを追加しました。メニューの言語: {1}。\n\nスマートフォンを両手（Anchor-R、Anchor-L）に、タッチペンを両手の人差し指の先（Stylus-L、Stylus-R）に配置しました。シーンに表示されるものが位置の目安です。アバターに合わせて、この4つのオブジェクトを動かしてください。"),
+                            "Nitro Cam was added to “{0}”. Menu language: {1}.\n\nThe phone was placed in each hand (Anchor-R, Anchor-L) and a touch pen at the tip of each index finger (Stylus-L, Stylus-R). What is shown in the scene marks where they will be; move those four objects if your avatar needs it.",
+                            "Nitro Cam se agregó a «{0}». Idioma del menú: {1}.\n\nEl teléfono quedó en cada mano (Anchor-R, Anchor-L) y un lápiz táctil en la punta de cada índice (Stylus-L, Stylus-R). Lo que se ve en la escena marca dónde quedarán; mueva esos cuatro objetos si su avatar lo necesita.",
+                            "「{0}」にNitro Camを追加しました。メニューの言語: {1}。\n\nスマートフォンを両手（Anchor-R、Anchor-L）に、タッチペンを両手の人差し指の先（Stylus-L、Stylus-R）に配置しました。シーンに表示されるものが位置の目安です。アバターに合わせて、この4つのオブジェクトを動かしてください。"),
                         avatar.name,
                         name);
                 }

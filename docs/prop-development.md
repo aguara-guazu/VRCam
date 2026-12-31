@@ -1,4 +1,4 @@
-# VRCam prop · notes for developers
+# Nitro Cam prop · notes for developers
 
 For whoever modifies the prop. It is in English only. The guide for whoever uses the camera is in [English](../Assets/VRCam/README.md), [Spanish](../Assets/VRCam/README.es.md) and [Japanese](../Assets/VRCam/README.ja.md).
 
@@ -10,7 +10,7 @@ None of this reaches the buyer: the package that is delivered carries neither th
 
 Everything in `Generated/` and `Prefabs/` comes from the scripts in `Editor/`:
 
-- **Tools → VRCam → Rebuild prefab**: creates again the animator, the menus, the materials, the meshes, the sounds and the prefab. It keeps the identifiers, so the avatars that already use it do not lose the reference.
+- **Tools → Nitro Cam → Rebuild prefab**: creates again the animator, the menus, the materials, the meshes, the sounds and the prefab. It keeps the identifiers, so the avatars that already use it do not lose the reference.
 
 The sensor sizes are in `Editor/VRCamSpec.cs` (`Sensors`). The list has to match `companion/src/sensor.rs`; a test of the app checks it.
 
@@ -87,7 +87,7 @@ A real phone takes the place of the prop. How the phone, the companion app and t
 | --- | --- |
 | `Shaders/` | The camera itself: exposure, metering, autofocus, depth of field, noise, screen and readout pages |
 | `Editor/` | Generator of the prefab and of everything in `Generated/` |
-| `Editor/Installer/` | The `Tools → VRCam → Install…` window and the menu languages |
+| `Editor/Installer/` | The `Tools → Nitro Cam → Install…` window and the menu languages |
 | `Models/` | The phone and its textures |
 | `Generated/` | Animator, menus and parameters, materials, meshes, processing textures and sounds |
 | `Prefabs/` | `VRCam.prefab` |

@@ -11,18 +11,18 @@
 
     <!-- Reading the code of the computer -->
     <string name="connect_title">パソコンのコードを写してください</string>
-    <string name="connect_text">VRCam Companionで「スマホを接続…」を押してください。パソコンとスマホは同じネットワークに接続してください。</string>
+    <string name="connect_text">Nitro Cam Companionで「スマホを接続…」を押してください。パソコンとスマホは同じネットワークに接続してください。</string>
     <string name="connect_permission_title">このスマホのカメラ</string>
     <string name="connect_permission">パソコンのコードを読み取り、部屋の中でのスマホの位置を調べるために使います。映像がスマホの外に送られることはありません。</string>
     <string name="connect_allow">カメラを許可</string>
     <string name="connect_open_settings">設定を開く</string>
     <string name="connect_found">コードを読み取りました。接続中…</string>
-    <string name="connect_waiting">パソコンが応答しません。VRCam Companionが起動していること、同じネットワークに接続していることを確認してください。</string>
+    <string name="connect_waiting">パソコンが応答しません。Nitro Cam Companionが起動していること、同じネットワークに接続していることを確認してください。</string>
     <string name="connect_refused">このコードは使えません。もう一度「スマホを接続…」を押して、新しいコードを読み取ってください。</string>
-    <string name="notice_other_code">VRCam Companionのコードではありません。</string>
+    <string name="notice_other_code">Nitro Cam Companionのコードではありません。</string>
     <string name="notice_no_camera">スマホのカメラを開けませんでした。</string>
     <string name="notice_no_arcore">このスマホにはARCoreがありません。</string>
-    <string name="notice_arcore_failed">このスマホではARCoreが動作しません。VRCam自身の機能で続けます。</string>
+    <string name="notice_arcore_failed">このスマホではARCoreが動作しません。Nitro Cam自身の機能で続けます。</string>
 
     <string name="offer_title">このパソコンに接続しますか？</string>
     <string name="offer_text">リンクが %1$s のパソコンへの接続を求めています。自分のパソコンの場合だけ許可してください。</string>
@@ -91,17 +91,17 @@
 
     <!-- What keeps it from being the camera -->
     <string name="link_searching">パソコンを探しています…</string>
-    <string name="link_help">VRCam Companionを起動し、同じネットワークに接続していることを確認してください。</string>
+    <string name="link_help">Nitro Cam Companionを起動し、同じネットワークに接続していることを確認してください。</string>
     <string name="link_refused">このスマホの登録は解除されています。</string>
     <string name="link_again">接続し直す</string>
     <string name="game_closed">パソコンでVRChatを起動してください</string>
     <string name="game_minimized">VRChatのウィンドウが最小化されています</string>
     <string name="game_minimized_text">ほかのウィンドウの後ろでも構いませんが、最小化はしないでください。</string>
     <string name="game_hidden">アバターにカメラが見つかりません</string>
-    <string name="game_hidden_text">VRCam付きのアバターを使い、カメラの電源を入れてください。</string>
+    <string name="game_hidden_text">Nitro Cam付きのアバターを使い、カメラの電源を入れてください。</string>
     <string name="camera_off">カメラの電源が入っていません</string>
     <string name="camera_on">電源を入れる</string>
-    <string name="camera_old">このアバターのVRCamはスマホに対応していません</string>
+    <string name="camera_old">このアバターのNitro Camはスマホに対応していません</string>
     <string name="camera_old_text">プロップを更新して、アバターをアップロードし直してください。</string>
     <string name="camera_taking">カメラに接続しています…</string>
     <string name="camera_released">カメラは手元に戻っています</string>
@@ -163,7 +163,7 @@
     <string name="keep_photos">写真をスマホにも保存</string>
     <!-- The license asks to keep these as they are: LICENSE.md. -->
     <string name="credits">クレジット</string>
-    <string name="credits_by">VRCam 制作：aguara-guazuと協力者の皆さん</string>
+    <string name="credits_by">Nitro Cam 制作：aguara-guazuと協力者の皆さん</string>
     <string name="settings_place">ゲーム内の位置</string>
     <string name="place_again">位置を合わせる</string>
     <string name="place_exact">ヘッドセットと一致</string>
@@ -175,7 +175,7 @@
     <string name="settings_advanced">詳細設定</string>
     <string name="room_camera_auto">自動</string>
     <string name="use_arcore">GoogleのARCoreを使う</string>
-    <string name="use_arcore_text">VRCamは自分でスマホの位置を測ります。このスマホで位置をよく見失う場合は、ARCoreをお試しください。</string>
+    <string name="use_arcore_text">Nitro Camは自分でスマホの位置を測ります。このスマホで位置をよく見失う場合は、ARCoreをお試しください。</string>
     <string name="settings_computer">パソコン</string>
     <string name="computer_connected">%1$s に接続中</string>
     <string name="computer_not_connected">未接続</string>
@@ -204,6 +204,6 @@
     <string name="photo_saved">保存済み</string>
     <string name="photo_share">共有</string>
     <string name="notice_photo_lost">ゲームから写真を読み取れませんでした。</string>
-    <string name="notice_photo_kept">Pictures/VRCam に保存しました。</string>
+    <string name="notice_photo_kept">%1$s に保存しました。</string>
     <string name="notice_photo_not_kept">保存できませんでした。スマホの空き容量を確認してください。</string>
 </resources>

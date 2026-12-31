@@ -73,7 +73,7 @@ VRCHAT_LINE = re.compile(
 VRCHAT_NOISE = re.compile(r"Restoring controller visibility|StyleEngine|AVProVideo|Model failed validation|Abandoning request")
 VRCHAT_FPS = re.compile(r"FPS: ([0-9.]+)")
 STEAMVR_LINE = re.compile(r"standby|\[Error\]|vrcam|lost tracking|VRChat|438100|Quit", re.IGNORECASE)
-PHOTO_NAME = re.compile(r"^(VRCam_.+?_\d+x\d+)(_depth)?\.(dng|png)$", re.IGNORECASE)
+PHOTO_NAME = re.compile(r"^((?:NitroCam|VRCam)_.+?_\d+x\d+)(_depth)?\.(dng|png)$", re.IGNORECASE)
 
 
 class MonitorError(RuntimeError):
@@ -142,7 +142,9 @@ def _shutter_text(seconds: float | None) -> str:
 
 def photo_roots() -> dict[str, Path]:
     """Where the companion app leaves its files: its configuration, or its defaults."""
-    base = Path(os.environ["USERPROFILE"]) / "Pictures" / "VRCam"
+    pictures = Path(os.environ["USERPROFILE"]) / "Pictures"
+    # The one of when it was called VRCam goes on if it is there (companion/src/output.rs).
+    base = pictures / ("VRCam" if (pictures / "VRCam").is_dir() else "Nitro Cam")
     raws = None
     config = Path(os.environ.get("APPDATA", "")) / "VRCam Companion" / "vrcam-companion.toml"
     if config.is_file():
@@ -809,7 +811,7 @@ class Monitor:
 
     def _summary(self) -> None:
         lines = [
-            f"# VRCam monitor: session {self.folder.name}",
+            f"# Nitro Cam monitor: session {self.folder.name}",
             "",
             f"- Started: {datetime.fromtimestamp(self.started):%Y-%m-%d %H:%M:%S}. Written: {datetime.now():%H:%M:%S}.",
             f"- World: {self.world or 'not seen yet'}.",

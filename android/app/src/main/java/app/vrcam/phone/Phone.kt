@@ -808,7 +808,7 @@ class Phone(private val context: Context) {
         shot.kept?.let { return then(it) }
         val data = originals[number] ?: return
         work.execute {
-            val place = gallery.keep(shot.name.ifEmpty { "VRCam_$number.png" }, data)
+            val place = gallery.keep(shot.name.ifEmpty { "NitroCam_$number.png" }, data)
             main.post {
                 noticeNow.value = if (place != null) Notice.PhotoKept else Notice.PhotoNotKept
                 if (place != null) {
@@ -818,6 +818,9 @@ class Phone(private val context: Context) {
             }
         }
     }
+
+    /** Where the photos kept on the phone are, as its gallery shows it. */
+    val folder get() = gallery.folder
 
     fun share(number: Int, open: (android.content.Intent) -> Unit) = keep(number) { open(gallery.share(it)) }
 

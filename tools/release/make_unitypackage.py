@@ -47,7 +47,7 @@ EXCLUDED = [
 
 # What goes in without being referenced from the prefab.
 EXTRAS = [
-    re.compile(r"^Assets/VRCam/Editor/Installer/"),          # the Tools > VRCam > Install… window
+    re.compile(r"^Assets/VRCam/Editor/Installer/"),          # the Tools > Nitro Cam > Install… window
     re.compile(r"^Assets/VRCam/Shaders/[^/]+\.cginc$"),      # included by path from the shaders
     re.compile(r"^Assets/VRCam/README(\.[a-z]+)?\.md$"),     # the user guide
     re.compile(r"^Assets/VRCam/LICENSE\.md$"),               # its license, which asks to travel with it
@@ -288,7 +288,7 @@ def build(root, output, manifest=None):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Builds the Unity package of VRCam without opening Unity.")
+    parser = argparse.ArgumentParser(description="Builds the Unity package of Nitro Cam without opening Unity.")
     parser.add_argument("output", help="the .unitypackage to write")
     parser.add_argument("--root", default=os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")), help="root of the repository")
     parser.add_argument("--manifest", help="also write the list of what the package carries, for check-package.sh")

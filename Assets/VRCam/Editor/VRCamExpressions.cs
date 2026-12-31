@@ -1,6 +1,6 @@
-// VRCam, by aguara-guazu and contributors
-// https://github.com/aguara-guazu/VRCam
-// Under the VRCam Prefab License: Assets/VRCam/LICENSE.md. Keep this notice.
+// Nitro Cam, by aguara-guazu and contributors
+// https://github.com/aguara-guazu/NitroCam
+// Under the Nitro Cam Prefab License: Assets/VRCam/LICENSE.md. Keep this notice.
 
 using System.Collections.Generic;
 using System.Linq;
@@ -261,7 +261,7 @@ namespace VRCam.EditorTools
 
         // What the menu of the avatar gets: one entry, with the mark of the
         // phone, that opens the menu of the prop.
-        public const string EntryName = "VRCam";
+        public const string EntryName = "Nitro Cam";
 
         public static VRCExpressionsMenu EntryMenu(VRCamLanguage language, VRCExpressionsMenu main)
         {

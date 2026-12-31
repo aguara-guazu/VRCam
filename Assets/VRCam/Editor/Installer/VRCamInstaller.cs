@@ -1,6 +1,6 @@
-// VRCam, by aguara-guazu and contributors
-// https://github.com/aguara-guazu/VRCam
-// Under the VRCam Prefab License: Assets/VRCam/LICENSE.md. Keep this notice.
+// Nitro Cam, by aguara-guazu and contributors
+// https://github.com/aguara-guazu/NitroCam
+// Under the Nitro Cam Prefab License: Assets/VRCam/LICENSE.md. Keep this notice.
 
 using System;
 using System.Collections.Generic;
@@ -13,7 +13,7 @@ using UnityEngine;
 namespace VRCam.EditorTools
 {
     // Puts the prop on an avatar and chooses the language of its menu. It is
-    // what the Tools > VRCam > Install… window does; it lives apart from the
+    // what the Tools > Nitro Cam > Install… window does; it lives apart from the
     // window so that it can also be called from a script.
     //
     // This assembly does not depend on VRCFury, so that the window can open and
@@ -63,7 +63,7 @@ namespace VRCam.EditorTools
         }
 
         // The prefab is looked for from this file's own place (Editor/Installer,
-        // two folders below the root of VRCam), so that the VRCam folder can be
+        // two folders below the root of Nitro Cam), so that the Nitro Cam folder can be
         // moved inside the project.
         public static string PrefabPath
         {
@@ -174,10 +174,11 @@ namespace VRCam.EditorTools
                 var prefab = LoadPrefab();
                 if (prefab == null)
                 {
-                    throw new FileNotFoundException("The VRCam prefab was not found.", PrefabPath);
+                    throw new FileNotFoundException("The Nitro Cam prefab was not found.", PrefabPath);
                 }
                 prop = (GameObject)PrefabUtility.InstantiatePrefab(prefab, avatar.transform);
-                Undo.RegisterCreatedObjectUndo(prop, "Install VRCam");
+                prop.name = "Nitro Cam";
+                Undo.RegisterCreatedObjectUndo(prop, "Install Nitro Cam");
             }
             PlaceInHands(avatar, prop, false);
             SetLanguage(prop, language);
@@ -433,7 +434,7 @@ namespace VRCam.EditorTools
             {
                 return false;
             }
-            Undo.RecordObject(part, "Place VRCam");
+            Undo.RecordObject(part, "Place Nitro Cam");
             part.SetPositionAndRotation(position, rotation);
             if (PrefabUtility.IsPartOfPrefabInstance(part))
             {
@@ -496,11 +497,11 @@ namespace VRCam.EditorTools
                 var holder = prop.transform.Find(VRCamLanguages.MenuObject(each));
                 if (holder == null)
                 {
-                    throw new InvalidOperationException("This VRCam has no menu for " + VRCamLanguages.NativeName(each) + " (" + VRCamLanguages.MenuObject(each) + " is missing).");
+                    throw new InvalidOperationException("This Nitro Cam has no menu for " + VRCamLanguages.NativeName(each) + " (" + VRCamLanguages.MenuObject(each) + " is missing).");
                 }
                 holders.Add(holder.gameObject);
             }
-            Undo.RecordObjects(holders.ToArray(), "VRCam menu language");
+            Undo.RecordObjects(holders.ToArray(), "Nitro Cam menu language");
             for (int i = 0; i < holders.Count; i++)
             {
                 VRCamLanguages.Mark(holders[i], VRCamLanguages.All[i] == language);

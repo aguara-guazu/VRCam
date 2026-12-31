@@ -103,7 +103,7 @@ def notices():
     by_text.setdefault(text, []).append("%s (%s)  %s" % (name, license_, page))
     line = "=" * 78
     out = [
-        "VRCam Companion carries these works of others, each one under its own license.",
+        "Nitro Cam Companion carries these works of others, each one under its own license.",
         "Where there are several to choose from, the text is the one of the license taken.",
     ]
     for text, names in sorted(by_text.items(), key=lambda pair: pair[1][0].lower()):

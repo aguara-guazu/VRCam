@@ -427,7 +427,7 @@ impl Canvas {
         }
         self.clear(BACKGROUND);
         self.shape(r(20.0, 20.0, 4.0, 18.0), 2.0, ACCENT);
-        self.text(r(34.0, 4.0, 400.0, 50.0), "VRCam Companion", Font::Title, TEXT, Align::Left);
+        self.text(r(34.0, 4.0, 400.0, 50.0), "Nitro Cam Companion", Font::Title, TEXT, Align::Left);
         let version = t!("version {}", "versión {}", "v{}", env!("CARGO_PKG_VERSION"));
         self.text(r(WIDTH as f32 - 104.0, 4.0, 84.0, 50.0), &version, Font::Small, FAINT, Align::Right);
         if let Some(on) = s.autostart {
@@ -732,15 +732,15 @@ pub fn sample_snapshot() -> Snapshot {
         }),
         last: Some(LastCapture {
             summary: "1/250 s  f/2.8  ISO 400  50 mm".into(),
-            dng: "VRCam_2026-12-06_19-21-41.572_2160x1440.dng".into(),
+            dng: "NitroCam_2026-12-06_19-21-41.572_2160x1440.dng".into(),
             picture: None,
             thumb: Some(std::sync::Arc::new(Thumb::from_raw(&image, 360))),
         }),
         saved: 12,
         failed: 1,
         autostart: Some(true),
-        pictures: r"C:\Users\user\Pictures\VRCam\pictures".into(),
-        raws: r"C:\Users\user\Pictures\VRCam\raws".into(),
+        pictures: r"C:\Users\user\Pictures\Nitro Cam\pictures".into(),
+        raws: r"C:\Users\user\Pictures\Nitro Cam\raws".into(),
         can_choose_raws: true,
         phone: Row::new(Light::Good, t!("Pixel 9 · is the camera", "Pixel 9 · es la cámara", "Pixel 9 · カメラとして動作中")),
         phone_on: true,
@@ -760,7 +760,7 @@ pub fn sample_snapshot() -> Snapshot {
             "[19:21:43] Captura 7: 1/250 s  f/2.8  ISO 400  50 mm  (2160 × 1440, 12 páginas en 1.31 s)",
             "[19:21:43] 撮影 7: 1/250 s  f/2.8  ISO 400  50 mm  (2160 × 1440、12 ページ、1.31 秒)"
         ),
-        "[19:21:43]   C:\\Users\\user\\Pictures\\VRCam\\raws\\2026-12\\VRCam_2026-12-06_19-21-41.572_2160x1440.dng".to_string(),
+        "[19:21:43]   C:\\Users\\user\\Pictures\\Nitro Cam\\raws\\2026-12\\NitroCam_2026-12-06_19-21-41.572_2160x1440.dng".to_string(),
         t!(
             "[19:22:10] Reading the held photo, requested from the interface.",
             "[19:22:10] Lectura de la foto retenida, pedida desde la interfaz.",

@@ -1,6 +1,6 @@
-# VRCam Companion
+# Nitro Cam Companion
 
-Windows app that accompanies the **VRCam** prop of VRChat. It does five things an avatar cannot do on its own:
+Windows app that accompanies the **Nitro Cam** prop of VRChat. It does five things an avatar cannot do on its own:
 
 - **It saves the photos** of the prop as 16-bit linear DNG, with a depth map, exposure data and the world where they were taken.
 - **It makes the controller vibrate** when focusing and when shooting.
@@ -63,15 +63,15 @@ About the NSIS license: its [license page](https://nsis.sourceforge.io/License) 
 Run `VRCamCompanion-Setup-<version>.exe`. It asks for administrator rights and does this:
 
 - **It asks for the language first**: English, Español or 日本語. The installer continues in that language and leaves it as the language of the app (see "Language").
-- It copies the app to `C:\Program Files\VRCam Companion` (the folder can be changed) and creates its shortcut in the Start menu. Its license and the ones of the libraries it carries go with it (`LICENSE.txt` and `THIRD-PARTY-NOTICES.txt`, which [`tools/release/licenses.py`](../tools/release/licenses.py) writes).
+- It copies the app to `C:\Program Files\Nitro Cam Companion` (the folder can be changed) and creates its shortcut in the Start menu. Its license and the ones of the libraries it carries go with it (`LICENSE.txt` and `THIRD-PARTY-NOTICES.txt`, which [`tools/release/licenses.py`](../tools/release/licenses.py) writes).
 - It records it in the Windows list of installed apps, with its uninstaller.
 - **It adds the Windows firewall rules** the app needs so that VRChat and a phone can find it. The details are below.
 - **It adds the virtual camera** to the ones of Windows: `vrcam_camera.dll`, next to the app, registered with `regsvr32` for every user. It shows nothing until it is turned on in the app. If it cannot be added, the installation finishes anyway and says so.
-- If the app is open (an update), it asks it to close before replacing it. An update goes to the same folder as the previous installation. A program that has the virtual camera open, such as OBS, does not have to be closed: it goes on with the library it had until it is opened again.
+- If the app is open (an update), it asks it to close before replacing it. An update goes to the same folder as the previous installation, also if it is one from when the app was called VRCam Companion: its shortcut and its firewall rules are replaced. A program that has the virtual camera open, such as OBS, does not have to be closed: it goes on with the library it had until it is opened again.
 
 When it finishes it offers to open the app. It opens it through Explorer, so that it starts with the user of the session and not with the administrator rights of the installer.
 
-**The firewall rules** only allow inbound traffic to `vrcam-companion.exe` from the local network (`LocalSubnet`), in every profile: `VRCam Companion (mDNS)`, over UDP to port 5353, so that VRChat finds the app; and `VRCam Companion (phone)`, over TCP and UDP to port 29570, for the phone. The port of the phone is closed while no phone may connect, whatever the rule says. If another port is chosen in the configuration, its rule has to be added by hand. The installer creates them with [`netsh advfirewall firewall add rule`](https://learn.microsoft.com/en-us/troubleshoot/windows-server/networking/netsh-advfirewall-firewall-control-firewall-behavior). The scope is the one that, on this computer, the "mDNS (UDP-In)" rule that comes with Windows has for the private and public profiles (queried with `Get-NetFirewallRule`). The descriptions of the rules are in English whatever the language of the installation. If one cannot be added, the installation finishes anyway and says so: in that case Windows asks the first time the app is opened.
+**The firewall rules** only allow inbound traffic to `vrcam-companion.exe` from the local network (`LocalSubnet`), in every profile: `Nitro Cam Companion (mDNS)`, over UDP to port 5353, so that VRChat finds the app; and `Nitro Cam Companion (phone)`, over TCP and UDP to port 29570, for the phone. The port of the phone is closed while no phone may connect, whatever the rule says. If another port is chosen in the configuration, its rule has to be added by hand. The installer creates them with [`netsh advfirewall firewall add rule`](https://learn.microsoft.com/en-us/troubleshoot/windows-server/networking/netsh-advfirewall-firewall-control-firewall-behavior). The scope is the one that, on this computer, the "mDNS (UDP-In)" rule that comes with Windows has for the private and public profiles (queried with `Get-NetFirewallRule`). The descriptions of the rules are in English whatever the language of the installation. If one cannot be added, the installation finishes anyway and says so: in that case Windows asks the first time the app is opened.
 
 **The uninstaller** (Windows Settings → Installed apps, or `uninstall.exe` in the app's folder) closes the app if it is open and removes the program, the shortcut, the virtual camera, the firewall rules, the language record and the start with Windows entry that points to that installation. **It touches neither the configuration nor the photos.** The start entry it removes is that of the user who uninstalls: if another user of the computer had enabled it, it is left pointing to a program that no longer exists until that user disables it from Windows.
 
@@ -97,9 +97,9 @@ The way to avoid both warnings is to sign the installer and the executable with 
 
 ## Use
 
-1. Open **VRCam Companion** from the Start menu. It does not matter whether it is opened before or after VRChat or SteamVR: it detects them when they appear.
+1. Open **Nitro Cam Companion** from the Start menu. It does not matter whether it is opened before or after VRChat or SteamVR: it detects them when they appear.
 2. Open VRChat with the avatar that carries the prop and turn the camera on from the expression menu.
-3. Shoot. The app reads the image and saves it in `Pictures\VRCam`.
+3. Shoot. The app reads the image and saves it in `Pictures\Nitro Cam`.
 
 ### Language
 
@@ -122,9 +122,9 @@ Each shot leaves up to three files, spread over two folders. Inside each one the
 
 | File | Folder | Content |
 | --- | --- | --- |
-| `VRCam_<date>_<width>x<height>.dng` | `Pictures\VRCam\raws` | The RAW: 16-bit linear raw image, with Exif, XMP and the depth embedded |
-| `VRCam_<date>_<width>x<height>_depth.png` | `Pictures\VRCam\raws` | Depth as a 16-bit PNG (optional, `depth_png`) |
-| `VRCam_<date>_<width>x<height>.png` | `Pictures\VRCam\pictures` | The developed photo, as an 8-bit PNG (optional, `picture_png`) |
+| `NitroCam_<date>_<width>x<height>.dng` | `Pictures\Nitro Cam\raws` | The RAW: 16-bit linear raw image, with Exif, XMP and the depth embedded |
+| `NitroCam_<date>_<width>x<height>_depth.png` | `Pictures\Nitro Cam\raws` | Depth as a 16-bit PNG (optional, `depth_png`) |
+| `NitroCam_<date>_<width>x<height>.png` | `Pictures\Nitro Cam\pictures` | The developed photo, as an 8-bit PNG (optional, `picture_png`) |
 
 The developed photo and its RAW carry the same name, so one is found from the other.
 
@@ -133,13 +133,13 @@ The developed photo and its RAW carry the same name, so one is found from the ot
 - It applies from the next photo, without restarting the app, and it is saved in the configuration (`[output] raw_dir`).
 - The photos that were already saved are not moved.
 - Before accepting it, the app checks that it can write in that folder. If it cannot, it says so and goes on with the previous one.
-- Choosing `Pictures\VRCam\raws` again goes back to the default.
+- Choosing `Pictures\Nitro Cam\raws` again goes back to the default.
 
-The developed photos always go to `pictures`, inside the VRCam folder. That folder is changed with `[output] dir` in the configuration.
+The developed photos always go to `pictures`, inside the Nitro Cam folder. That folder is changed with `[output] dir` in the configuration.
 
 ### A phone as the camera
 
-It takes the app for Android ([`android/`](../android/README.md)), the phone and the computer on the same local network, and an avatar with a VRCam that has phone mode.
+It takes the app for Android ([`android/`](../android/README.md)), the phone and the computer on the same local network, and an avatar with a Nitro Cam that has phone mode.
 
 1. *Connect phone…*, in the window or in the menu of the tray icon, shows a code on the monitor. It is read once, with the app of the phone. From then on both find each other by themselves, also after restarting.
 2. The first time in a room, the app of the phone learns it: some twenty seconds of looking around.
@@ -164,7 +164,7 @@ How it works inside is in [`docs/phone-link.md`](../docs/phone-link.md).
 What the camera sees, in OBS or in any other program that uses cameras: a stream, a recording, a call.
 
 1. *Turn on*, in the row *Virtual camera* of the window, or *Virtual camera for OBS* in the menu of the tray icon. It is remembered.
-2. In OBS: *Sources → + → Video Capture Device*, and *VRCam* as the device.
+2. In OBS: *Sources → + → Video Capture Device*, and *Nitro Cam* as the device.
 3. The camera of the avatar has to be on. While some program uses the virtual camera, the app turns on the *Desktop view* of the prop by itself, and turns it off when nobody does. If it is turned off by hand meanwhile, that is respected.
 
 What is worth knowing:
@@ -222,7 +222,7 @@ GitHub is asked without identifying anybody, which is enough with a public repos
 
 ### Inside virtual reality
 
-With SteamVR open, the app adds a **VRCam** tab to the dashboard. The dashboard is opened with the system button of the controller ([Valve's announcement](https://steamcommunity.com/games/358720/announcements/detail/88169874217427067); the exact button depends on the controller). The tab shows the same as the window and the buttons answer to the pointer.
+With SteamVR open, the app adds a **Nitro Cam** tab to the dashboard. The dashboard is opened with the system button of the controller ([Valve's announcement](https://steamcommunity.com/games/358720/announcements/detail/88169874217427067); the exact button depends on the controller). The tab shows the same as the window and the buttons answer to the pointer.
 
 *Photo folder*, *Open* and *Open last photo* open Explorer on the desktop, not inside the headset. *Change…* also shows its dialog on the desktop: the headset has to be taken off, or the desktop view of SteamVR used, to choose the folder.
 
@@ -248,8 +248,8 @@ Main keys:
 - `[osc] listen / send`: the fixed port. VRChat sends to 9001 and listens on 9000 by default ([OSC Overview](https://docs.vrchat.com/docs/osc-overview)). With OSCQuery, the messages for VRChat go to the port the game announces.
 - `[sensor] auto`: chooses the sensor size from the headset (default, yes).
 - `[sensor] max`: the largest size it can choose, from 1 to 5 (default, 5).
-- `[output] dir`: VRCam folder. Empty means `Pictures\VRCam`. The developed photos go to its `pictures` subfolder, and the diagnostic captures, to `diagnostics`.
-- `[output] raw_dir`: RAW folder. Empty means the `raws` subfolder of the VRCam folder. It is the one chosen from the app.
+- `[output] dir`: Nitro Cam folder. Empty means `Pictures\Nitro Cam`, or `Pictures\VRCam` if it is already there from when the app had that name. The developed photos go to its `pictures` subfolder, and the diagnostic captures, to `diagnostics`.
+- `[output] raw_dir`: RAW folder. Empty means the `raws` subfolder of the Nitro Cam folder. It is the one chosen from the app.
 - `[output] depth_png / picture_png`: also save the depth and the developed photo (default, yes).
 - `[haptics] enabled / strength / hand`: `hand = "auto"` follows the left-handed mode of the prop.
 - `[capture] route`: `"window"`, `"photo"` or `"auto"` (window first; if the page does not appear, VRChat camera).
@@ -351,22 +351,22 @@ The first thing is the log of the window: it says which way the messages arrive,
 | Symptom | What to try |
 | --- | --- |
 | *VRChat* says "no OSC messages yet" | OSC disabled in VRChat, or no parameter has changed yet. If it lasts more than two minutes, look in the log for "OSCQuery: VRChat found" |
-| *VRChat* says "OSC port 9001 busy" | OSCQuery did not answer and the fixed port is used by another program. Check in the Windows firewall that the `VRCam Companion (mDNS)` rule exists and that there is no block rule for `vrcam-companion.exe`, or close the other program. The app retries on its own |
+| *VRChat* says "OSC port 9001 busy" | OSCQuery did not answer and the fixed port is used by another program. Check in the Windows firewall that the `Nitro Cam Companion (mDNS)` rule exists and that there is no block rule for `vrcam-companion.exe`, or close the other program. The app retries on its own |
 | The log never says "OSCQuery: VRChat found" | Firewall, or a program that prevents the use of mDNS. The app moves to the fixed port on its own after 90 seconds; with `mode = "fixed"` it uses it from the start |
 | Parameters of the avatar were changed and stopped arriving | Action menu → Options → OSC → Reset Config. VRChat keeps the OSC configuration of each avatar in a file ([OSC Avatar Parameters](https://docs.vrchat.com/docs/osc-avatar-parameters)) and, since 2024.3.1, adds and removes parameters in it when the avatar is updated ([release notes](https://docs.vrchat.com/docs/vrchat-202431beta)): this is for when that did not happen, or when the file disagrees with the avatar about the type of a parameter. Seen here with `UiMenu`: the prop makes it a number, the file says that it is a switch, and VRChat writes `Trying to add existing endpoint` in its log; why the file has the other type was not found out |
 | No vibration | *Test haptics* button, with SteamVR open. The log says which hand it was sent to |
 | The tab does not appear in SteamVR | Look at the `SteamVR:` line of the log: it says whether it connected and whether it could create the tab. If SteamVR was opened after the app, wait a few seconds |
-| It does not save photos | *Read held photo* button after a shot. If it fails, the log says why and leaves the capture in `Pictures\VRCam\diagnostics` |
+| It does not save photos | *Read held photo* button after a shot. If it fails, the log says why and leaves the capture in `Pictures\Nitro Cam\diagnostics` |
 | It does not let the RAW folder be changed | The message gives the reason: the chosen folder cannot be written to, or the configuration file could not be saved |
 | The photos are not where expected | The log shows the full path of the RAW and of the developed photo of each shot. *Photo folder* and *Open* lead to the folders in use |
 | The sensor does not change with the headset | The *Settings → Sensor* menu of the prop has to be on *Auto*, and SteamVR, open. The log says "SteamVR renders … pixels per eye" when it knows |
 | The VRChat camera does not shoot (`photo` route) | Change `photo_trigger` to `"true"` or `"int"` |
 | The *Start with Windows* checkbox does not stay checked | Look at the log: the program's path is too long, or the entry is disabled from Windows |
-| The phone does not find the computer | Both have to be on the same network, and the network has to let its devices talk to each other: many guest networks do not. Check that the `VRCam Companion (phone)` rule is in the Windows firewall and that no rule blocks `vrcam-companion.exe`. The row *Phone as camera* says whether the port could be opened |
-| The phone is connected and says that the avatar does not answer | The avatar has no VRCam, or one from before phone mode; or the camera is off; or OSC is disabled in VRChat. With a prop that was just updated, *Reset Config* (see above) |
+| The phone does not find the computer | Both have to be on the same network, and the network has to let its devices talk to each other: many guest networks do not. Check that the `Nitro Cam Companion (phone)` rule is in the Windows firewall and that no rule blocks `vrcam-companion.exe`. The row *Phone as camera* says whether the port could be opened |
+| The phone is connected and says that the avatar does not answer | The avatar has no Nitro Cam, or one from before phone mode; or the camera is off; or OSC is disabled in VRChat. With a prop that was just updated, *Reset Config* (see above) |
 | The camera is not where the phone is | Place the phone again, with the controller. If it happens after centering the headset, that is what it is for |
 | The image of the phone arrives late or looks coarse | The Wi-Fi: the 5 or 6 GHz band, near the access point, with the computer connected by cable. The app of the phone shows the delay |
-| There is no *VRCam* camera in OBS | OBS looks for cameras when its list is opened: open it again. If the row *Virtual camera* says that it is not on this PC, run the installer |
+| There is no *Nitro Cam* camera in OBS | OBS looks for cameras when its list is opened: open it again. If the row *Virtual camera* says that it is not on this PC, run the installer |
 | OBS shows a gray card, or the camera without a picture | The card says what is missing. With OBS open since before an update, close it and open it again |
 | I closed the window and the app is still open | That is intended: it stays in the tray. *Quit* is in the menu of the icon |
 | The app is in another language | Right click on the tray icon → *Language*. A language chosen there wins over the installer's |
@@ -386,7 +386,7 @@ Everything that follows is implemented and tested outside the game, but depends 
 
 **The phone**
 
-- *Settled on 2026-12-29: the prop in phone mode inside VRChat, with a virtual headset. The figures are in [`docs/phone-link.md`](../docs/phone-link.md#inside-vrchat).* An avatar with a VRCam from before phone mode was tried there too: it takes photos as always, also with a phone connected, and the phone says that the prop has to be updated.
+- *Settled on 2026-12-29: the prop in phone mode inside VRChat, with a virtual headset. The figures are in [`docs/phone-link.md`](../docs/phone-link.md#inside-vrchat).* An avatar with a Nitro Cam from before phone mode was tried there too: it takes photos as always, also with a phone connected, and the phone says that the prop has to be updated.
 - **Other phones.** With a Galaxy S20 FE it has been used inside VRChat. Before that, the app was used in the emulator of Android, connected to the app and to the simulated game; how exactly the engine follows a phone was measured with recordings of real ones (see [`slam/README.md`](../slam/README.md)).
 - The calibration with a headset and a controller that somebody holds. With the real SteamVR and a virtual headset, whose driver says where everything is (`tools/vr-puppet`), it worked from beginning to end: learning the room, placing the phone with the controller, keeping its place when the headset was centered again (30 degrees and half a meter) and while the headset slept, and opening the app another time.
 - That Virtual Motion Tracker takes what is sent to it: the messages follow its documentation.
